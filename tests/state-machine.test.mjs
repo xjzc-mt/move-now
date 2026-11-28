@@ -455,7 +455,7 @@ test('Rhythm controls: +15m extend, cycle reset, DND today rollover, and configu
   assert.equal(nextDay.snapshot.dndUntilTomorrow, false);
 });
 
-test('Timer resilience: delayed tick advances full dt (up to 300s) and waiting_activity resumes reliably after input', () => {
+test('Timer resilience: delayed tick advances full dt, 3m~15m quiet reading freezes progress without reset, and >=15m away resets cleanly', () => {
   const engine = SM.createEngine(
     { hasCompletedOnboarding: true, rhythmPreset: 'custom', customWorkMinutes: 5 },
     { dayKey: '2026-11-19' }
@@ -465,13 +465,24 @@ test('Timer resilience: delayed tick advances full dt (up to 300s) and waiting_a
   engine.tick(activeSensor(120.0));
   assert.equal(engine.getSnapshot().workElapsedSec, 120);
 
-  // Idle reset at 5 minutes still fires before advancing workElapsedSec, entering waiting_activity
-  engine.tick(activeSensor(120.0, { secondsSinceLastKey: 305, secondsSinceLastMouse: 305, mouseDeltaPx: 0 }));
+  // Quiet reading / watching Agent for 6 minutes (360s): freezes at 120s WITHOUT wiping progress!
+  engine.tick(activeSensor(60.0, { secondsSinceLastKey: 360, secondsSinceLastMouse: 360, mouseDeltaPx: 0 }));
+  assert.equal(engine.getSnapshot().phase, 'working');
+  assert.equal(engine.getSnapshot().idlePaused, true);
+  assert.equal(engine.getSnapshot().workElapsedSec, 120);
+
+  // User touches mouse again -> resumes right from 120s -> 130s!
+  engine.tick(activeSensor(10.0, { secondsSinceLastKey: 370, secondsSinceLastMouse: 0.2, mouseDeltaPx: 16 }));
+  assert.equal(engine.getSnapshot().idlePaused, false);
+  assert.equal(engine.getSnapshot().workElapsedSec, 130);
+
+  // Genuine away >= 15 minutes (905s): resets workElapsedSec to 0 and enters waiting_activity
+  engine.tick(activeSensor(120.0, { secondsSinceLastKey: 905, secondsSinceLastMouse: 905, mouseDeltaPx: 0 }));
   assert.equal(engine.getSnapshot().phase, 'waiting_activity');
   assert.equal(engine.getSnapshot().workElapsedSec, 0);
 
   // User tapped key 1.2s ago before a 0.5s tick -> reliably wakes into working
-  const woke = engine.tick(activeSensor(0.5, { secondsSinceLastKey: 1.2, secondsSinceLastMouse: 305, mouseDeltaPx: 0 }));
+  const woke = engine.tick(activeSensor(0.5, { secondsSinceLastKey: 1.2, secondsSinceLastMouse: 905, mouseDeltaPx: 0 }));
   assert.equal(woke.snapshot.phase, 'working');
 });
 
@@ -682,4 +693,39 @@ test('Adaptive Power-Aware Two-Stage Keep-Awake: preserves Stage-2 across OS scr
     res = eng.tick(activeSensor(300.0, { secondsSinceLastKey: 45000, secondsSinceLastMouse: 45000, mouseDeltaPx: 0, onBattery: false, isLockedOrAsleep: true }));
   }
   assert.equal(res.snapshot.keepAwakeMode, 'none');
+});
+
+test('Active Mic/Camera Meeting Awareness: accumulates sitting time across >=15m hands-free call without wiping progress, holds politely during call, and cues break once call ends', () => {
+  const eng = SM.createEngine(
+    { hasCompletedOnboarding: true, rhythmPreset: 'custom', customWorkMinutes: 20, preAlertSeconds: 10 },
+    { dayKey: '2026-11-25' }
+  );
+
+  // User sits in a 22-minute hands-free video/voice meeting (idle=1100s > 900s!)
+  let res;
+  for (let i = 0; i < 22; i++) {
+    res = eng.tick(activeSensor(60.0, { secondsSinceLastKey: 1100, secondsSinceLastMouse: 1100, mouseDeltaPx: 0, isMeetingActive: true }));
+  }
+  assert.equal(res.snapshot.phase, 'working', 'Polite avoiding prevents interrupting live call');
+  assert.equal(res.snapshot.avoiding, true);
+  assert.equal(res.snapshot.avoidingReason, 'meeting');
+  assert.equal(res.snapshot.workElapsedSec, 20 * 60, 'Sitting progress preserved at threshold instead of falsely resetting at 15m');
+
+  // Meeting ends (mic/camera off) and user touches mouse -> immediately cues post-meeting break!
+  res = eng.tick(activeSensor(1.0, { secondsSinceLastKey: 1101, secondsSinceLastMouse: 0.2, mouseDeltaPx: 14, isMeetingActive: false }));
+  assert.equal(res.snapshot.phase, 'pre_alert');
+});
+
+test('Auto-update setting defaults ON, persists updates, and compareSemver handles release tags accurately', () => {
+  const eng = SM.createEngine({ hasCompletedOnboarding: true }, { dayKey: '2026-11-28' });
+  assert.equal(eng.getSnapshot().settings.autoCheckUpdates, true);
+
+  const toggled = eng.updateSettings({ autoCheckUpdates: false });
+  assert.equal(toggled.snapshot.settings.autoCheckUpdates, false);
+
+  assert.equal(SM.compareSemver('0.1.0', '0.1.0'), 0);
+  assert.equal(SM.compareSemver('v0.1.1', '0.1.0'), 1);
+  assert.equal(SM.compareSemver('0.2.0', 'v0.1.9'), 1);
+  assert.equal(SM.compareSemver('1.0.0', '0.9.9'), 1);
+  assert.equal(SM.compareSemver('0.1.0', 'v0.2.0'), -1);
 });

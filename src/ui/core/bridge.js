@@ -2,7 +2,9 @@
   'use strict';
 
   const listeners = new Set();
+  const updateListeners = new Set();
   let latestSnapshot = null;
+  let latestUpdateState = null;
   let previewEngine = null;
 
   function isMacHost() {
@@ -15,6 +17,16 @@
 
   function isWindowsHost() {
     return Boolean(root.chrome && root.chrome.webview);
+  }
+
+  function getPlatform() {
+    if (isWindowsHost()) return 'windows';
+    if (isMacHost()) return 'macos';
+    return 'web';
+  }
+
+  if (root.document && root.document.documentElement) {
+    root.document.documentElement.setAttribute('data-platform', getPlatform());
   }
 
   function send(type, payload) {
@@ -44,6 +56,20 @@
     };
   }
 
+  function subscribeUpdate(fn) {
+    updateListeners.add(fn);
+    if (latestUpdateState) {
+      try {
+        fn(latestUpdateState);
+      } catch (err) {
+        console.error('[MoveNowBridge] update listener error:', err);
+      }
+    }
+    return function () {
+      updateListeners.delete(fn);
+    };
+  }
+
   function dispatchSnapshot(snapshot) {
     latestSnapshot = snapshot;
     listeners.forEach(function (fn) {
@@ -55,9 +81,24 @@
     });
   }
 
-  // Host entry point called from Swift WKWebView evaluateJavaScript
+  function dispatchUpdateState(updateState) {
+    latestUpdateState = updateState;
+    updateListeners.forEach(function (fn) {
+      try {
+        fn(updateState);
+      } catch (err) {
+        console.error('[MoveNowBridge] update subscriber error:', err);
+      }
+    });
+  }
+
+  // Host entry points called from native WKWebView / WebView2
   root.__moveNowReceiveState = function (snapshot) {
     dispatchSnapshot(snapshot);
+  };
+
+  root.__moveNowReceiveUpdateState = function (updateState) {
+    dispatchUpdateState(updateState);
   };
 
   function handleBrowserFallback(message) {
@@ -122,6 +163,16 @@
       case 'hoverSnooze':
         previewEngine.setHoveringSnooze(Boolean(message.payload.hovering));
         return;
+      case 'checkForUpdates':
+        dispatchUpdateState({
+          currentVersion: '0.1.0',
+          status: 'up_to_date',
+          latestVersion: '0.1.0',
+          downloadProgress: 0,
+          message: '已是最新版本',
+          releaseUrl: 'https://github.com/xjzc-mt/move-now/releases/latest'
+        });
+        return;
       default:
         return;
     }
@@ -133,9 +184,14 @@
   root.MoveNowBridge = {
     send: send,
     subscribe: subscribe,
+    subscribeUpdate: subscribeUpdate,
     getLatestSnapshot: function () {
       return latestSnapshot;
     },
+    getLatestUpdateState: function () {
+      return latestUpdateState;
+    },
+    getPlatform: getPlatform,
     isNativeHost: function () {
       return isMacHost() || isWindowsHost();
     }

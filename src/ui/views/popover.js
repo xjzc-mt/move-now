@@ -6,6 +6,7 @@
   const statusLine = document.getElementById('statusLine');
   const summaryLine = document.getElementById('summaryLine');
   const statusBadge = document.getElementById('statusBadge');
+  const rhythmStrip = document.getElementById('rhythmStrip');
   const rhythmProgressFill = document.getElementById('rhythmProgressFill');
   const rhythmLabel = document.getElementById('rhythmLabel');
   const rhythmActions = document.getElementById('rhythmActions');
@@ -16,10 +17,17 @@
   const dndSub = document.getElementById('dndSub');
   const dndPresets = document.getElementById('dndPresets');
   const dndPillButtons = document.querySelectorAll('[data-dnd-preset]');
+  const openInsightsBtn = document.getElementById('openInsightsBtn');
   const openPrefsBtn = document.getElementById('openPrefsBtn');
+  const updatePillBtn = document.getElementById('updatePillBtn');
+  const shortcutPillEl = restNowBtn ? restNowBtn.querySelector('.shortcut-pill') : null;
   const themeButtons = document.querySelectorAll('[data-theme-choice]');
   const natureSubBar = document.getElementById('natureSubBar');
   const naturePillButtons = document.querySelectorAll('[data-nature-style]');
+
+  if (shortcutPillEl && window.MoveNowBridge && window.MoveNowBridge.getPlatform && window.MoveNowBridge.getPlatform() === 'windows') {
+    shortcutPillEl.textContent = 'Ctrl+Alt+R';
+  }
 
   const stage = window.MoveNowThemeStage.mount(stageEl, { showBreathLabel: false });
   let lastReportedHeight = 0;
@@ -46,40 +54,55 @@
       easterEgg: null
     });
 
-    if (snapshot.popoverCopy) {
+    const count = snapshot.todayBreakCount || 0;
+    const workedMin = Math.floor((snapshot.workElapsedSec || 0) / 60);
+    const countPart = count > 0 ? ('今日回血 ' + count + ' 次') : '今日尚未起身';
+
+    if (snapshot.dndActive) {
+      if (snapshot.dndUntilTomorrow) {
+        statusLine.textContent = '今日免打扰 · 明日自动恢复';
+      } else {
+        const dndMins = Math.max(1, Math.ceil((snapshot.dndRemainingSec || 0) / 60));
+        statusLine.textContent = '免打扰 · 约 ' + dndMins + ' 分钟后恢复';
+      }
+      summaryLine.textContent = '已暂停提醒 · ' + countPart;
+    } else if (snapshot.avoiding && snapshot.popoverCopy) {
       statusLine.textContent = snapshot.popoverCopy.statusLine;
-      summaryLine.textContent = snapshot.popoverCopy.summaryLine;
-      rhythmLabel.textContent = snapshot.popoverCopy.rhythmLine || '';
+      summaryLine.textContent = (workedMin >= 1 ? ('已连坐 ' + workedMin + ' 分钟 · ') : '') + countPart;
+    } else if (snapshot.popoverCopy) {
+      statusLine.textContent = snapshot.popoverCopy.rhythmLine || snapshot.popoverCopy.statusLine;
+      if (snapshot.phase === 'waiting_activity') {
+        summaryLine.textContent = count > 0 ? ('今日已陪伴放松 ' + count + ' 次') : '轻触键鼠即开始新一轮';
+      } else {
+        summaryLine.textContent = (workedMin >= 1 ? ('已连坐 ' + workedMin + ' 分钟 · ') : '本轮刚开始 · ') + countPart;
+      }
     }
 
-    // Smooth minute-level progress bar (no ticking seconds)
+    let companionSubNote = '安静陪伴中';
+    if (snapshot.consecutiveSnoozes >= 2) companionSubNote = '已连推两次，忙完记得喝水';
+    else if (snapshot.consecutiveSnoozes === 1) companionSubNote = '已顺延 5 分钟';
+    else if (snapshot.mood === 'refreshed') companionSubNote = '刚放松过，状态正好';
+    else if (snapshot.idlePaused) companionSubNote = '静看思考 · 进度已保留';
+    rhythmLabel.textContent = companionSubNote;
+
+    // Smooth minute-level progress bar (hide strip cleanly in DND / waiting_activity so zero dead 0% bar or 4x echo!)
+    const hideRhythmStrip = Boolean(snapshot.dndActive || snapshot.phase === 'waiting_activity');
+    if (rhythmStrip) {
+      rhythmStrip.hidden = hideRhythmStrip;
+    }
     const pct = snapshot.dndActive
       ? 0
       : Math.max(0, Math.min(100, (snapshot.cycleProgress || 0) * 100));
     rhythmProgressFill.style.width = pct.toFixed(1) + '%';
     rhythmActions.hidden = Boolean(snapshot.dndActive || snapshot.phase === 'resting');
 
-    // DND status & expandable duration presets
+    // Single source of truth for DND & avoiding (zero duplicate header badge or repeated countdown in switch subtitle!)
+    statusBadge.classList.remove('visible');
     if (snapshot.dndActive) {
-      if (snapshot.dndUntilTomorrow) {
-        statusBadge.textContent = '今日免打扰';
-        dndSub.textContent = '今天已暂停，明天自动恢复';
-      } else {
-        const mins = Math.max(1, Math.ceil(snapshot.dndRemainingSec / 60));
-        statusBadge.textContent = '免打扰 · ' + mins + 'm';
-        dndSub.textContent = '余 ' + mins + ' 分钟后自动恢复';
-      }
-      statusBadge.classList.add('visible');
       dndToggleBtn.setAttribute('aria-checked', 'true');
+      dndSub.textContent = '切换暂停时长';
       dndPresets.hidden = false;
-    } else if (snapshot.avoiding) {
-      statusBadge.textContent = '已静默避让';
-      statusBadge.classList.add('visible');
-      dndToggleBtn.setAttribute('aria-checked', 'false');
-      dndSub.textContent = '暂停全部提醒';
-      dndPresets.hidden = true;
     } else {
-      statusBadge.classList.remove('visible');
       dndToggleBtn.setAttribute('aria-checked', 'false');
       dndSub.textContent = '暂停全部提醒';
       dndPresets.hidden = true;
@@ -131,6 +154,12 @@
     });
   });
 
+  if (openInsightsBtn) {
+    openInsightsBtn.addEventListener('click', function () {
+      window.MoveNowBridge.send('openInsights');
+    });
+  }
+
   openPrefsBtn.addEventListener('click', function () {
     window.MoveNowBridge.send('openPreferences');
   });
@@ -150,6 +179,43 @@
     });
   });
 
+  let latestUpdateState = null;
+
+  function renderUpdatePill(u) {
+    latestUpdateState = u || null;
+    if (!updatePillBtn) return;
+    if (!u || (u.status !== 'available' && u.status !== 'downloading' && u.status !== 'installing')) {
+      updatePillBtn.hidden = true;
+      syncPopoverHeight();
+      return;
+    }
+    updatePillBtn.hidden = false;
+    if (u.status === 'available') {
+      updatePillBtn.textContent = u.latestVersion ? ('升级 v' + u.latestVersion) : '发现新版本';
+      updatePillBtn.title = '点击安装最新版本';
+    } else if (u.status === 'downloading') {
+      updatePillBtn.textContent = '更新 ' + (u.downloadProgress || 0) + '%';
+      updatePillBtn.title = '正在下载更新，点击查看详情';
+    } else {
+      updatePillBtn.textContent = '重启更新中…';
+      updatePillBtn.title = '即将自动重启完成更新';
+    }
+    syncPopoverHeight();
+  }
+
+  if (updatePillBtn) {
+    updatePillBtn.addEventListener('click', function () {
+      if (latestUpdateState && latestUpdateState.status === 'available') {
+        window.MoveNowBridge.send('installUpdate');
+      } else {
+        window.MoveNowBridge.send('openPreferences');
+      }
+    });
+  }
+
   window.MoveNowBridge.subscribe(render);
+  if (window.MoveNowBridge.subscribeUpdate) {
+    window.MoveNowBridge.subscribeUpdate(renderUpdatePill);
+  }
   window.MoveNowBridge.send('ready');
 })();

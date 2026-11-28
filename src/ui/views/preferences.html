@@ -10,8 +10,9 @@
 <body>
   <main class="prefs-shell">
     <!-- Native Draggable macOS Titlebar (46px) -->
-    <header class="prefs-titlebar">
+    <header class="prefs-titlebar" id="prefsTitlebar">
       <span class="titlebar-label">偏好设置</span>
+      <button type="button" class="win-close-btn" id="winCloseBtn" aria-label="关闭">×</button>
     </header>
 
     <div class="prefs-body">
@@ -207,13 +208,32 @@
               <span class="switch-track"><span class="switch-thumb"></span></span>
             </button>
           </div>
+
+          <button class="panel-toggle-row" data-toggle="autoCheckUpdates" role="switch" aria-checked="true">
+            <div class="row-lead">
+              <svg class="row-icon" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 3.2v8.2"></path>
+                <path d="M5.8 8.6 9 11.8l3.2-3.2"></path>
+                <path d="M3.5 14.5h11"></path>
+              </svg>
+              <div class="row-copy">
+                <span class="row-title">自动检查更新</span>
+                <span class="row-desc">静默检测新版本，不弹窗打扰</span>
+              </div>
+            </div>
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+          </button>
         </div>
       </section>
     </div>
 
     <footer class="prefs-footer">
       <button class="text-danger-btn" id="quitBtn">退出 MoveNow</button>
-      <span class="version-label">MoveNow v0.1.0</span>
+      <div class="prefs-footer-right">
+        <button class="text-subtle-btn" id="openInsightsFromPrefsBtn">健康节律洞察</button>
+        <button class="text-subtle-btn" id="checkUpdateBtn">检查更新</button>
+        <span class="version-label" id="versionLabel">MoveNow v0.1.0</span>
+      </div>
     </footer>
   </main>
 

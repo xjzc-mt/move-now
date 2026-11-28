@@ -21,7 +21,8 @@
     autoSealOnAway: true,            // Stage-2 theme-exclusive away seal (default ON per DESIGN.md)
     preventSleepDuringSeal: false,   // Optional IOPMAssertion keep-awake during seal (default OFF per DESIGN.md)
     soundEnabled: false,             // Kano Red Line #3: silent by default
-    launchAtLogin: false
+    launchAtLogin: false,
+    autoCheckUpdates: true
   };
 
   const CONSTANTS = {
@@ -37,7 +38,8 @@
     AUTO_DND_SEC: 60 * 60,
     TYPING_QUIET_THRESHOLD_SEC: 2.0,
     MAX_TYPING_DEFERRAL_SEC: 20.0,
-    IDLE_RESET_THRESHOLD_SEC: 300.0, // 5 minutes away resets work timer
+    IDLE_PAUSE_THRESHOLD_SEC: 180.0,        // 3m quiet reading/watching Agent freezes progress without resetting
+    IDLE_RESET_THRESHOLD_SEC: 900.0,        // 15m genuine away from desk resets work timer
     ANTI_ACCIDENTAL_GUARD_SEC: 1.8,
     DOUBLE_ESC_WINDOW_SEC: 1.2,
     HANDS_OFF_KEY_RECENT_SEC: 1.2,
@@ -102,9 +104,30 @@
     s.preventSleepDuringSeal = Boolean(input.preventSleepDuringSeal);
     s.soundEnabled = Boolean(s.soundEnabled);
     s.launchAtLogin = Boolean(s.launchAtLogin);
+    s.autoCheckUpdates = input.autoCheckUpdates === undefined ? DEFAULT_SETTINGS.autoCheckUpdates : Boolean(input.autoCheckUpdates);
     delete s.waitForReturnToReveal;
     delete s.autoFrostOnAway;
     return s;
+  }
+
+  function parseSemverParts(raw) {
+    const cleaned = String(raw || '').trim().replace(/^[vV]/, '').split('-')[0].split('+')[0];
+    if (!cleaned) return [0, 0, 0];
+    const segs = cleaned.split('.').map(function (n) {
+      const parsed = parseInt(n, 10);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    });
+    return [segs[0] || 0, segs[1] || 0, segs[2] || 0];
+  }
+
+  function compareSemver(a, b) {
+    const pa = parseSemverParts(a);
+    const pb = parseSemverParts(b);
+    for (let i = 0; i < 3; i++) {
+      if (pa[i] > pb[i]) return 1;
+      if (pa[i] < pb[i]) return -1;
+    }
+    return 0;
   }
 
   function createEngine(initialSettings, options) {
@@ -165,6 +188,7 @@
       // System environment & power flags
       avoiding: false,
       avoidingReason: null,
+      idlePaused: false,
       lockedOrAsleep: false,
       onBattery: false,
       batteryPercent: 100,
@@ -493,12 +517,13 @@
         syncKeepAwakeTransition(events);
       }
 
-      // Update avoidance flag (Mirroring / Fullscreen presentation)
+      // Update avoidance flag (Mirroring / Fullscreen presentation / Active Mic or Camera Meeting)
       const prevAvoiding = state.avoiding;
-      state.avoiding = Boolean(s.isMirroring || s.isFullscreenPresentation);
+      const inMeeting = Boolean(s.isMeetingActive);
+      state.avoiding = Boolean(s.isMirroring || s.isFullscreenPresentation || inMeeting);
       state.avoidingReason = s.isMirroring
         ? 'mirroring'
-        : (s.isFullscreenPresentation ? 'fullscreen' : null);
+        : (s.isFullscreenPresentation ? 'fullscreen' : (inMeeting ? 'meeting' : null));
 
       if (state.avoiding && !prevAvoiding) {
         // Silently step aside if pre_alert was showing
@@ -617,8 +642,21 @@
       }
 
       // Phase === 'working'
-      // Idle reset: user away from keyboard/mouse >= threshold resets work timer
+      // If user is in an active voice/video meeting (mic or camera running), they ARE sitting at the desk:
+      // advance sitting timer up to threshold without wiping progress at 15m idle, and hold politely until meeting ends!
+      if (inMeeting) {
+        state.idlePaused = false;
+        const capWorkSec = getTargetWorkSec() + state.workExtensionSec;
+        if (state.workElapsedSec < capWorkSec) {
+          state.workElapsedSec = Math.min(capWorkSec, state.workElapsedSec + dt);
+        }
+        state.mood = computeMood();
+        return getSnapshotWithEvents(events);
+      }
+
+      // 1) Genuine away (>= 15m idle): user left desk long enough -> reset work timer
       if (minIdle >= CONSTANTS.IDLE_RESET_THRESHOLD_SEC) {
+        state.idlePaused = false;
         if (state.workElapsedSec > 0 || state.eyeWorkElapsedSec > 0 || state.snoozeRemainingSec > 0) {
           resetWorkTimers();
           state.consecutiveSnoozes = 0;
@@ -627,6 +665,20 @@
         }
         state.mood = computeMood();
         return getSnapshotWithEvents(events);
+      }
+
+      // 2) Quiet reading / watching Agent (3m ~ 15m idle): freeze progress in place without wiping accumulated sitting time!
+      if (minIdle >= CONSTANTS.IDLE_PAUSE_THRESHOLD_SEC) {
+        if (!state.idlePaused) {
+          state.idlePaused = true;
+          events.push({ type: 'state_changed' });
+        }
+        state.mood = computeMood();
+        return getSnapshotWithEvents(events);
+      }
+      if (state.idlePaused) {
+        state.idlePaused = false;
+        events.push({ type: 'state_changed' });
       }
 
       // While avoiding (mirroring/presentation), don't pop up breaks; hold safely near threshold
@@ -971,6 +1023,7 @@
         mood: dndActive ? 'dnd' : state.mood,
         avoiding: state.avoiding,
         avoidingReason: state.avoidingReason,
+        idlePaused: state.idlePaused,
         dndActive: dndActive,
         dndUntilTomorrow: state.dndUntilTomorrow,
         dndSelectedPreset: state.dndSelectedPreset,
@@ -1038,6 +1091,7 @@
     DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     CONSTANTS: CONSTANTS,
     sanitizeSettings: sanitizeSettings,
+    compareSemver: compareSemver,
     createEngine: createEngine
   };
 });

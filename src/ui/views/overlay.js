@@ -85,7 +85,8 @@
     corner_card: document.getElementById('surfaceCornerCard'),
     edge_frame: document.getElementById('surfaceEdgeFrame'),
     edge_pill: document.getElementById('surfaceEdgePill'),
-    toast: document.getElementById('surfaceToast')
+    toast: document.getElementById('surfaceToast'),
+    weekly_postcard: document.getElementById('surfaceWeeklyPostcard')
   };
 
   // Lazy-mount animated ThemeStages only when needed
@@ -279,7 +280,7 @@
 
   const toastText = document.getElementById('toastText');
 
-  const RING_CIRCUMFERENCE = 2 * Math.PI * 18; // ~113.1
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 21; // ~131.95
   let currentPhase = 'working';
   let currentTheme = 'geometric';
   let currentDisplayedFsMessage = '';
@@ -428,6 +429,11 @@
 
     if (active === 'toast') {
       toastText.textContent = snapshot.toastMessage || '';
+      return;
+    }
+
+    if (active === 'weekly_postcard') {
+      startPostcardAnimationIfNeeded(currentTheme);
       return;
     }
 
@@ -675,6 +681,281 @@
       window.MoveNowBridge.send('wakeFromReturn');
     }
   });
+
+  // MARK: - Weekend Companion Corner Postcard Choreography
+  const pcStage = document.getElementById('pcStage');
+  const pcBubble = document.getElementById('pcBubble');
+  const pcKicker = document.getElementById('pcKicker');
+  const pcHeadline = document.getElementById('pcHeadline');
+  const pcSubline = document.getElementById('pcSubline');
+  const pcOpenBtn = document.getElementById('pcOpenBtn');
+  const pcCloseBtn = document.getElementById('pcCloseBtn');
+  const pcProgressFill = document.getElementById('pcProgressFill');
+  const pcFlyingEnvelope = document.getElementById('pcFlyingEnvelope');
+  const pcCompanionBox = document.getElementById('pcCompanionBox');
+
+  const pcSketchGroup = document.getElementById('pcSketchGroup');
+  const pcSketchFlip = document.getElementById('pcSketchFlip');
+  const pcSketchTrot = document.getElementById('pcSketchTrot');
+  const pcSketchSit = document.getElementById('pcSketchSit');
+  const pcSkTrotHead = document.getElementById('pcSkTrotHead');
+  const pcSkSitHead = document.getElementById('pcSkSitHead');
+  const pcSkMouthLetter = document.getElementById('pcSkMouthLetter');
+  const pcSkTailTrot = document.getElementById('pcSkTailTrot');
+  const pcSkTailSit = document.getElementById('pcSkTailSit');
+  const pcSkLeg1 = document.getElementById('pcSkLeg1');
+  const pcSkLeg2 = document.getElementById('pcSkLeg2');
+  const pcSkLeg3 = document.getElementById('pcSkLeg3');
+  const pcSkLeg4 = document.getElementById('pcSkLeg4');
+
+  const pcGeoGroup = document.getElementById('pcGeoGroup');
+  const pcGeoBody = document.getElementById('pcGeoBody');
+  const pcGeoHalo = document.getElementById('pcGeoHalo');
+  const pcGeoMouthLetter = document.getElementById('pcGeoMouthLetter');
+  const pcNatureGroup = document.getElementById('pcNatureGroup');
+  const pcNatureLeaf = document.getElementById('pcNatureLeaf');
+
+  let pcAnimRaf = null;
+  let pcBackupTimer = null;
+  let pcStartMs = 0;
+  let pcRetreatStartMs = 0;
+  let pcHovering = false;
+  let pcRemainMs = 16000;
+  let pcLastTickMs = 0;
+  let pcTheme = 'geometric';
+  let pcLockedByCard = false;
+  let pcSentDismiss = false;
+
+  function stopPostcardLoops() {
+    if (pcAnimRaf !== null) {
+      window.cancelAnimationFrame(pcAnimRaf);
+      pcAnimRaf = null;
+    }
+    if (pcBackupTimer !== null) {
+      clearInterval(pcBackupTimer);
+      pcBackupTimer = null;
+    }
+  }
+
+  function applyPostcardThemeVisibility(theme) {
+    pcTheme = theme || 'geometric';
+    document.documentElement.setAttribute('data-theme', pcTheme);
+    if (pcSketchGroup) pcSketchGroup.setAttribute('opacity', pcTheme === 'sketch' ? '1' : '0');
+    if (pcGeoGroup) pcGeoGroup.setAttribute('opacity', pcTheme === 'geometric' ? '1' : '0');
+    if (pcNatureGroup) pcNatureGroup.setAttribute('opacity', pcTheme === 'nature_window' ? '1' : '0');
+  }
+
+  function triggerPostcardRetreat() {
+    if (pcRetreatStartMs > 0) return;
+    pcRetreatStartMs = performance.now();
+    if (pcStage) {
+      pcStage.classList.remove('unfurled');
+      pcStage.classList.add('retreating');
+    }
+  }
+
+  function stepPostcardAnim(nowMs) {
+    if (!pcStartMs) pcStartMs = nowMs;
+    const dtMs = pcLastTickMs ? Math.min(80, Math.max(0, nowMs - pcLastTickMs)) : 16;
+    pcLastTickMs = nowMs;
+    const elapsed = (nowMs - pcStartMs) / 1000;
+
+    // 1. Entrance (0 ~ 0.62s), Toss (0.56 ~ 0.94s), Settle & Wait (0.94s+)
+    let compX = 0;
+    let compY = 0;
+    const retreating = pcRetreatStartMs > 0;
+    const retreatSec = retreating ? (nowMs - pcRetreatStartMs) / 1000 : 0;
+
+    if (!retreating) {
+      if (elapsed < 0.62) {
+        const u = Math.max(0, Math.min(1, elapsed / 0.62));
+        const ease = 1 - Math.pow(1 - u, 3);
+        compX = (1 - ease) * 132;
+      } else {
+        compX = 0;
+      }
+      if (elapsed >= 0.88 && pcStage && !pcStage.classList.contains('unfurled')) {
+        pcStage.classList.add('unfurled');
+      }
+      if (elapsed >= 0.95 && !pcHovering) {
+        pcRemainMs = Math.max(0, pcRemainMs - dtMs);
+        if (pcProgressFill) {
+          pcProgressFill.style.width = ((pcRemainMs / 16000) * 100).toFixed(1) + '%';
+        }
+        if (pcRemainMs <= 0) {
+          triggerPostcardRetreat();
+        }
+      }
+    } else {
+      const u = Math.max(0, Math.min(1, retreatSec / 0.58));
+      const easeIn = u * u;
+      compX = easeIn * 142;
+      if (retreatSec >= 0.62 && !pcSentDismiss) {
+        pcSentDismiss = true;
+        stopPostcardLoops();
+        window.MoveNowBridge.send('dismissWeeklyPostcard');
+        return;
+      }
+    }
+
+    // Parabolic Flying Envelope (0.52s -> 0.92s)
+    if (pcFlyingEnvelope) {
+      if (!retreating && elapsed >= 0.52 && elapsed <= 0.94) {
+        const p = (elapsed - 0.52) / 0.42;
+        const startX = 324;
+        const startY = 148;
+        const endX = 156;
+        const endY = 82;
+        const x = startX + (endX - startX) * (1 - Math.pow(1 - p, 2));
+        const linearY = startY + (endY - startY) * p;
+        const arcLift = Math.sin(p * Math.PI) * 58;
+        const y = linearY - arcLift;
+        const rot = -16 + p * 24;
+        const sc = 0.85 + Math.sin(p * Math.PI) * 0.28;
+        const alpha = p > 0.84 ? (1 - p) / 0.16 : 1;
+        pcFlyingEnvelope.style.opacity = alpha.toFixed(2);
+        pcFlyingEnvelope.style.transform = 'translate(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px) rotate(' + rot.toFixed(1) + 'deg) scale(' + sc.toFixed(2) + ')';
+      } else {
+        pcFlyingEnvelope.style.opacity = '0';
+      }
+    }
+
+    // Theme-Specific Companion Motion
+    if (pcTheme === 'sketch') {
+      const hasTossed = elapsed >= 0.53;
+      if (pcSkMouthLetter) pcSkMouthLetter.setAttribute('opacity', hasTossed ? '0' : '1');
+      if (retreating) {
+        if (pcSketchFlip) pcSketchFlip.style.transform = 'scaleX(-1)';
+        if (pcSketchTrot) pcSketchTrot.setAttribute('opacity', '1');
+        if (pcSketchSit) pcSketchSit.setAttribute('opacity', '0');
+        const step = Math.sin(elapsed * 20) * 5.2;
+        if (pcSkLeg1) pcSkLeg1.setAttribute('d', 'M82 90 L' + (85 + step).toFixed(1) + ' 108');
+        if (pcSkLeg2) pcSkLeg2.setAttribute('d', 'M74 90 L' + (71 - step).toFixed(1) + ' 108');
+        if (pcSkLeg3) pcSkLeg3.setAttribute('d', 'M56 90 L' + (59 - step).toFixed(1) + ' 108');
+        if (pcSkLeg4) pcSkLeg4.setAttribute('d', 'M48 90 L' + (44 + step).toFixed(1) + ' 108');
+      } else if (elapsed < 0.76) {
+        if (pcSketchFlip) pcSketchFlip.style.transform = 'scaleX(1)';
+        if (pcSketchTrot) pcSketchTrot.setAttribute('opacity', '1');
+        if (pcSketchSit) pcSketchSit.setAttribute('opacity', '0');
+        const step = elapsed < 0.56 ? Math.sin(elapsed * 22) * 5.2 : 0;
+        compY = -Math.abs(step) * 0.4;
+        if (pcSkLeg1) pcSkLeg1.setAttribute('d', 'M82 90 L' + (85 + step).toFixed(1) + ' 108');
+        if (pcSkLeg2) pcSkLeg2.setAttribute('d', 'M74 90 L' + (71 - step).toFixed(1) + ' 108');
+        if (pcSkLeg3) pcSkLeg3.setAttribute('d', 'M56 90 L' + (59 - step).toFixed(1) + ' 108');
+        if (pcSkLeg4) pcSkLeg4.setAttribute('d', 'M48 90 L' + (44 + step).toFixed(1) + ' 108');
+        const tossTilt = (elapsed >= 0.48 && elapsed <= 0.74) ? Math.sin(((elapsed - 0.48) / 0.26) * Math.PI) * 18 : 0;
+        if (pcSkTrotHead) pcSkTrotHead.style.transform = 'rotate(' + tossTilt.toFixed(1) + 'deg)';
+        const wag = Math.sin(elapsed * 12) * 5;
+        if (pcSkTailTrot) pcSkTailTrot.setAttribute('d', 'M88 78 Q102 68 ' + (98 + wag).toFixed(1) + ' 56');
+      } else {
+        if (pcSketchFlip) pcSketchFlip.style.transform = 'scaleX(1)';
+        if (pcSketchTrot) pcSketchTrot.setAttribute('opacity', '0');
+        if (pcSketchSit) pcSketchSit.setAttribute('opacity', '1');
+        const wag = Math.sin(elapsed * 4.2) * 5.2;
+        if (pcSkTailSit) pcSkTailSit.setAttribute('d', 'M76 99 Q92 94 ' + (94 + wag).toFixed(1) + ' 82');
+        const nod = Math.sin(elapsed * 1.6) * 3.2 - 3.0;
+        if (pcSkSitHead) pcSkSitHead.style.transform = 'rotate(' + nod.toFixed(1) + 'deg)';
+      }
+    } else if (pcTheme === 'geometric') {
+      const hasTossed = elapsed >= 0.53;
+      if (pcGeoMouthLetter) pcGeoMouthLetter.setAttribute('opacity', hasTossed ? '0' : '1');
+      let hopY = 0;
+      let squeeze = 1;
+      if (!retreating && elapsed < 0.64) {
+        const hopPhase = (elapsed / 0.32) % 1;
+        hopY = -Math.sin(hopPhase * Math.PI) * 16;
+        squeeze = 1 + Math.sin(hopPhase * Math.PI) * 0.06;
+      } else if (retreating) {
+        const hopPhase = (retreatSec / 0.30) % 1;
+        hopY = -Math.sin(hopPhase * Math.PI) * 14;
+      } else {
+        hopY = Math.sin(elapsed * 2.1) * 3.0;
+      }
+      if (pcGeoBody) {
+        pcGeoBody.style.transform = 'translateY(' + hopY.toFixed(1) + 'px) scale(' + (2 - squeeze).toFixed(3) + ', ' + squeeze.toFixed(3) + ')';
+      }
+      if (pcGeoHalo) {
+        const hr = 32 + Math.sin(elapsed * 1.8) * 3.5;
+        pcGeoHalo.setAttribute('r', hr.toFixed(1));
+      }
+    } else {
+      const sway = Math.sin(elapsed * 1.7) * 6.5;
+      const floatY = Math.cos(elapsed * 1.4) * 4.0;
+      if (pcNatureLeaf) {
+        pcNatureLeaf.style.transform = 'translateY(' + floatY.toFixed(1) + 'px) rotate(' + sway.toFixed(1) + 'deg)';
+      }
+    }
+
+    if (pcCompanionBox) {
+      pcCompanionBox.style.transform = 'translate(' + compX.toFixed(1) + 'px, ' + compY.toFixed(1) + 'px)';
+    }
+  }
+
+  function rafPostcardLoop(nowMs) {
+    stepPostcardAnim(nowMs);
+    if (!pcSentDismiss) {
+      pcAnimRaf = window.requestAnimationFrame(rafPostcardLoop);
+    }
+  }
+
+  function startPostcardAnimationIfNeeded(theme) {
+    applyPostcardThemeVisibility(pcLockedByCard ? pcTheme : (theme || currentTheme));
+    if (pcAnimRaf === null && pcBackupTimer === null) {
+      pcStartMs = performance.now();
+      pcRetreatStartMs = 0;
+      pcRemainMs = 16000;
+      pcLastTickMs = 0;
+      pcSentDismiss = false;
+      if (pcStage) {
+        pcStage.classList.remove('unfurled', 'retreating');
+      }
+      stepPostcardAnim(pcStartMs);
+      pcAnimRaf = window.requestAnimationFrame(rafPostcardLoop);
+      // Resilient fallback tick in case macOS throttles rAF on a non-activating panel
+      pcBackupTimer = setInterval(function () {
+        const now = performance.now();
+        if (!pcSentDismiss && now - pcLastTickMs >= 42) {
+          stepPostcardAnim(now);
+        }
+      }, 45);
+    }
+  }
+
+  window.__moveNowReceivePostcard = function (card) {
+    if (!card) return;
+    if (pcKicker && card.kicker) pcKicker.textContent = card.kicker;
+    if (pcHeadline && card.headline) pcHeadline.textContent = card.headline;
+    if (pcSubline && card.subline) pcSubline.textContent = card.subline;
+    if (card.theme) {
+      currentTheme = card.theme;
+      pcTheme = card.theme;
+      pcLockedByCard = true;
+      applyPostcardThemeVisibility(card.theme);
+    }
+    showOnly('weekly_postcard');
+    stopPostcardLoops();
+    startPostcardAnimationIfNeeded(currentTheme);
+  };
+
+  if (pcBubble) {
+    pcBubble.addEventListener('mouseenter', function () { pcHovering = true; });
+    pcBubble.addEventListener('mouseleave', function () { pcHovering = false; });
+  }
+  if (pcOpenBtn) {
+    pcOpenBtn.addEventListener('click', function () {
+      window.MoveNowBridge.send('openInsights');
+    });
+  }
+  if (pcCloseBtn) {
+    pcCloseBtn.addEventListener('click', function () {
+      triggerPostcardRetreat();
+    });
+  }
+
+  if (surfaceRole === 'weekly_postcard') {
+    showOnly('weekly_postcard');
+    startPostcardAnimationIfNeeded(currentTheme);
+  }
 
   window.MoveNowBridge.subscribe(render);
   window.MoveNowBridge.send('ready');

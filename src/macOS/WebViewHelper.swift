@@ -48,6 +48,9 @@ final class WebViewHost: NSObject, WKNavigationDelegate {
     private var isReady: Bool = false
     private var pendingViewportJSON: String?
     private var pendingSnapshotJSON: String?
+    private var pendingInsightsJSON: String?
+    private var pendingPostcardJSON: String?
+    private var pendingUpdateJSON: String?
 
     init(pageName: String, queryItems: [URLQueryItem] = [], delegate: WebBridgeDelegate? = nil) {
         self.delegate = delegate
@@ -58,7 +61,7 @@ final class WebViewHost: NSObject, WKNavigationDelegate {
         config.userContentController = ucc
 
         let wv = HostWebView(frame: .zero, configuration: config)
-        if pageName == "preferences" || pageName == "welcome" {
+        if pageName == "preferences" || pageName == "welcome" || pageName == "insights" {
             wv.dragTopBarHeight = 46
         }
         wv.setValue(false, forKey: "drawsBackground")
@@ -102,6 +105,24 @@ final class WebViewHost: NSObject, WKNavigationDelegate {
         evaluateSnapshot(json)
     }
 
+    func pushInsightsJSON(_ json: String) {
+        pendingInsightsJSON = json
+        guard isReady else { return }
+        evaluateInsights(json)
+    }
+
+    func pushPostcardJSON(_ json: String) {
+        pendingPostcardJSON = json
+        guard isReady else { return }
+        evaluatePostcard(json)
+    }
+
+    func pushUpdateStateJSON(_ json: String) {
+        pendingUpdateJSON = json
+        guard isReady else { return }
+        evaluateUpdateState(json)
+    }
+
     func prepareFadeOut() {
         guard isReady else { return }
         webView.evaluateJavaScript("window.__moveNowPrepareFadeOut && window.__moveNowPrepareFadeOut();", completionHandler: nil)
@@ -127,6 +148,21 @@ final class WebViewHost: NSObject, WKNavigationDelegate {
         webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
+    private func evaluateInsights(_ json: String) {
+        let script = "window.__moveNowReceiveInsights && window.__moveNowReceiveInsights(\(json));"
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    private func evaluatePostcard(_ json: String) {
+        let script = "window.__moveNowReceivePostcard && window.__moveNowReceivePostcard(\(json));"
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    private func evaluateUpdateState(_ json: String) {
+        let script = "window.__moveNowReceiveUpdateState && window.__moveNowReceiveUpdateState(\(json));"
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
+
     func didReceiveMessage(type: String, payload: [String: Any]) {
         if type == "ready" {
             isReady = true
@@ -135,6 +171,15 @@ final class WebViewHost: NSObject, WKNavigationDelegate {
             }
             if let pending = pendingSnapshotJSON {
                 evaluateSnapshot(pending)
+            }
+            if let ins = pendingInsightsJSON {
+                evaluateInsights(ins)
+            }
+            if let card = pendingPostcardJSON {
+                evaluatePostcard(card)
+            }
+            if let upd = pendingUpdateJSON {
+                evaluateUpdateState(upd)
             }
         }
         delegate?.handleWebMessage(type: type, payload: payload, sourceView: webView)
@@ -147,6 +192,15 @@ final class WebViewHost: NSObject, WKNavigationDelegate {
         }
         if let pending = pendingSnapshotJSON {
             evaluateSnapshot(pending)
+        }
+        if let ins = pendingInsightsJSON {
+            evaluateInsights(ins)
+        }
+        if let card = pendingPostcardJSON {
+            evaluatePostcard(card)
+        }
+        if let upd = pendingUpdateJSON {
+            evaluateUpdateState(upd)
         }
     }
 

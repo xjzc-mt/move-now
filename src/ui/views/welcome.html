@@ -9,7 +9,8 @@
 </head>
 <body>
   <main class="welcome-shell">
-    <section class="welcome-preview">
+    <button type="button" class="win-close-btn" id="winCloseBtn" aria-label="关闭">×</button>
+    <section class="welcome-preview" id="welcomeDragArea">
       <div class="welcome-stage" id="welcomeStage"></div>
       <div class="welcome-nature-pills" id="welcomeNaturePills" hidden>
         <button class="welcome-npill active" data-nature="sunlight">树影</button>
@@ -22,7 +23,7 @@
     <section class="welcome-body">
       <header class="welcome-header">
         <h1>MoveNow · 动一下</h1>
-        <p>安静待在右上角菜单栏里，不抢打字焦点；离座休息未归时自然封存桌面防窥，回来轻触即刻唤醒。</p>
+        <p id="welcomeLeadDesc">安静待在右上角菜单栏里，不抢打字焦点；离座休息未归时自然封存桌面防窥，回来轻触即刻唤醒。</p>
       </header>
 
       <div class="welcome-group">

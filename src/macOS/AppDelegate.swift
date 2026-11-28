@@ -28,9 +28,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
     private var prefsWindow: NSWindow?
     private var prefsHost: WebViewHost?
 
+    private var insightsWindow: NSWindow?
+    private var insightsHost: WebViewHost?
+    private var lastInsightsPushUptime: TimeInterval = 0
+
     private var activityMonitor: ActivityMonitor!
+    private var optionalLabMonitor: OptionalLabMonitor!
     private var engineHost: EngineHost!
     private var overlayController: OverlayController!
+    private var telemetryRecorder: TelemetryRecorder!
+    private var updateManager: UpdateManager!
+    private var lastSensorReading: SensorReading?
+    private var lastLabSample: LabSample?
     private var tickTimer: DispatchSourceTimer?
     private var hotKeyRef: EventHotKeyRef?
     private var activityAssertion: NSObjectProtocol?
@@ -55,7 +64,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         appendLog("launch")
 
         activityMonitor = ActivityMonitor()
+        optionalLabMonitor = OptionalLabMonitor()
         engineHost = EngineHost()
+        telemetryRecorder = TelemetryRecorder()
+        updateManager = UpdateManager()
+        updateManager.onStateChange = { [weak self] json in
+            self?.popoverHost?.pushUpdateStateJSON(json)
+            self?.prefsHost?.pushUpdateStateJSON(json)
+        }
         overlayController = OverlayController(bridgeDelegate: self)
         overlayController.onEscKey = { [weak self] in
             self?.handleEscAction()
@@ -74,12 +90,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             showWelcomeWindow(snapshotJSON: initial.json)
         }
 
+        let autoUpdateOn = settings?["autoCheckUpdates"] as? Bool ?? true
+        updateManager.startAutoCheckIfEnabled(autoUpdateOn)
+
         startTickLoop()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         tickTimer?.cancel()
         tickTimer = nil
+        telemetryRecorder?.flushNow()
         releaseSleepAssertion()
     }
 
@@ -91,6 +111,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         }
         if let prefs = prefsWindow, prefs.isVisible {
             prefs.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return true
+        }
+        if let ins = insightsWindow, ins.isVisible {
+            ins.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return true
         }
@@ -140,6 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         } else {
             let snap = engine.currentSnapshot()
             popoverHost?.pushSnapshotJSON(snap.json)
+            popoverHost?.pushUpdateStateJSON(updateManager.currentStateJSON())
             pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             pop.contentViewController?.view.window?.makeKey()
         }
@@ -193,6 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
         if let win = prefsWindow {
             prefsHost?.pushSnapshotJSON(snap.json)
+            prefsHost?.pushUpdateStateJSON(updateManager.currentStateJSON())
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -224,9 +251,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         host.webView.autoresizingMask = [.width, .height]
         vfx.addSubview(host.webView)
         host.pushSnapshotJSON(snap.json)
+        host.pushUpdateStateJSON(updateManager.currentStateJSON())
 
         self.prefsWindow = win
         self.prefsHost = host
+
+        win.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func currentInsightsJSON(snapshot: [String: Any]) -> String {
+        let sensor = lastSensorReading
+        let lab = lastLabSample ?? optionalLabMonitor.sampleAndDrain(
+            frontBundleId: sensor?.frontAppBundleId ?? "",
+            frontAppName: sensor?.frontAppName ?? ""
+        )
+        return telemetryRecorder.exportInsightsJSON(snapshot: snapshot, sensor: sensor, lab: lab)
+    }
+
+    private func showInsightsWindow() {
+        popover.performClose(nil)
+        overlayController.hideWeeklyPostcard(immediate: true)
+        let snap = engineHost.currentSnapshot()
+        let insightsJSON = currentInsightsJSON(snapshot: snap.dict)
+        lastInsightsPushUptime = ProcessInfo.processInfo.systemUptime
+
+        if let win = insightsWindow {
+            insightsHost?.pushSnapshotJSON(snap.json)
+            insightsHost?.pushInsightsJSON(insightsJSON)
+            win.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let rect = NSRect(x: 0, y: 0, width: 620, height: 740)
+        let win = NSWindow(
+            contentRect: rect,
+            styleMask: [.titled, .closable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "MoveNow 健康节律洞察"
+        win.titleVisibility = .hidden
+        win.titlebarAppearsTransparent = true
+        win.isMovableByWindowBackground = true
+        win.isOpaque = false
+        win.backgroundColor = .clear
+        win.isReleasedWhenClosed = false
+        win.center()
+
+        let vfx = WebViewHost.makeFrostedContainer(cornerRadius: 14, material: .hudWindow)
+        vfx.frame = rect
+        vfx.autoresizingMask = [.width, .height]
+        win.contentView = vfx
+
+        let host = WebViewHost(pageName: "insights", delegate: self)
+        host.webView.frame = vfx.bounds
+        host.webView.autoresizingMask = [.width, .height]
+        vfx.addSubview(host.webView)
+        host.pushSnapshotJSON(snap.json)
+        host.pushInsightsJSON(insightsJSON)
+
+        self.insightsWindow = win
+        self.insightsHost = host
 
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -252,10 +339,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
     }
 
     private func performTick() {
+        let prevSnap = engineHost.currentSnapshot().dict
         let sensor = activityMonitor.sample()
+        let lab = optionalLabMonitor.sampleAndDrain(frontBundleId: sensor.frontAppBundleId, frontAppName: sensor.frontAppName)
+        lastSensorReading = sensor
+        lastLabSample = lab
         let res = engineHost.tick(sensor: sensor)
+        telemetryRecorder.recordTick(sensor: sensor, lab: lab, prevSnapshot: prevSnap, nextSnapshot: res.snapshot, events: res.events)
         logTransitionsIfNeeded(sensor: sensor, snapshot: res.snapshot)
         processEngineResult(res)
+
+        if insightsWindow?.isVisible != true,
+           let postcardJSON = telemetryRecorder.checkShouldTriggerWeeklyPostcard(sensor: sensor, snapshot: res.snapshot) {
+            overlayController.showWeeklyPostcard(snapshotJSON: res.snapshotJSON, postcardJSON: postcardJSON)
+            appendLog("weeklyPostcard=autoTriggered")
+        }
     }
 
     private func logTransitionsIfNeeded(sensor: SensorReading, snapshot: [String: Any]) {
@@ -341,6 +439,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         if prefsWindow?.isVisible == true {
             prefsHost?.pushSnapshotJSON(result.snapshotJSON)
         }
+        if insightsWindow?.isVisible == true {
+            let nowUp = ProcessInfo.processInfo.systemUptime
+            if nowUp - lastInsightsPushUptime >= 8.0 {
+                lastInsightsPushUptime = nowUp
+                insightsHost?.pushInsightsJSON(currentInsightsJSON(snapshot: result.snapshot))
+            }
+        }
         updateStatusIcon(snapshot: result.snapshot)
     }
 
@@ -353,8 +458,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             let json = snap.json
             if sourceView === popoverHost?.webView {
                 popoverHost?.pushSnapshotJSON(json)
+                popoverHost?.pushUpdateStateJSON(updateManager.currentStateJSON())
             } else if sourceView === prefsHost?.webView {
                 prefsHost?.pushSnapshotJSON(json)
+                prefsHost?.pushUpdateStateJSON(updateManager.currentStateJSON())
+            } else if sourceView === insightsHost?.webView {
+                insightsHost?.pushSnapshotJSON(json)
+                insightsHost?.pushInsightsJSON(currentInsightsJSON(snapshot: snap.dict))
             } else if sourceView === welcomeHost?.webView {
                 welcomeHost?.pushSnapshotJSON(json)
             } else {
@@ -373,7 +483,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
         case "updateSettings":
             let res = engineHost.updateSettings(payload)
+            if let autoCheck = payload["autoCheckUpdates"] as? Bool {
+                updateManager.setAutoCheckEnabled(autoCheck)
+            }
             processEngineResult(res)
+            if insightsWindow?.isVisible == true {
+                insightsHost?.pushSnapshotJSON(res.snapshotJSON)
+                insightsHost?.pushInsightsJSON(currentInsightsJSON(snapshot: res.snapshot))
+            }
 
         case "startBreakNow":
             popover.performClose(nil)
@@ -429,6 +546,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
         case "openPreferences":
             showPreferencesWindow()
+
+        case "openInsights":
+            showInsightsWindow()
+
+        case "refreshInsights":
+            let snap = engineHost.currentSnapshot()
+            insightsHost?.pushInsightsJSON(currentInsightsJSON(snapshot: snap.dict))
+
+        case "setLabOption":
+            let key = payload["key"] as? String ?? ""
+            let enabled = payload["enabled"] as? Bool ?? false
+            if key == "headPosture" {
+                optionalLabMonitor.setHeadPostureEnabled(enabled)
+            } else if key == "accessibility" {
+                optionalLabMonitor.setAccessibilityEnabled(enabled, promptForTrust: enabled)
+            }
+            lastLabSample = optionalLabMonitor.sampleAndDrain(
+                frontBundleId: lastSensorReading?.frontAppBundleId ?? "",
+                frontAppName: lastSensorReading?.frontAppName ?? ""
+            )
+            let snap = engineHost.currentSnapshot()
+            insightsHost?.pushInsightsJSON(currentInsightsJSON(snapshot: snap.dict))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, self.insightsWindow?.isVisible == true else { return }
+                self.lastLabSample = self.optionalLabMonitor.sampleAndDrain(
+                    frontBundleId: self.lastSensorReading?.frontAppBundleId ?? "",
+                    frontAppName: self.lastSensorReading?.frontAppName ?? ""
+                )
+                let s2 = self.engineHost.currentSnapshot()
+                self.insightsHost?.pushInsightsJSON(self.currentInsightsJSON(snapshot: s2.dict))
+            }
+
+        case "openAccessibilityPrompt":
+            optionalLabMonitor.openAccessibilitySettingsPrompt()
+
+        case "calibrateHeadPosture":
+            optionalLabMonitor.calibrateHeadNeutralNow()
+            lastLabSample = optionalLabMonitor.sampleAndDrain(
+                frontBundleId: lastSensorReading?.frontAppBundleId ?? "",
+                frontAppName: lastSensorReading?.frontAppName ?? ""
+            )
+            let snap = engineHost.currentSnapshot()
+            insightsHost?.pushInsightsJSON(currentInsightsJSON(snapshot: snap.dict))
+
+        case "previewWeeklyPostcard":
+            let snap = engineHost.currentSnapshot()
+            let cardJSON = telemetryRecorder.exportPostcardPreviewJSON(snapshot: snap.dict)
+            overlayController.showWeeklyPostcard(snapshotJSON: snap.json, postcardJSON: cardJSON)
+
+        case "dismissWeeklyPostcard":
+            overlayController.hideWeeklyPostcard(immediate: true)
+
+        case "checkForUpdates":
+            updateManager.checkForUpdates(manual: true)
+
+        case "installUpdate":
+            updateManager.installAvailableUpdate()
+
+        case "openReleasePage":
+            if let url = URL(string: "https://github.com/xjzc-mt/move-now/releases/latest") {
+                NSWorkspace.shared.open(url)
+            }
 
         case "closePopover":
             popover.performClose(nil)

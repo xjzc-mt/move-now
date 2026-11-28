@@ -16,6 +16,11 @@
   const strictnessButtons = document.querySelectorAll('#strictnessGroup [data-strictness]');
   const toggleRows = document.querySelectorAll('[data-toggle]');
   const previewBtn = document.getElementById('previewBtn');
+  const openInsightsFromPrefsBtn = document.getElementById('openInsightsFromPrefsBtn');
+  const checkUpdateBtn = document.getElementById('checkUpdateBtn');
+  const versionLabel = document.getElementById('versionLabel');
+  const prefsTitlebar = document.getElementById('prefsTitlebar');
+  const winCloseBtn = document.getElementById('winCloseBtn');
   const quitBtn = document.getElementById('quitBtn');
 
   const stageEl = document.getElementById('prefsThemeStage');
@@ -160,10 +165,89 @@
     window.MoveNowBridge.send('startPreview');
   });
 
+  if (openInsightsFromPrefsBtn) {
+    openInsightsFromPrefsBtn.addEventListener('click', function () {
+      window.MoveNowBridge.send('openInsights');
+    });
+  }
+
   quitBtn.addEventListener('click', function () {
     window.MoveNowBridge.send('quitApp');
   });
 
+  if (prefsTitlebar) {
+    prefsTitlebar.addEventListener('mousedown', function (ev) {
+      if (ev.button === 0 && !ev.target.closest('button') &&
+          window.MoveNowBridge.getPlatform && window.MoveNowBridge.getPlatform() === 'windows') {
+        window.MoveNowBridge.send('dragWindow');
+      }
+    });
+  }
+
+  if (winCloseBtn) {
+    winCloseBtn.addEventListener('click', function () {
+      window.MoveNowBridge.send('closeWindow');
+    });
+  }
+
+  let latestUpdateState = null;
+
+  function renderUpdateState(u) {
+    latestUpdateState = u || null;
+    if (versionLabel && u && u.currentVersion) {
+      versionLabel.textContent = 'MoveNow v' + u.currentVersion;
+    }
+    if (!checkUpdateBtn) return;
+    checkUpdateBtn.classList.remove('update-ready');
+    checkUpdateBtn.disabled = false;
+
+    if (!u || u.status === 'idle') {
+      checkUpdateBtn.textContent = '检查更新';
+      checkUpdateBtn.title = '检查 GitHub Releases 最新版本';
+    } else if (u.status === 'checking') {
+      checkUpdateBtn.textContent = '检查中…';
+      checkUpdateBtn.disabled = true;
+      checkUpdateBtn.title = '正在连接发布源';
+    } else if (u.status === 'up_to_date') {
+      checkUpdateBtn.textContent = '已是最新';
+      checkUpdateBtn.title = u.message || '当前已是最新版本，点击重新检查';
+    } else if (u.status === 'available') {
+      checkUpdateBtn.textContent = u.latestVersion ? ('更新 v' + u.latestVersion) : '一键更新';
+      checkUpdateBtn.classList.add('update-ready');
+      checkUpdateBtn.title = u.message || '发现新版本，点击立即下载安装';
+    } else if (u.status === 'downloading') {
+      checkUpdateBtn.textContent = '下载 ' + (u.downloadProgress || 0) + '%';
+      checkUpdateBtn.disabled = true;
+      checkUpdateBtn.classList.add('update-ready');
+      checkUpdateBtn.title = u.message || '正在下载更新包并校验完整性';
+    } else if (u.status === 'installing') {
+      checkUpdateBtn.textContent = '重启更新…';
+      checkUpdateBtn.disabled = true;
+      checkUpdateBtn.classList.add('update-ready');
+      checkUpdateBtn.title = '即将自动重启完成替换';
+    } else if (u.status === 'error') {
+      const readOnlyErr = u.message && u.message.indexOf('手动') >= 0;
+      checkUpdateBtn.textContent = readOnlyErr ? '前往下载' : '重试更新';
+      checkUpdateBtn.title = u.message || '检查更新失败，点击重试';
+    }
+  }
+
+  if (checkUpdateBtn) {
+    checkUpdateBtn.addEventListener('click', function () {
+      if (latestUpdateState && latestUpdateState.status === 'available') {
+        window.MoveNowBridge.send('installUpdate');
+      } else if (latestUpdateState && latestUpdateState.status === 'error' &&
+                 latestUpdateState.message && latestUpdateState.message.indexOf('手动') >= 0) {
+        window.MoveNowBridge.send('openReleasePage');
+      } else {
+        window.MoveNowBridge.send('checkForUpdates');
+      }
+    });
+  }
+
   window.MoveNowBridge.subscribe(render);
+  if (window.MoveNowBridge.subscribeUpdate) {
+    window.MoveNowBridge.subscribeUpdate(renderUpdateState);
+  }
   window.MoveNowBridge.send('ready');
 })();

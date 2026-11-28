@@ -1,0 +1,220 @@
+name: Build and Release MoveNow
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: false
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Run shared JS state-machine and advisor tests
+        run: node --test tests/*.mjs
+
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Determine version
+        id: ver
+        run: |
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.0') }}"
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Build universal macOS app (arm64 + x86_64)
+        run: |
+          UNIVERSAL=1 ./scripts/build.sh
+          file build/MoveNow.app/Contents/MacOS/MoveNow
+          ./scripts/package_dmg.sh "${{ steps.ver.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dist
+          path: |
+            build/MoveNow-v*-macOS-universal.dmg
+            build/MoveNow-v*-macOS-universal.zip
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } elseif ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "v0.1.0" }
+          $ver = $tag.TrimStart('v')
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - name: Generate Windows app icon
+        shell: pwsh
+        run: pwsh -ExecutionPolicy Bypass -File scripts/windows/generate_icon.ps1
+      - name: Restore and build Windows app (.NET Framework 4.8)
+        shell: pwsh
+        run: |
+          dotnet restore src/windows/MoveNow.Windows.csproj
+          dotnet build src/windows/MoveNow.Windows.csproj -c Release --no-restore "/p:Version=${{ steps.ver.outputs.version }}" "/p:AssemblyVersion=${{ steps.ver.outputs.version }}.0" "/p:FileVersion=${{ steps.ver.outputs.version }}.0"
+      - name: Stage clean portable build and run self-test
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $candidates = @(
+            "src\windows\bin\x64\Release\net48",
+            "src\windows\bin\Release\net48"
+          )
+          $binDir = $candidates | Where-Object { Test-Path (Join-Path $_ "MoveNow.exe") } | Select-Object -First 1
+          if (-not $binDir) { throw "Could not find MoveNow.exe build output" }
+          Write-Host "Using build output from: $binDir"
+
+          $stageDir = "build\windows-stage"
+          if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
+          New-Item -ItemType Directory -Path $stageDir | Out-Null
+          Copy-Item -Path "$binDir\*" -Destination $stageDir -Recurse -Force
+
+          # Ensure native WebView2Loader.dll sits alongside MoveNow.exe
+          $nativeLoader = Join-Path $stageDir "runtimes\win-x64\native\WebView2Loader.dll"
+          if (Test-Path $nativeLoader) {
+            Copy-Item -Path $nativeLoader -Destination (Join-Path $stageDir "WebView2Loader.dll") -Force
+          }
+          if (Test-Path (Join-Path $stageDir "runtimes")) {
+            Remove-Item -Recurse -Force (Join-Path $stageDir "runtimes")
+          }
+          Get-ChildItem -Path $stageDir -Include *.pdb,*.xml -Recurse | Remove-Item -Force
+
+          $testOut = & (Join-Path $stageDir "MoveNow.exe") --self-test
+          Write-Host "Self-test output: $testOut"
+          if ($LASTEXITCODE -ne 0 -or ($testOut -notmatch "SELF_TEST_OK")) {
+            throw "Windows self-test failed (exit=$LASTEXITCODE)"
+          }
+
+          $zipPath = "build\MoveNow-v$ver-Windows-x64-portable.zip"
+          if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+          Compress-Archive -Path "$stageDir\*" -DestinationPath $zipPath -CompressionLevel Optimal
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          & $iscc "/DMyAppVersion=${{ steps.ver.outputs.version }}" "/DStageDir=..\..\build\windows-stage" "/DOutputDir=..\..\build" "scripts\windows\installer.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed" }
+          Get-ChildItem build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-dist
+          path: |
+            build/MoveNow-v*-Windows-x64-portable.zip
+            build/MoveNow-v*-Windows-x64-setup.exe
+
+  publish-release:
+    needs: [test, build-macos, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+      - name: Generate latest.json, SHA256SUMS.txt and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.0') }}"
+          VERSION="${TAG#v}"
+          REPO="${{ github.repository }}"
+          BASE_URL="https://github.com/$REPO/releases/download/$TAG"
+
+          cd release-artifacts
+          MAC_DMG="MoveNow-v${VERSION}-macOS-universal.dmg"
+          MAC_ZIP="MoveNow-v${VERSION}-macOS-universal.zip"
+          WIN_EXE="MoveNow-v${VERSION}-Windows-x64-setup.exe"
+          WIN_ZIP="MoveNow-v${VERSION}-Windows-x64-portable.zip"
+
+          sha256_of() { sha256sum "$1" | awk '{print $1}'; }
+          size_of() { stat -c%s "$1"; }
+
+          cat > latest.json <<EOF
+          {
+            "version": "${VERSION}",
+            "tag": "${TAG}",
+            "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "releaseUrl": "https://github.com/${REPO}/releases/tag/${TAG}",
+            "platforms": {
+              "macos": {
+                "url": "${BASE_URL}/${MAC_ZIP}",
+                "sha256": "$(sha256_of "$MAC_ZIP")",
+                "size": $(size_of "$MAC_ZIP")
+              },
+              "macos-universal": {
+                "url": "${BASE_URL}/${MAC_ZIP}",
+                "sha256": "$(sha256_of "$MAC_ZIP")",
+                "size": $(size_of "$MAC_ZIP")
+              },
+              "macos-dmg": {
+                "url": "${BASE_URL}/${MAC_DMG}",
+                "sha256": "$(sha256_of "$MAC_DMG")",
+                "size": $(size_of "$MAC_DMG")
+              },
+              "windows-x64-installer": {
+                "url": "${BASE_URL}/${WIN_EXE}",
+                "sha256": "$(sha256_of "$WIN_EXE")",
+                "size": $(size_of "$WIN_EXE")
+              },
+              "windows-x64-portable": {
+                "url": "${BASE_URL}/${WIN_ZIP}",
+                "sha256": "$(sha256_of "$WIN_ZIP")",
+                "size": $(size_of "$WIN_ZIP")
+              }
+            }
+          }
+          EOF
+
+          sha256sum "$MAC_DMG" "$MAC_ZIP" "$WIN_EXE" "$WIN_ZIP" > SHA256SUMS.txt
+
+          cat > ../release-notes.md <<'NOTES'
+          ## MoveNow v0.1.0 · 双端原生发布（macOS & Windows）
+
+          极懂分寸的桌面防久坐伙伴 —— 不打断半截思路与会议，离座顺手护住桌面隐私与后台长任务，并在本地安静记录真实的桌前节律。
+
+          ### 📦 下载选择
+          - **macOS 13.0+（Apple Silicon & Intel 通用）**：下载 `MoveNow-v0.1.0-macOS-universal.dmg` 拖入「应用程序」即可（开源个人项目未附 Apple 公证签名，若首次打开遇拦截，终端运行一行 `xattr -cr /Applications/MoveNow.app`，或用仓库 `./scripts/install.sh` 3 秒本机编译）。
+          - **Windows 10 / 11（x64）**：
+            - 推荐安装版：`MoveNow-v0.1.0-Windows-x64-setup.exe`（默认用户目录安装，支持后续应用内静默覆盖升级）
+            - 免安装便携版：`MoveNow-v0.1.0-Windows-x64-portable.zip`
+
+          ### ✨ 本版本主要能力
+          - **双端原生与内置自动更新**：macOS（Swift + WKWebView）与 Windows（.NET Framework 4.8 + WebView2 + DWM Acrylic），自带静默检查、SHA-256 校验与一键更新重启。
+          - **懂分寸的介入与会议避让**：打字顺延、全屏/投屏/麦克风及摄像头会议自动静默避让（长会不清零久坐累计）、15 秒温柔收尾预告、连推 3 次自动免打扰 1 小时、松手才走倒计时。
+          - **三大透底主题与离座自动封存**：**几何生灵**、**简笔日常**、**自然视窗（窗棂树影 / 晨雾玻璃 / 寒霜晶花）**；未回座时切入 84% 电纸书护眼封存舞台（144 套全屏连续骨骼漫游叙事 + 多显示器跨屏呼应），可选两阶段电源保活让终端与 AI Agent 在离座时照常运行。
+          - **纯本地「健康节律洞察」与周末小信笺**：零按键文本采集，区分键鼠操作、静看思考、通话会议与起身回血，呈现多屏视线占比与周末右下角节律小信笺。
+          NOTES
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            for existing in $(gh release view "$TAG" --json assets -q '.assets[].name'); do
+              gh release delete-asset "$TAG" "$existing" -y || true
+            done
+            gh release upload "$TAG" "$MAC_DMG" "$MAC_ZIP" "$WIN_EXE" "$WIN_ZIP" latest.json SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --title "MoveNow ${TAG} · 双端原生发布（macOS & Windows）" --notes-file ../release-notes.md --latest
+          else
+            gh release create "$TAG" "$MAC_DMG" "$MAC_ZIP" "$WIN_EXE" "$WIN_ZIP" latest.json SHA256SUMS.txt \
+              --title "MoveNow ${TAG} · 双端原生发布（macOS & Windows）" \
+              --notes-file ../release-notes.md \
+              --latest
+          fi

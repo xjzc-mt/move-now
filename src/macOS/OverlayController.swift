@@ -18,6 +18,8 @@ final class OverlayController {
     private var hosts: [WebViewHost] = []
     private var toastWindows: [NSWindow] = []
     private var toastHosts: [WebViewHost] = []
+    private var postcardWindow: PassivePanel?
+    private var postcardHost: WebViewHost?
     private var escMonitor: Any?
     private var hideGeneration: Int = 0
 
@@ -94,6 +96,9 @@ final class OverlayController {
             }
             return
         }
+
+        // Hide weekend postcard cleanly if a real break or pre-alert begins
+        hideWeeklyPostcard(immediate: true)
 
         if desiredKey != activePresentationKey {
             rebuildWindows(forKey: desiredKey!, snapshotJSON: snapshotJSON, keepWorldClock: false)
@@ -502,6 +507,75 @@ final class OverlayController {
         }, completionHandler: {
             Task { @MainActor in
                 current.forEach { $0.orderOut(nil) }
+            }
+        })
+    }
+
+    // MARK: - Weekend Companion Corner Postcard (Borderless Transparent Desktop Stage)
+
+    func showWeeklyPostcard(snapshotJSON: String, postcardJSON: String) {
+        hideWeeklyPostcard(immediate: true)
+        guard activePresentationKey == nil,
+              let screen = systemPrimaryScreen() else { return }
+
+        let width: CGFloat = 432
+        let height: CGFloat = 228
+        let vf = screen.visibleFrame
+        // Flush to the right edge of visibleFrame so the companion emerges directly from the screen bezel
+        let frame = NSRect(
+            x: vf.maxX - width,
+            y: vf.minY + 18,
+            width: width,
+            height: height
+        )
+
+        let panel = PassivePanel(
+            contentRect: frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .statusBar
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.setFrame(frame, display: true)
+
+        let host = WebViewHost(
+            pageName: "overlay",
+            queryItems: [URLQueryItem(name: "role", value: "weekly_postcard")],
+            delegate: bridgeDelegate
+        )
+        host.webView.frame = panel.contentView?.bounds ?? NSRect(origin: .zero, size: frame.size)
+        host.webView.autoresizingMask = [.width, .height]
+        panel.contentView?.addSubview(host.webView)
+        host.pushSnapshotJSON(snapshotJSON)
+        host.pushPostcardJSON(postcardJSON)
+
+        panel.alphaValue = 1.0
+        panel.orderFrontRegardless()
+        self.postcardWindow = panel
+        self.postcardHost = host
+    }
+
+    func hideWeeklyPostcard(immediate: Bool = false) {
+        guard let win = postcardWindow else { return }
+        postcardWindow = nil
+        postcardHost = nil
+        if immediate {
+            win.orderOut(nil)
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.28
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            win.animator().alphaValue = 0.0
+        }, completionHandler: {
+            Task { @MainActor in
+                win.orderOut(nil)
             }
         })
     }

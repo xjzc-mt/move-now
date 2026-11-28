@@ -1558,7 +1558,7 @@
   function getRhythmLabel(snapshot) {
     if (!snapshot) return '';
     if (snapshot.dndUntilTomorrow) return '今天已暂停提醒，明天自动恢复';
-    if (snapshot.dndActive) return '免打扰中，约 ' + formatApproxMinutes(snapshot.dndRemainingSec) + ' 后恢复';
+    if (snapshot.dndActive) return '免打扰中，约 ' + formatApproxMinutes(snapshot.dndRemainingSec) + '后恢复';
     if (snapshot.avoiding) return '正静默避让，结束后恢复计时';
     if (snapshot.phase === 'waiting_activity') return '等你回到键鼠前，再起算下一轮';
     if (snapshot.phase === 'pre_alert') return '即将开始放松';
@@ -1566,16 +1566,19 @@
     if (snapshot.phase === 'sealed') return '桌面已温柔封存 · 等你回来';
     if (snapshot.snoozeRemainingSec > 0) {
       if (snapshot.snoozeRemainingSec < 60) return '已顺延，即将再来提醒';
-      return '已顺延，约 ' + formatApproxMinutes(snapshot.snoozeRemainingSec) + ' 后再来';
+      return '已顺延，约 ' + formatApproxMinutes(snapshot.snoozeRemainingSec) + '后再来';
     }
     const rem = snapshot.nextBreakRemainingSec || 0;
+    if (snapshot.idlePaused) {
+      return '静置保进度 · 约 ' + formatApproxMinutes(rem) + '后放松';
+    }
     if (snapshot.settings && snapshot.settings.rhythmPreset === 'dual' && typeof snapshot.nextEyeRemainingSec === 'number') {
-      const eyeLabel = snapshot.nextEyeRemainingSec < 60 ? '即将远眺' : '约 ' + formatApproxMinutes(snapshot.nextEyeRemainingSec) + ' 后远眺';
-      const fullLabel = rem < 60 ? '即将起身' : formatApproxMinutes(rem) + ' 后起身';
+      const eyeLabel = snapshot.nextEyeRemainingSec < 60 ? '即将远眺' : '约 ' + formatApproxMinutes(snapshot.nextEyeRemainingSec) + '后远眺';
+      const fullLabel = rem < 60 ? '即将起身' : formatApproxMinutes(rem) + '后起身';
       return eyeLabel + ' · ' + fullLabel;
     }
     if (rem < 60) return '即将放松一下';
-    return '约 ' + formatApproxMinutes(rem) + ' 后放松';
+    return '约 ' + formatApproxMinutes(rem) + '后放松';
   }
 
   function getPopoverCopy(snapshot) {
@@ -1588,7 +1591,9 @@
     } else if (snapshot.dndActive) {
       statusLine = '免打扰中，约 ' + dndMin + ' 分钟后恢复';
     } else if (snapshot.avoiding) {
-      statusLine = snapshot.avoidingReason === 'mirroring' ? '检测到投屏，正静默避让' : '全屏演示中，正静默避让';
+      statusLine = snapshot.avoidingReason === 'mirroring'
+        ? '检测到投屏，正静默避让'
+        : (snapshot.avoidingReason === 'meeting' ? '检测到通话/会议中，散会再提醒' : '全屏演示中，正静默避让');
     } else if (snapshot.phase === 'waiting_activity') {
       statusLine = '等你回座后再重新计时';
     } else if (snapshot.consecutiveSnoozes >= 2) {

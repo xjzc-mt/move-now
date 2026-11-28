@@ -30,5 +30,7 @@
   <true/>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSMotionUsageDescription</key>
+  <string>启用「AirPods 颈椎姿态追踪」后，佩戴支持头部追踪的耳机时可在本地估算低头与歪头角度，数据仅保存在本机。</string>
 </dict>
 </plist>

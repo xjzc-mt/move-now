@@ -201,3 +201,30 @@ button:focus-visible {
   color: var(--ink-muted);
 }
 
+/* Windows frameless utility window close button */
+.win-close-btn {
+  display: none;
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--ink-muted);
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+html[data-platform="windows"] .win-close-btn {
+  display: inline-flex;
+}
+
+.win-close-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+

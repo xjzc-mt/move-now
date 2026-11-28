@@ -48,6 +48,36 @@ body {
   color: var(--ink);
 }
 
+.pill-btn.rest-primary {
+  background: rgba(82, 138, 115, 0.16);
+  border: 1px solid rgba(82, 138, 115, 0.36);
+  color: #21523E;
+  font-weight: 600;
+}
+
+.pill-btn.rest-primary:hover {
+  background: rgba(82, 138, 115, 0.24);
+}
+
+.pill-btn.snooze-secondary {
+  background: transparent;
+  border: 1px solid var(--surface-border);
+  color: var(--ink-muted);
+}
+
+.pill-btn.snooze-secondary:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  .pill-btn.rest-primary {
+    background: rgba(118, 168, 148, 0.22);
+    border-color: rgba(142, 200, 176, 0.38);
+    color: #A6D8C2;
+  }
+}
+
 /* 1. Pre-Alert Capsule */
 .surface-pre-alert,
 .surface-edge-pill,
@@ -577,8 +607,8 @@ body.is-secondary-screen .sealed-roaming-canvas {
 
 .fs-progress-ring {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: 52px;
+  height: 52px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -591,25 +621,25 @@ body.is-secondary-screen .sealed-roaming-canvas {
 .ring-bg {
   fill: none;
   stroke: var(--surface-border);
-  stroke-width: 2.5;
+  stroke-width: 2.6;
 }
 
 .ring-fg {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 2.5;
+  stroke-width: 2.6;
   stroke-linecap: round;
-  stroke-dasharray: 113.1;
+  stroke-dasharray: 131.95;
   stroke-dashoffset: 0;
   transition: stroke-dashoffset 0.35s linear;
 }
 
 .ring-sec {
   position: absolute;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--ink-muted);
+  color: var(--ink);
 }
 
 .fs-footer {
@@ -813,4 +843,210 @@ body.is-secondary-screen .fs-escape-note {
   opacity: 0.36;
   font-size: 13px;
   letter-spacing: 0.04em;
+}
+
+/* 7. Weekend Companion Desktop Corner Postcard Easter Egg */
+.surface-weekly-postcard {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+.pc-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.pc-bubble {
+  position: absolute;
+  left: 14px;
+  top: 16px;
+  width: 304px;
+  padding: 13px 15px 12px;
+  border-radius: 16px;
+  background: rgba(252, 249, 243, 0.95);
+  border: 1px solid rgba(47, 46, 43, 0.13);
+  box-shadow:
+    0 14px 34px rgba(20, 22, 26, 0.15),
+    0 2px 6px rgba(20, 22, 26, 0.07);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+  opacity: 0;
+  transform: translate(116px, 58px) scale(0.34) rotate(8deg);
+  pointer-events: none;
+  transition:
+    opacity 0.42s ease,
+    transform 0.56s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  .pc-bubble {
+    background: rgba(35, 37, 42, 0.94);
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow:
+      0 16px 38px rgba(0, 0, 0, 0.38),
+      0 2px 8px rgba(0, 0, 0, 0.24);
+  }
+}
+
+.pc-stage.unfurled .pc-bubble {
+  opacity: 1;
+  transform: translate(0, 0) scale(1) rotate(-0.35deg);
+  pointer-events: auto;
+}
+
+.pc-stage.retreating .pc-bubble {
+  opacity: 0;
+  transform: translate(26px, 14px) scale(0.92);
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.32s ease;
+}
+
+.pc-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pc-kicker-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pc-seal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2.5px var(--accent-soft);
+}
+
+.pc-kicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ink-muted);
+}
+
+.pc-close-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--ink-faint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.pc-close-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.pc-headline {
+  margin: 1px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.42;
+  color: var(--ink);
+}
+
+.pc-subline {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}
+
+.pc-bottom-row {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pc-open-btn {
+  height: 27px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid rgba(223, 134, 102, 0.28);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 0.18s ease, transform 0.18s var(--ease-spring), border-color 0.18s ease;
+}
+
+.pc-open-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+
+.pc-open-btn:active {
+  transform: scale(0.96);
+}
+
+.pc-arrow {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.pc-freq-note {
+  font-size: 10.5px;
+  color: var(--ink-faint);
+}
+
+.pc-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: var(--surface-border);
+}
+
+.pc-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--accent);
+  opacity: 0.72;
+}
+
+.pc-flying-envelope {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 38px;
+  height: 27px;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 3;
+  will-change: transform, opacity;
+}
+
+.pc-companion-box {
+  position: absolute;
+  right: 4px;
+  bottom: 8px;
+  width: 124px;
+  height: 118px;
+  pointer-events: none;
+  z-index: 2;
+  will-change: transform;
 }

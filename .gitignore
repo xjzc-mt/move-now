@@ -1,4 +1,9 @@
 .DS_Store
 *.log
 build/
+dist/
+release/
 *.app/
+src/windows/bin/
+src/windows/obj/
+*.user

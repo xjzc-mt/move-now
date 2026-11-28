@@ -11,7 +11,10 @@ ICONSET_DIR="$BUILD_DIR/AppIcon.iconset"
 
 SWIFT_SOURCES=(
   "$ROOT_DIR/src/macOS/ActivityMonitor.swift"
+  "$ROOT_DIR/src/macOS/OptionalLabMonitor.swift"
   "$ROOT_DIR/src/macOS/EngineHost.swift"
+  "$ROOT_DIR/src/macOS/TelemetryRecorder.swift"
+  "$ROOT_DIR/src/macOS/UpdateManager.swift"
   "$ROOT_DIR/src/macOS/WebViewHelper.swift"
   "$ROOT_DIR/src/macOS/OverlayController.swift"
   "$ROOT_DIR/src/macOS/AppDelegate.swift"
@@ -23,8 +26,13 @@ SWIFT_FRAMEWORKS=(
   -framework WebKit
   -framework JavaScriptCore
   -framework Carbon
+  -framework CoreAudio
+  -framework CoreMediaIO
+  -framework CoreMotion
+  -framework ApplicationServices
   -framework IOKit
   -framework ServiceManagement
+  -framework CryptoKit
 )
 
 echo "Cleaning build directory..."

@@ -11,6 +11,7 @@ body {
   display: flex;
   flex-direction: column;
   background: var(--panel-bg);
+  position: relative;
   transition: background 0.35s var(--ease-spring);
 }
 

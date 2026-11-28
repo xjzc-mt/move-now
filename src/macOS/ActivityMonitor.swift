@@ -1,15 +1,40 @@
 import Cocoa
 import CoreGraphics
+import CoreAudio
+import CoreMediaIO
+import IOKit
 import IOKit.ps
 
 struct SensorReading {
     let dtSec: Double
     let secondsSinceLastKey: Double
     let secondsSinceLastMouse: Double
+    let secondsSinceLastModifier: Double
+    let secondsSinceLastClick: Double
+    let secondsSinceLastDrag: Double
+    let secondsSinceLastScroll: Double
     let mouseDeltaPx: Double
     let isMirroring: Bool
     let isFullscreenPresentation: Bool
+    let isMeetingActive: Bool
+    let isMicActive: Bool
+    let isCameraActive: Bool
+    let isSpeakerActive: Bool
+    let isBluetoothAudioActive: Bool
     let avoidingApp: String?
+    let frontAppBundleId: String
+    let frontAppName: String
+    let displayTopology: String
+    let cursorScreenId: String
+    let cursorScreenName: String
+    let cursorScreenBuiltin: Bool
+    let cursorScreenPrimary: Bool
+    let cursorScreenPortrait: Bool
+    let cursorScreenRole: String
+    let cursorScreenRelRect: (x: Double, y: Double, w: Double, h: Double)
+    let hasExternalKeyboard: Bool
+    let isPureLaptopPosture: Bool
+    let builtinBrightness: Double?
     let isLockedOrAsleep: Bool
     let onBattery: Bool
     let batteryPercent: Int
@@ -24,6 +49,7 @@ struct SensorReading {
             "mouseDeltaPx": mouseDeltaPx,
             "isMirroring": isMirroring,
             "isFullscreenPresentation": isFullscreenPresentation,
+            "isMeetingActive": isMeetingActive,
             "isLockedOrAsleep": isLockedOrAsleep,
             "onBattery": onBattery,
             "batteryPercent": batteryPercent,
@@ -37,6 +63,16 @@ struct SensorReading {
 final class ActivityMonitor {
     private var lastMousePoint: NSPoint = NSEvent.mouseLocation
     private var lastTickUptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    private var lastHardwarePollUptime: TimeInterval = 0
+    private var cachedMicActive: Bool = false
+    private var cachedCamActive: Bool = false
+    private var cachedSpkActive: Bool = false
+    private var cachedBtAudioActive: Bool = false
+    private var cachedClamshellClosed: Bool = false
+    private var cachedHasExternalKeyboard: Bool = false
+    private var cachedBuiltinBrightness: Double? = nil
+    private var displayServicesHandle: UnsafeMutableRawPointer?
+    private var displayServicesLoaded: Bool = false
     private var isScreenLocked: Bool = false
     private var screenLockedMarkedAt: TimeInterval = 0
     private var isSystemAsleep: Bool = false
@@ -118,14 +154,18 @@ final class ActivityMonitor {
         lastTickUptime = now
 
         let keyIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+        let modIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .flagsChanged)
         let mouseMoveIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .mouseMoved)
         let leftClickIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
         let rightClickIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .rightMouseDown)
+        let leftDragIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDragged)
         let scrollIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel)
+        let clickIdle = min(leftClickIdle, rightClickIdle)
         let anyEventIdle = CGEventType(rawValue: ~0).map {
             CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
         } ?? min(keyIdle, mouseMoveIdle)
-        let mouseIdle = min(anyEventIdle, min(mouseMoveIdle, min(leftClickIdle, min(rightClickIdle, scrollIdle))))
+        let effectiveKeyIdle = min(keyIdle, modIdle)
+        let mouseIdle = min(anyEventIdle, min(mouseMoveIdle, min(clickIdle, min(leftDragIdle, scrollIdle))))
 
         let currentMouse = NSEvent.mouseLocation
         let dx = currentMouse.x - lastMousePoint.x
@@ -152,21 +192,297 @@ final class ActivityMonitor {
         let mirroring = detectScreenMirroring()
         let presentationApp = detectFullscreenPresentation()
         let power = samplePowerState()
+        if now - lastHardwarePollUptime >= 2.0 || lastHardwarePollUptime == 0 {
+            lastHardwarePollUptime = now
+            refreshHardwareSignals()
+        }
+        let meetingActive = cachedMicActive || cachedCamActive
+        let front = NSWorkspace.shared.frontmostApplication
+        let frontBundle = front?.bundleIdentifier ?? ""
+        let frontName = front?.localizedName ?? frontBundle
+        let screenGeo = sampleCursorScreenGeometry(mouseLoc: currentMouse)
+        let pureLaptop = (NSScreen.screens.count == 1) && !cachedClamshellClosed && screenGeo.builtin && !cachedHasExternalKeyboard
+        let avoidLabel: String? = mirroring
+            ? "mirroring"
+            : (presentationApp ?? (meetingActive ? "meeting:\(frontName)" : nil))
 
         return SensorReading(
             dtSec: dt,
-            secondsSinceLastKey: keyIdle,
+            secondsSinceLastKey: effectiveKeyIdle,
             secondsSinceLastMouse: mouseIdle,
+            secondsSinceLastModifier: modIdle,
+            secondsSinceLastClick: clickIdle,
+            secondsSinceLastDrag: leftDragIdle,
+            secondsSinceLastScroll: scrollIdle,
             mouseDeltaPx: mouseDelta,
             isMirroring: mirroring,
             isFullscreenPresentation: presentationApp != nil,
-            avoidingApp: mirroring ? "mirroring" : presentationApp,
+            isMeetingActive: meetingActive,
+            isMicActive: cachedMicActive,
+            isCameraActive: cachedCamActive,
+            isSpeakerActive: cachedSpkActive,
+            isBluetoothAudioActive: cachedBtAudioActive,
+            avoidingApp: avoidLabel,
+            frontAppBundleId: frontBundle,
+            frontAppName: frontName,
+            displayTopology: screenGeo.topology,
+            cursorScreenId: screenGeo.id,
+            cursorScreenName: screenGeo.name,
+            cursorScreenBuiltin: screenGeo.builtin,
+            cursorScreenPrimary: screenGeo.primary,
+            cursorScreenPortrait: screenGeo.portrait,
+            cursorScreenRole: screenGeo.role,
+            cursorScreenRelRect: screenGeo.relRect,
+            hasExternalKeyboard: cachedHasExternalKeyboard,
+            isPureLaptopPosture: pureLaptop,
+            builtinBrightness: cachedBuiltinBrightness,
             isLockedOrAsleep: sessionLocked || isScreenLocked || isSystemAsleep,
             onBattery: power.onBattery,
             batteryPercent: power.batteryPercent,
             lowPowerMode: power.lowPowerMode,
             dayKey: dayFormatter.string(from: Date())
         )
+    }
+
+    private func refreshHardwareSignals() {
+        let mic = queryDefaultAudioState(isInput: true)
+        let spk = queryDefaultAudioState(isInput: false)
+        cachedMicActive = mic.running
+        cachedSpkActive = spk.running
+        cachedBtAudioActive = spk.running && spk.bluetooth
+        cachedCamActive = queryAnyCameraRunning()
+
+        let pm = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        if pm != MACH_PORT_NULL {
+            cachedClamshellClosed = (IORegistryEntryCreateCFProperty(pm, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool) ?? false
+            IOObjectRelease(pm)
+        }
+
+        cachedHasExternalKeyboard = detectExternalKeyboardViaRegistry()
+        cachedBuiltinBrightness = queryBuiltinDisplayBrightness()
+    }
+
+    /// Zero-permission IORegistry property inspection (never opens IOHIDDevice -> zero Input Monitoring TCC popup).
+    private func detectExternalKeyboardViaRegistry() -> Bool {
+        var iter: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOHIDDevice"), &iter) == KERN_SUCCESS else {
+            return false
+        }
+        defer { IOObjectRelease(iter) }
+
+        var entry = IOIteratorNext(iter)
+        while entry != MACH_PORT_NULL {
+            defer {
+                IOObjectRelease(entry)
+                entry = IOIteratorNext(iter)
+            }
+            let page = (IORegistryEntryCreateCFProperty(entry, "PrimaryUsagePage" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.intValue ?? 0
+            let usage = (IORegistryEntryCreateCFProperty(entry, "PrimaryUsage" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.intValue ?? 0
+            guard page == 1 && usage == 6 else { continue } // GenericDesktop :: Keyboard
+
+            let builtIn = (IORegistryEntryCreateCFProperty(entry, "Built-In" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.boolValue ?? false
+            if builtIn { continue }
+
+            let transport = (IORegistryEntryCreateCFProperty(entry, "Transport" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String ?? "").lowercased()
+            let product = (IORegistryEntryCreateCFProperty(entry, "Product" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String ?? "").lowercased()
+            if product.contains("internal") || product.contains("virtual") || product.contains("karabiner") || product.contains("headset") || product.contains("airpods") {
+                continue
+            }
+            if transport.contains("usb") || transport.contains("bluetooth") {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func queryBuiltinDisplayBrightness() -> Double? {
+        typealias GetBrightnessFn = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
+        if !displayServicesLoaded {
+            displayServicesLoaded = true
+            displayServicesHandle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY)
+        }
+        guard let handle = displayServicesHandle,
+              let sym = dlsym(handle, "DisplayServicesGetBrightness") else {
+            return nil
+        }
+        let fn = unsafeBitCast(sym, to: GetBrightnessFn.self)
+        for scr in NSScreen.screens {
+            guard let n = scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { continue }
+            let did = CGDirectDisplayID(n.uint32Value)
+            if CGDisplayIsBuiltin(did) != 0 {
+                var val: Float = -1
+                if fn(did, &val) == 0 && val >= 0 && val <= 1.0 {
+                    return Double((val * 100).rounded() / 100)
+                }
+            }
+        }
+        return nil
+    }
+
+    private func queryDefaultAudioState(isInput: Bool) -> (running: Bool, bluetooth: Bool) {
+        var devAddr = AudioObjectPropertyAddress(
+            mSelector: isInput ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var devID = AudioDeviceID(0)
+        var sz = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &devAddr, 0, nil, &sz, &devID) == noErr,
+              devID != 0 else {
+            return (false, false)
+        }
+        var runAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var running: UInt32 = 0
+        var rSz = UInt32(MemoryLayout<UInt32>.size)
+        _ = AudioObjectGetPropertyData(devID, &runAddr, 0, nil, &rSz, &running)
+
+        var trAddr = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyTransportType,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var transport: UInt32 = 0
+        var tSz = UInt32(MemoryLayout<UInt32>.size)
+        _ = AudioObjectGetPropertyData(devID, &trAddr, 0, nil, &tSz, &transport)
+        return (running != 0, transport == kAudioDeviceTransportTypeBluetooth)
+    }
+
+    private func queryAnyCameraRunning() -> Bool {
+        var prop = CMIOObjectPropertyAddress(
+            mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices),
+            mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain)
+        )
+        var dataSize: UInt32 = 0
+        guard CMIOObjectGetPropertyDataSize(CMIOObjectID(kCMIOObjectSystemObject), &prop, 0, nil, &dataSize) == noErr,
+              dataSize > 0 else {
+            return false
+        }
+        let count = Int(dataSize) / MemoryLayout<CMIODeviceID>.size
+        var devs = [CMIODeviceID](repeating: 0, count: count)
+        var used: UInt32 = 0
+        guard CMIOObjectGetPropertyData(CMIOObjectID(kCMIOObjectSystemObject), &prop, 0, nil, dataSize, &used, &devs) == noErr else {
+            return false
+        }
+        for d in devs {
+            var runProp = CMIOObjectPropertyAddress(
+                mSelector: CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere),
+                mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+                mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain)
+            )
+            var on: UInt32 = 0
+            var u: UInt32 = 0
+            if CMIOObjectGetPropertyData(d, &runProp, 0, nil, UInt32(MemoryLayout<UInt32>.size), &u, &on) == noErr && on != 0 {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func classifyScreenRole(screen: NSScreen, main: NSScreen, totalScreens: Int) -> String {
+        if totalScreens == 1 {
+            return cachedClamshellClosed ? "clamshell_external" : "primary"
+        }
+        if screen === main {
+            return "primary"
+        }
+        let sf = screen.frame
+        let mf = main.frame
+        let overlapX = min(sf.maxX, mf.maxX) - max(sf.minX, mf.minX)
+        let overlapY = min(sf.maxY, mf.maxY) - max(sf.minY, mf.minY)
+        let minW = max(1.0, min(sf.width, mf.width))
+        let minH = max(1.0, min(sf.height, mf.height))
+
+        let isAbove = sf.midY > mf.maxY - 40
+        let isBelow = sf.midY < mf.minY + 40
+        let isLeft = sf.midX < mf.minX + 40
+        let isRight = sf.midX > mf.maxX - 40
+
+        if isAbove {
+            if overlapX >= minW * 0.30 { return "above" }
+            return sf.midX < mf.midX ? "top_left" : "top_right"
+        }
+        if isBelow {
+            if overlapX >= minW * 0.30 { return "below" }
+            return sf.midX < mf.midX ? "bottom_left" : "bottom_right"
+        }
+        if isLeft {
+            if overlapY >= minH * 0.30 { return "left" }
+            return sf.midY > mf.midY ? "top_left" : "bottom_left"
+        }
+        if isRight {
+            if overlapY >= minH * 0.30 { return "right" }
+            return sf.midY > mf.midY ? "top_right" : "bottom_right"
+        }
+        let dx = sf.midX - mf.midX
+        let dy = sf.midY - mf.midY
+        if abs(dx) >= abs(dy) {
+            return dx < 0 ? "left" : "right"
+        } else {
+            return dy > 0 ? "above" : "below"
+        }
+    }
+
+    private func sampleCursorScreenGeometry(mouseLoc: NSPoint) -> (
+        topology: String,
+        id: String,
+        name: String,
+        builtin: Bool,
+        primary: Bool,
+        portrait: Bool,
+        role: String,
+        relRect: (x: Double, y: Double, w: Double, h: Double)
+    ) {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else {
+            return ("single", "", "", false, true, false, "primary", (0, 0, 1, 1))
+        }
+        let mainID = CGMainDisplayID()
+        let mainScr = screens.first { scr in
+            guard let n = scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
+            return CGDirectDisplayID(n.uint32Value) == mainID
+        } ?? screens[0]
+
+        let topology: String
+        if screens.count == 1 {
+            topology = cachedClamshellClosed ? "clamshell" : "single"
+        } else {
+            let otherRoles = screens.filter { $0 !== mainScr }.map {
+                classifyScreenRole(screen: $0, main: mainScr, totalScreens: screens.count)
+            }
+            let hasVertical = otherRoles.contains { $0 == "above" || $0 == "below" || $0.hasPrefix("top_") || $0.hasPrefix("bottom_") }
+            let hasHorizontal = otherRoles.contains { $0 == "left" || $0 == "right" || $0.hasSuffix("_left") || $0.hasSuffix("_right") }
+            if hasVertical && hasHorizontal {
+                topology = "hybrid_multi"
+            } else if hasVertical {
+                topology = "vertical_stack"
+            } else {
+                topology = "horizontal_side"
+            }
+        }
+
+        let activeScr = screens.first { NSMouseInRect(mouseLoc, $0.frame, false) } ?? mainScr
+        let dispID = (activeScr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+        let builtin = dispID != 0 && CGDisplayIsBuiltin(dispID) != 0
+        let isPri = (activeScr === mainScr)
+        let sf = activeScr.frame
+        let mf = mainScr.frame
+        let portrait = sf.height > sf.width * 1.05
+        let role = classifyScreenRole(screen: activeScr, main: mainScr, totalScreens: screens.count)
+
+        let mw = max(1.0, Double(mf.width))
+        let mh = max(1.0, Double(mf.height))
+        let relX = ((Double(sf.minX - mf.minX) / mw) * 100).rounded() / 100
+        // Convert Cocoa bottom-up Y to CSS top-down Y relative to primary screen top-left
+        let relY = ((Double(mf.maxY - sf.maxY) / mh) * 100).rounded() / 100
+        let relW = ((Double(sf.width) / mw) * 100).rounded() / 100
+        let relH = ((Double(sf.height) / mh) * 100).rounded() / 100
+
+        return (topology, String(dispID), activeScr.localizedName, builtin, isPri, portrait, role, (relX, relY, relW, relH))
     }
 
     private func samplePowerState() -> (onBattery: Bool, batteryPercent: Int, lowPowerMode: Bool) {

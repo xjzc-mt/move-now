@@ -1,0 +1,661 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Threading;
+using System.Windows.Forms;
+using Newtonsoft.Json.Linq;
+
+namespace MoveNow.Windows
+{
+    internal sealed class UtilityForm : Form
+    {
+        private readonly bool _hideOnDeactivate;
+
+        public UtilityForm(int width, int height, bool hideOnDeactivate)
+        {
+            _hideOnDeactivate = hideOnDeactivate;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Size = new Size(width, height);
+            BackColor = Color.Black;
+            TopMost = hideOnDeactivate;
+
+            HandleCreated += (_, __) =>
+            {
+                DwmHelper.ApplyFrostedBackdrop(Handle, roundedCorners: true);
+            };
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= NativeMethods.WS_EX_TOOLWINDOW;
+                return cp;
+            }
+        }
+
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            if (_hideOnDeactivate && Visible)
+            {
+                Hide();
+            }
+        }
+    }
+
+    internal sealed class HotkeyNativeWindow : NativeWindow, IDisposable
+    {
+        public event Action HotkeyPressed;
+        private bool _registered;
+
+        public HotkeyNativeWindow()
+        {
+            CreateHandle(new CreateParams());
+            _registered = NativeMethods.RegisterHotKey(
+                Handle,
+                1,
+                NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT,
+                NativeMethods.VK_R
+            );
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == NativeMethods.WM_HOTKEY && m.WParam.ToInt32() == 1)
+            {
+                HotkeyPressed?.Invoke();
+            }
+            base.WndProc(ref m);
+        }
+
+        public void Dispose()
+        {
+            if (_registered && Handle != IntPtr.Zero)
+            {
+                NativeMethods.UnregisterHotKey(Handle, 1);
+                _registered = false;
+            }
+            DestroyHandle();
+        }
+    }
+
+    internal sealed class TrayAppContext : ApplicationContext, IWebBridgeDelegate
+    {
+        private readonly NotifyIcon _trayIcon;
+        private readonly ContextMenuStrip _trayMenu;
+        private readonly HotkeyNativeWindow _hotkeyWindow;
+        private readonly EventWaitHandle _wakeSignal;
+        private readonly RegisteredWaitHandle _wakeReg;
+
+        private readonly ActivityMonitor _activityMonitor;
+        private readonly EngineHost _engineHost;
+        private readonly TelemetryRecorder _telemetryRecorder;
+        private readonly UpdateManager _updateManager;
+        private readonly OverlayController _overlayController;
+        private readonly System.Windows.Forms.Timer _tickTimer;
+
+        private UtilityForm _popoverForm;
+        private WebViewHost _popoverHost;
+        private UtilityForm _welcomeForm;
+        private WebViewHost _welcomeHost;
+        private UtilityForm _prefsForm;
+        private WebViewHost _prefsHost;
+        private UtilityForm _insightsForm;
+        private WebViewHost _insightsHost;
+
+        private SensorReading _lastSensor;
+        private DateTime _lastInsightsPush = DateTime.MinValue;
+        private bool _lastDndState;
+        private bool _lastAvoidingState;
+        private string _sleepAssertionMode = "none";
+        private Icon _currentIcon;
+
+        public TrayAppContext(EventWaitHandle wakeSignal)
+        {
+            _wakeSignal = wakeSignal;
+            _activityMonitor = new ActivityMonitor();
+            _engineHost = new EngineHost();
+            _telemetryRecorder = new TelemetryRecorder();
+            _updateManager = new UpdateManager();
+            _overlayController = new OverlayController(this)
+            {
+                OnEscKey = HandleEscAction
+            };
+
+            _updateManager.StateChanged += json =>
+            {
+                _popoverHost?.PushUpdateStateJson(json);
+                _prefsHost?.PushUpdateStateJson(json);
+            };
+
+            _trayMenu = BuildTrayMenu();
+            _currentIcon = DrawTrayIcon(false, false);
+            _trayIcon = new NotifyIcon
+            {
+                Icon = _currentIcon,
+                Text = "MoveNow · 动一下",
+                Visible = true,
+                ContextMenuStrip = _trayMenu
+            };
+            _trayIcon.MouseClick += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    TogglePopover();
+                }
+            };
+
+            _hotkeyWindow = new HotkeyNativeWindow();
+            _hotkeyWindow.HotkeyPressed += TriggerRestShortcut;
+
+            var syncCtx = SynchronizationContext.Current;
+            _wakeReg = ThreadPool.RegisterWaitForSingleObject(_wakeSignal, (_, __) =>
+            {
+                syncCtx?.Post(___ => TogglePopover(), null);
+            }, null, -1, false);
+
+            EnsurePopoverInitialized();
+
+            var initial = _engineHost.CurrentSnapshot();
+            UpdateTrayIcon(initial.Dict);
+
+            var settings = initial.Dict["settings"] as JObject;
+            bool onboarded = settings?.Value<bool?>("hasCompletedOnboarding") ?? false;
+            if (!onboarded)
+            {
+                ShowWelcomeWindow(initial.Json);
+            }
+
+            bool autoUpdateOn = settings?.Value<bool?>("autoCheckUpdates") ?? true;
+            _updateManager.StartAutoCheckIfEnabled(autoUpdateOn);
+
+            _tickTimer = new System.Windows.Forms.Timer { Interval = 500 };
+            _tickTimer.Tick += (_, __) => PerformTick();
+            _tickTimer.Start();
+        }
+
+        private ContextMenuStrip BuildTrayMenu()
+        {
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("立即放松一下 (Ctrl+Alt+R)", null, (_, __) => TriggerRestShortcut());
+            menu.Items.Add("健康节律洞察", null, (_, __) => ShowInsightsWindow());
+            menu.Items.Add("免打扰 1 小时", null, (_, __) =>
+            {
+                var res = _engineHost.SetDndDuration("60");
+                ProcessEngineResult(res);
+            });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("偏好设置", null, (_, __) => ShowPreferencesWindow());
+            menu.Items.Add("检查更新", null, (_, __) =>
+            {
+                ShowPreferencesWindow();
+                _ = _updateManager.CheckForUpdatesAsync(true);
+            });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("退出 MoveNow", null, (_, __) => ExitApplication());
+            return menu;
+        }
+
+        private void EnsurePopoverInitialized()
+        {
+            if (_popoverForm != null && !_popoverForm.IsDisposed) return;
+            _popoverForm = new UtilityForm(340, 386, hideOnDeactivate: true);
+            _popoverHost = new WebViewHost("popover", "", this);
+            _popoverForm.Controls.Add(_popoverHost.Control);
+        }
+
+        private void TogglePopover()
+        {
+            EnsurePopoverInitialized();
+            if (_popoverForm.Visible)
+            {
+                _popoverForm.Hide();
+                return;
+            }
+            var snap = _engineHost.CurrentSnapshot();
+            _popoverHost.PushSnapshotJson(snap.Json);
+            _popoverHost.PushUpdateStateJson(_updateManager.CurrentStateJson());
+
+            var cursor = Cursor.Position;
+            var screen = Screen.FromPoint(cursor);
+            var wa = screen.WorkingArea;
+            int x = Math.Max(wa.Left + 8, Math.Min(wa.Right - _popoverForm.Width - 8, cursor.X - _popoverForm.Width / 2));
+            int y = wa.Bottom - _popoverForm.Height - 10;
+            if (cursor.Y < wa.Top + wa.Height / 2)
+            {
+                y = wa.Top + 10;
+            }
+            _popoverForm.Location = new Point(x, y);
+            _popoverForm.Show();
+            _popoverForm.Activate();
+        }
+
+        private void HidePopover()
+        {
+            if (_popoverForm != null && !_popoverForm.IsDisposed && _popoverForm.Visible)
+            {
+                _popoverForm.Hide();
+            }
+        }
+
+        private void ShowWelcomeWindow(string snapshotJson)
+        {
+            if (_welcomeForm != null && !_welcomeForm.IsDisposed)
+            {
+                _welcomeHost?.PushSnapshotJson(snapshotJson);
+                _welcomeForm.Show();
+                _welcomeForm.Activate();
+                return;
+            }
+            _welcomeForm = new UtilityForm(600, 490, hideOnDeactivate: false);
+            CenterOnPrimary(_welcomeForm);
+            _welcomeHost = new WebViewHost("welcome", "", this);
+            _welcomeForm.Controls.Add(_welcomeHost.Control);
+            _welcomeHost.PushSnapshotJson(snapshotJson);
+            _welcomeForm.Show();
+            _welcomeForm.Activate();
+        }
+
+        private void ShowPreferencesWindow()
+        {
+            HidePopover();
+            var snap = _engineHost.CurrentSnapshot();
+            if (_prefsForm != null && !_prefsForm.IsDisposed)
+            {
+                _prefsHost?.PushSnapshotJson(snap.Json);
+                _prefsHost?.PushUpdateStateJson(_updateManager.CurrentStateJson());
+                _prefsForm.Show();
+                _prefsForm.Activate();
+                return;
+            }
+            _prefsForm = new UtilityForm(520, 694, hideOnDeactivate: false);
+            CenterOnPrimary(_prefsForm);
+            _prefsHost = new WebViewHost("preferences", "", this);
+            _prefsForm.Controls.Add(_prefsHost.Control);
+            _prefsHost.PushSnapshotJson(snap.Json);
+            _prefsHost.PushUpdateStateJson(_updateManager.CurrentStateJson());
+            _prefsForm.Show();
+            _prefsForm.Activate();
+        }
+
+        private void ShowInsightsWindow()
+        {
+            HidePopover();
+            _overlayController.HideWeeklyPostcard(immediate: true);
+            var snap = _engineHost.CurrentSnapshot();
+            string insJson = _telemetryRecorder.ExportInsightsJson(snap.Dict, _lastSensor);
+            _lastInsightsPush = DateTime.UtcNow;
+
+            if (_insightsForm != null && !_insightsForm.IsDisposed)
+            {
+                _insightsHost?.PushSnapshotJson(snap.Json);
+                _insightsHost?.PushInsightsJson(insJson);
+                _insightsForm.Show();
+                _insightsForm.Activate();
+                return;
+            }
+            _insightsForm = new UtilityForm(620, 740, hideOnDeactivate: false);
+            CenterOnPrimary(_insightsForm);
+            _insightsHost = new WebViewHost("insights", "", this);
+            _insightsForm.Controls.Add(_insightsHost.Control);
+            _insightsHost.PushSnapshotJson(snap.Json);
+            _insightsHost.PushInsightsJson(insJson);
+            _insightsForm.Show();
+            _insightsForm.Activate();
+        }
+
+        private static void CenterOnPrimary(Form form)
+        {
+            var wa = (Screen.PrimaryScreen ?? Screen.AllScreens[0]).WorkingArea;
+            form.Location = new Point(
+                wa.Left + Math.Max(0, (wa.Width - form.Width) / 2),
+                wa.Top + Math.Max(0, (wa.Height - form.Height) / 2)
+            );
+        }
+
+        private void PerformTick()
+        {
+            var prevSnap = _engineHost.CurrentSnapshot().Dict;
+            var sensor = _activityMonitor.Sample();
+            _lastSensor = sensor;
+            var res = _engineHost.Tick(sensor);
+            _telemetryRecorder.RecordTick(sensor, prevSnap, res.Snapshot, res.Events);
+            ProcessEngineResult(res);
+
+            if (_insightsForm == null || !_insightsForm.Visible)
+            {
+                string cardJson = _telemetryRecorder.CheckShouldTriggerWeeklyPostcard(sensor, res.Snapshot);
+                if (!string.IsNullOrEmpty(cardJson))
+                {
+                    _overlayController.ShowWeeklyPostcard(res.SnapshotJson, cardJson);
+                }
+            }
+        }
+
+        private void ProcessEngineResult(EngineStepResult res)
+        {
+            foreach (var ev in res.Events)
+            {
+                if (ev.Type == "hide_overlay")
+                {
+                    bool restore = ev.Payload.Value<bool?>("restoreFocus") ?? true;
+                    bool fade = ev.Payload.Value<bool?>("peakEndFade") ?? true;
+                    bool wakeSeal = (ev.Payload.Value<bool?>("wakeSeal") ?? ev.Payload.Value<bool?>("thawFrost")) ?? false;
+                    _overlayController.HideAll(restore, fade, wakeSeal);
+                }
+                else if (ev.Type == "play_gentle_chime")
+                {
+                    try { System.Media.SystemSounds.Asterisk.Play(); } catch { }
+                }
+            }
+
+            string mode = res.Snapshot.Value<string>("keepAwakeMode")
+                ?? ((res.Snapshot.Value<bool?>("keepAwakeActive") ?? false) ? "display" : "none");
+            SyncSleepAssertion(mode);
+
+            _overlayController.Update(res.Snapshot, res.SnapshotJson);
+
+            if (_popoverForm != null && _popoverForm.Visible)
+            {
+                _popoverHost?.PushSnapshotJson(res.SnapshotJson);
+            }
+            if (_prefsForm != null && _prefsForm.Visible)
+            {
+                _prefsHost?.PushSnapshotJson(res.SnapshotJson);
+            }
+            if (_insightsForm != null && _insightsForm.Visible && (DateTime.UtcNow - _lastInsightsPush).TotalSeconds >= 8.0)
+            {
+                _lastInsightsPush = DateTime.UtcNow;
+                _insightsHost?.PushInsightsJson(_telemetryRecorder.ExportInsightsJson(res.Snapshot, _lastSensor));
+            }
+            UpdateTrayIcon(res.Snapshot);
+        }
+
+        private void SyncSleepAssertion(string mode)
+        {
+            string norm = (mode == "display" || mode == "system") ? mode : "none";
+            if (norm == _sleepAssertionMode) return;
+            _sleepAssertionMode = norm;
+            if (norm == "display")
+            {
+                NativeMethods.SetThreadExecutionState(NativeMethods.ES_CONTINUOUS | NativeMethods.ES_SYSTEM_REQUIRED | NativeMethods.ES_DISPLAY_REQUIRED);
+            }
+            else if (norm == "system")
+            {
+                NativeMethods.SetThreadExecutionState(NativeMethods.ES_CONTINUOUS | NativeMethods.ES_SYSTEM_REQUIRED);
+            }
+            else
+            {
+                NativeMethods.SetThreadExecutionState(NativeMethods.ES_CONTINUOUS);
+            }
+        }
+
+        public void HandleWebMessage(string type, JObject payload, WebViewHost sourceHost)
+        {
+            switch (type)
+            {
+                case "ready":
+                {
+                    var snap = _engineHost.CurrentSnapshot();
+                    if (sourceHost == _popoverHost)
+                    {
+                        _popoverHost?.PushSnapshotJson(snap.Json);
+                        _popoverHost?.PushUpdateStateJson(_updateManager.CurrentStateJson());
+                    }
+                    else if (sourceHost == _prefsHost)
+                    {
+                        _prefsHost?.PushSnapshotJson(snap.Json);
+                        _prefsHost?.PushUpdateStateJson(_updateManager.CurrentStateJson());
+                    }
+                    else if (sourceHost == _insightsHost)
+                    {
+                        _insightsHost?.PushSnapshotJson(snap.Json);
+                        _insightsHost?.PushInsightsJson(_telemetryRecorder.ExportInsightsJson(snap.Dict, _lastSensor));
+                    }
+                    else if (sourceHost == _welcomeHost)
+                    {
+                        _welcomeHost?.PushSnapshotJson(snap.Json);
+                    }
+                    else
+                    {
+                        _overlayController.Update(snap.Dict, snap.Json);
+                    }
+                    break;
+                }
+                case "completeOnboarding":
+                {
+                    var res = _engineHost.CompleteOnboarding(payload);
+                    if (_welcomeForm != null && !_welcomeForm.IsDisposed)
+                    {
+                        _welcomeForm.Hide();
+                        _welcomeForm.Dispose();
+                        _welcomeForm = null;
+                        _welcomeHost?.Dispose();
+                        _welcomeHost = null;
+                    }
+                    ProcessEngineResult(res);
+                    TogglePopover();
+                    break;
+                }
+                case "updateSettings":
+                {
+                    var res = _engineHost.UpdateSettings(payload);
+                    ProcessEngineResult(res);
+                    if (payload.TryGetValue("autoCheckUpdates", out var autoTok))
+                    {
+                        _updateManager.SetAutoCheckEnabled(autoTok.Value<bool>());
+                    }
+                    if (_insightsForm != null && _insightsForm.Visible)
+                    {
+                        _insightsHost?.PushSnapshotJson(res.SnapshotJson);
+                        _insightsHost?.PushInsightsJson(_telemetryRecorder.ExportInsightsJson(res.Snapshot, _lastSensor));
+                    }
+                    break;
+                }
+                case "startBreakNow":
+                    HidePopover();
+                    ProcessEngineResult(_engineHost.StartBreakNow(false));
+                    break;
+                case "startPreview":
+                    _prefsForm?.Hide();
+                    HidePopover();
+                    ProcessEngineResult(_engineHost.StartBreakNow(true));
+                    break;
+                case "snooze":
+                    ProcessEngineResult(_engineHost.Snooze());
+                    break;
+                case "toggleDnd":
+                {
+                    bool? force = payload.TryGetValue("active", out var tok) ? tok.Value<bool>() : (bool?)null;
+                    ProcessEngineResult(_engineHost.ToggleDnd(force));
+                    break;
+                }
+                case "setDndDuration":
+                    ProcessEngineResult(_engineHost.SetDndDuration(payload.Value<string>("preset") ?? "60"));
+                    break;
+                case "extendCycle":
+                    ProcessEngineResult(_engineHost.ExtendCurrentCycle(payload.Value<int?>("minutes") ?? 15));
+                    break;
+                case "resetCycle":
+                    ProcessEngineResult(_engineHost.ResetCurrentCycle());
+                    break;
+                case "resizePopover":
+                {
+                    int h = payload.Value<int?>("height") ?? 0;
+                    if (_popoverForm != null && !_popoverForm.IsDisposed && h >= 240 && h <= 540 && _popoverForm.Height != h)
+                    {
+                        int dy = h - _popoverForm.Height;
+                        _popoverForm.Height = h;
+                        _popoverForm.Top = Math.Max(8, _popoverForm.Top - dy);
+                    }
+                    break;
+                }
+                case "escPressed":
+                    HandleEscAction();
+                    break;
+                case "wakeFromReturn":
+                    ProcessEngineResult(_engineHost.WakeFromReturn());
+                    break;
+                case "hoverSnooze":
+                    _engineHost.SetHoveringSnooze(payload.Value<bool?>("hovering") ?? false);
+                    break;
+                case "openPreferences":
+                    ShowPreferencesWindow();
+                    break;
+                case "openInsights":
+                    ShowInsightsWindow();
+                    break;
+                case "previewWeeklyPostcard":
+                {
+                    var snap = _engineHost.CurrentSnapshot();
+                    _overlayController.ShowWeeklyPostcard(snap.Json, _telemetryRecorder.ExportPostcardPreviewJson(snap.Dict));
+                    break;
+                }
+                case "dismissWeeklyPostcard":
+                    _overlayController.HideWeeklyPostcard(immediate: true);
+                    break;
+                case "checkForUpdates":
+                    _ = _updateManager.CheckForUpdatesAsync(true);
+                    break;
+                case "installUpdate":
+                    _ = _updateManager.InstallAvailableUpdateAsync();
+                    break;
+                case "openReleasePage":
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo("https://github.com/xjzc-mt/move-now/releases/latest") { UseShellExecute = true });
+                    }
+                    catch { }
+                    break;
+                case "dragWindow":
+                {
+                    Form hostForm = FindFormForHost(sourceHost);
+                    if (hostForm != null && !hostForm.IsDisposed)
+                    {
+                        NativeMethods.ReleaseCapture();
+                        NativeMethods.SendMessage(hostForm.Handle, NativeMethods.WM_NCLBUTTONDOWN, NativeMethods.HT_CAPTION, 0);
+                    }
+                    break;
+                }
+                case "closeWindow":
+                {
+                    Form hostForm = FindFormForHost(sourceHost);
+                    hostForm?.Hide();
+                    break;
+                }
+                case "closePopover":
+                    HidePopover();
+                    break;
+                case "quitApp":
+                    ExitApplication();
+                    break;
+            }
+        }
+
+        private Form FindFormForHost(WebViewHost host)
+        {
+            if (host == _prefsHost) return _prefsForm;
+            if (host == _insightsHost) return _insightsForm;
+            if (host == _welcomeHost) return _welcomeForm;
+            return null;
+        }
+
+        private void HandleEscAction()
+        {
+            ProcessEngineResult(_engineHost.HandleEscKey());
+        }
+
+        private void TriggerRestShortcut()
+        {
+            HidePopover();
+            ProcessEngineResult(_engineHost.StartBreakNow(false));
+        }
+
+        private void UpdateTrayIcon(JObject snapshot)
+        {
+            bool dnd = snapshot.Value<bool?>("dndActive") ?? false;
+            bool avoiding = snapshot.Value<bool?>("avoiding") ?? false;
+            if (dnd == _lastDndState && avoiding == _lastAvoidingState) return;
+            _lastDndState = dnd;
+            _lastAvoidingState = avoiding;
+
+            var old = _currentIcon;
+            _currentIcon = DrawTrayIcon(dnd, avoiding);
+            _trayIcon.Icon = _currentIcon;
+            old?.Dispose();
+
+            _trayIcon.Text = dnd
+                ? "MoveNow · 免打扰中"
+                : (avoiding ? "MoveNow · 全屏/会议避让中" : "MoveNow · 动一下");
+        }
+
+        private static Icon DrawTrayIcon(bool dnd, bool avoiding)
+        {
+            using (var bmp = new Bitmap(32, 32))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+
+                int alpha = (dnd || avoiding) ? 140 : 245;
+                var fg = Color.FromArgb(alpha, 245, 243, 238);
+                using (var bgBrush = new SolidBrush(Color.FromArgb(220, 44, 48, 52)))
+                using (var fgBrush = new SolidBrush(fg))
+                using (var pen = new Pen(fg, 2.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                {
+                    g.FillEllipse(bgBrush, 1, 1, 30, 30);
+                    g.FillEllipse(fgBrush, 12.6f, 6.2f, 6.8f, 6.8f);
+                    if (dnd || avoiding)
+                    {
+                        g.DrawLine(pen, 8.5f, 19.5f, 16f, 14.5f);
+                        g.DrawLine(pen, 16f, 14.5f, 23.5f, 19.5f);
+                    }
+                    else
+                    {
+                        g.DrawLine(pen, 7.5f, 10.5f, 16f, 15.2f);
+                        g.DrawLine(pen, 16f, 15.2f, 24.5f, 10.5f);
+                    }
+                    g.DrawLine(pen, 16f, 14.8f, 16f, 25.5f);
+
+                    if (dnd)
+                    {
+                        using (var slashPen = new Pen(Color.FromArgb(240, 223, 134, 102), 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                        {
+                            g.DrawLine(slashPen, 7f, 25f, 25f, 7f);
+                        }
+                    }
+                    else if (avoiding)
+                    {
+                        using (var dotBrush = new SolidBrush(Color.FromArgb(240, 223, 134, 102)))
+                        {
+                            g.FillEllipse(dotBrush, 22.5f, 6.5f, 5.5f, 5.5f);
+                        }
+                    }
+                }
+                IntPtr hIcon = bmp.GetHicon();
+                return (Icon)Icon.FromHandle(hIcon).Clone();
+            }
+        }
+
+        private void ExitApplication()
+        {
+            _tickTimer.Stop();
+            _telemetryRecorder.FlushNow();
+            SyncSleepAssertion("none");
+            _overlayController.Dispose();
+            _hotkeyWindow.Dispose();
+            _wakeReg?.Unregister(null);
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+            _currentIcon?.Dispose();
+            _trayMenu.Dispose();
+            _activityMonitor.Dispose();
+            Application.ExitThread();
+        }
+    }
+}

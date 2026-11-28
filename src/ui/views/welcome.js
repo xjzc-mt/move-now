@@ -8,6 +8,32 @@
   const naturePillsBox = document.getElementById('welcomeNaturePills');
   const naturePills = document.querySelectorAll('#welcomeNaturePills [data-nature]');
   const startBtn = document.getElementById('startBtn');
+  const welcomeDragArea = document.getElementById('welcomeDragArea');
+  const winCloseBtn = document.getElementById('winCloseBtn');
+  const welcomeLeadDesc = document.getElementById('welcomeLeadDesc');
+
+  if (window.MoveNowBridge && window.MoveNowBridge.getPlatform && window.MoveNowBridge.getPlatform() === 'windows') {
+    if (welcomeLeadDesc) {
+      welcomeLeadDesc.textContent = '安静待在右下角系统托盘里，不抢打字焦点；离座休息未归时自然封存桌面防窥，回来轻触即刻唤醒。';
+    }
+    if (startBtn) {
+      startBtn.textContent = '收进系统托盘开始';
+    }
+  }
+
+  if (welcomeDragArea) {
+    welcomeDragArea.addEventListener('mousedown', function (ev) {
+      if (ev.button === 0 && !ev.target.closest('button') &&
+          window.MoveNowBridge.getPlatform && window.MoveNowBridge.getPlatform() === 'windows') {
+        window.MoveNowBridge.send('dragWindow');
+      }
+    });
+  }
+  if (winCloseBtn) {
+    winCloseBtn.addEventListener('click', function () {
+      window.MoveNowBridge.send('closeWindow');
+    });
+  }
 
   const SAMPLES = {
     geometric: '已经连轴转 45 分钟了，先把肩膀放下来吧。',

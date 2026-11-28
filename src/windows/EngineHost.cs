@@ -58,7 +58,7 @@ namespace MoveNow.Windows
             string actionsSource = File.ReadAllText(actionsPath);
             string smSource = File.ReadAllText(smPath);
 
-            _js = new Engine(cfg => cfg.AllowClr(false));
+            _js = new Engine();
             _js.Execute(actionsSource);
             _js.Execute(smSource);
 

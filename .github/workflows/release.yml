@@ -62,7 +62,10 @@ jobs:
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - name: Generate Windows app icon
         shell: pwsh
-        run: pwsh -ExecutionPolicy Bypass -File scripts/windows/generate_icon.ps1
+        run: |
+          if (-not (Test-Path "src/windows/MoveNow.ico")) {
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/windows/generate_icon.ps1
+          }
       - name: Restore and build Windows app (.NET Framework 4.8)
         shell: pwsh
         run: |

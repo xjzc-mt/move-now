@@ -10,13 +10,11 @@ namespace MoveNow.Windows
     internal static class Program
     {
         [STAThread]
-        private static void Main(string[] args)
+        private static int Main(string[] args)
         {
             if (args != null && args.Any(a => string.Equals(a, "--self-test", StringComparison.OrdinalIgnoreCase)))
             {
-                int code = RunSelfTest();
-                Environment.Exit(code);
-                return;
+                return RunSelfTest();
             }
 
             Application.ThreadException += (_, e) => AppendLog("ThreadException: " + e.Exception);
@@ -29,7 +27,7 @@ namespace MoveNow.Windows
                 if (!createdNew)
                 {
                     try { wakeEvent.Set(); } catch { }
-                    return;
+                    return 0;
                 }
 
                 Application.EnableVisualStyles();
@@ -39,6 +37,7 @@ namespace MoveNow.Windows
                     Application.Run(ctx);
                 }
             }
+            return 0;
         }
 
         private static int RunSelfTest()

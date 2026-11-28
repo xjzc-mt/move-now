@@ -26,7 +26,7 @@ jobs:
         run: node --test tests/*.mjs
 
   build-macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - name: Determine version
@@ -98,10 +98,12 @@ jobs:
           }
           Get-ChildItem -Path $stageDir -Include *.pdb,*.xml -Recurse | Remove-Item -Force
 
-          $testOut = & (Join-Path $stageDir "MoveNow.exe") --self-test
-          Write-Host "Self-test output: $testOut"
-          if ($LASTEXITCODE -ne 0 -or ($testOut -notmatch "SELF_TEST_OK")) {
-            throw "Windows self-test failed (exit=$LASTEXITCODE)"
+          $testProc = Start-Process -FilePath (Join-Path $stageDir "MoveNow.exe") -ArgumentList "--self-test" -NoNewWindow -Wait -PassThru -RedirectStandardOutput "build\selftest-out.txt" -RedirectStandardError "build\selftest-err.txt"
+          $outText = if (Test-Path "build\selftest-out.txt") { Get-Content "build\selftest-out.txt" -Raw } else { "" }
+          $errText = if (Test-Path "build\selftest-err.txt") { Get-Content "build\selftest-err.txt" -Raw } else { "" }
+          Write-Host "Self-test exit=$($testProc.ExitCode) stdout=[$outText] stderr=[$errText]"
+          if ($testProc.ExitCode -ne 0 -or ($outText -notmatch "SELF_TEST_OK")) {
+            throw "Windows self-test failed (exit=$($testProc.ExitCode))"
           }
 
           $zipPath = "build\MoveNow-v$ver-Windows-x64-portable.zip"

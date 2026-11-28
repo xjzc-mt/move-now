@@ -231,7 +231,7 @@ namespace MoveNow.Windows
             string fsApp = DetectFullscreenPresentation(front.Id, front.Name);
             bool fullscreen = !string.IsNullOrEmpty(fsApp);
             var power = SamplePowerState();
-            var screenGeo = SampleScreenGeometry(curPt);
+            var screenGeo = SampleScreenGeometry(_lastCursor);
             bool pureLaptop = Screen.AllScreens.Length == 1 && power.HasBattery;
 
             string avoidLabel = mirroring

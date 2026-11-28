@@ -320,7 +320,7 @@ namespace MoveNow.Windows
         {
             if (_toastWindows.Count > 0)
             {
-                foreach (var h in _toastHosts) h.PushSnapshotJson(snapshotJson);
+                foreach (var toastHost in _toastHosts) toastHost.PushSnapshotJson(snapshotJson);
                 return;
             }
             var main = Screen.PrimaryScreen ?? Screen.AllScreens.FirstOrDefault();

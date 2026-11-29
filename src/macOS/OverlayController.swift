@@ -206,7 +206,7 @@ final class OverlayController {
         if key == "pre_alert" {
             let panel = makeTopCapsulePanel(
                 screen: mainScreen,
-                width: 490,
+                width: 516,
                 height: 54,
                 role: "pre_alert",
                 snapshotJSON: snapshotJSON

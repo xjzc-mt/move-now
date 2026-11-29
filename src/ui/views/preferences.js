@@ -61,9 +61,7 @@
     });
     customBox.classList.toggle('visible', s.rhythmPreset === 'custom');
     if (customMetaText) {
-      customMetaText.textContent = s.rhythmPreset === 'custom'
-        ? (s.customWorkMinutes + 'm 工作 · ' + s.customBreakSeconds + 's 放松')
-        : '自由设定间隔时长';
+      customMetaText.textContent = s.customWorkMinutes + 'm 工作 · ' + s.customBreakSeconds + 's 放松';
     }
 
     if (document.activeElement !== customWorkInput) {

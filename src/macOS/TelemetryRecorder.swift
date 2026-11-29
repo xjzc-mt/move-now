@@ -202,6 +202,9 @@ final class TelemetryRecorder {
     private var sitEpInPlaceBreaks: Int = 0
     private var sitEpSnoozes: Int = 0
     private var sitEpApps: [String: (bundleId: String, name: String, active: Double, gaze: Double, meet: Double)] = [:]
+    private var sitEpPendingGazeSec: Double = 0
+    private var sitEpPendingGazeBundle: String = ""
+    private var sitEpPendingGazeName: String = ""
     private var lastConfirmedAtDeskTs: Int64 = 0
     private var lastConfirmedAtDeskHHMM: String = ""
     private var unconfirmedIdleSec: Double = 0
@@ -310,8 +313,26 @@ final class TelemetryRecorder {
         let todayKey = dayKeyFormatter.string(from: now)
         var modified = false
 
+        let cal = Calendar.current
         for (dayKey, var rec) in store.days {
-            guard let rawList = rec.sittingEpisodes, !rawList.isEmpty else { continue }
+            var dayModified = false
+
+            // Clean up any pre-fix zero-span phantom FocusEpisodes (endTs - startTs < 120s while durationSec >= 300s)
+            if let fList = rec.focusEpisodes {
+                let cleanedFocus = fList.filter { !(($0.endTs - $0.startTs) < 120 && $0.durationSec >= 300) }
+                if cleanedFocus.count != fList.count {
+                    rec.focusEpisodes = cleanedFocus
+                    dayModified = true
+                }
+            }
+
+            guard let rawList = rec.sittingEpisodes, !rawList.isEmpty else {
+                if dayModified {
+                    store.days[dayKey] = rec
+                    modified = true
+                }
+                continue
+            }
             let sorted = rawList.sorted { $0.startTs < $1.startTs }
             var merged: [SittingEpisode] = []
 
@@ -390,8 +411,43 @@ final class TelemetryRecorder {
                 }
             }
 
+            // Realign longestSittingStreakSec & longestMiddayAwaySec with true rolled-back episodes
+            if let peakEp = merged.max(by: { $0.durationSec < $1.durationSec }) {
+                let trueMaxSec = Double(peakEp.durationSec)
+                if abs(rec.longestSittingStreakSec - trueMaxSec) > 30 {
+                    rec.longestSittingStreakSec = trueMaxSec
+                    rec.longestSittingPeakHour = Int(peakEp.startHHMM.prefix(2)) ?? rec.longestSittingPeakHour
+                    dayModified = true
+                }
+            }
+            if let dayDate = dayKeyFormatter.date(from: dayKey) {
+                let dayStartTs = Int64(cal.startOfDay(for: dayDate).timeIntervalSince1970)
+                let daytimeEps = merged.filter { $0.startTs >= dayStartTs + 5 * 3600 && $0.durationSec >= 600 }
+                if !daytimeEps.isEmpty {
+                    var maxGapSec: Double = 0
+                    if daytimeEps.count >= 2 {
+                        for idx in 1..<daytimeEps.count {
+                            let gap = Double(daytimeEps[idx].startTs - daytimeEps[idx - 1].endTs)
+                            if gap >= 900 && gap <= 4 * 3600 && gap > maxGapSec {
+                                maxGapSec = gap
+                            }
+                        }
+                    }
+                    for br in rec.breaks where br.quality == "away_seal" {
+                        if let aw = br.awaySec, Double(aw) > maxGapSec, Double(aw) <= 4 * 3600 {
+                            maxGapSec = Double(aw)
+                        }
+                    }
+                    if abs(rec.longestMiddayAwaySec - maxGapSec) > 60 {
+                        rec.longestMiddayAwaySec = maxGapSec
+                        dayModified = true
+                    }
+                }
+            }
+
             rec.sittingEpisodes = merged
             store.days[dayKey] = rec
+            if dayModified { modified = true }
         }
 
         if modified {
@@ -408,6 +464,17 @@ final class TelemetryRecorder {
             }
             dirty = true
         }
+    }
+
+    func activeOngoingWorkSeedSec() -> Double {
+        guard sitEpStartTs > 0, currentSittingStreakSec > 0 else { return 0 }
+        let todayKey = dayKeyFormatter.string(from: Date())
+        if let rec = store.days[todayKey],
+           let lastBr = rec.breaks.last(where: { $0.ts >= sitEpStartTs && $0.quality != "snoozed" }) {
+            let nowTs = Int64(Date().timeIntervalSince1970)
+            return max(0, Double(nowTs - lastBr.ts))
+        }
+        return currentSittingStreakSec
     }
 
     func flushNow() {
@@ -451,7 +518,20 @@ final class TelemetryRecorder {
             : currentSittingStreakSec
         guard sitEpStartTs > 0, effectiveDur >= 180.0 else { return }
 
-        let slices: [EpisodeAppSlice] = sitEpApps.values
+        var effectiveApps = sitEpApps
+        if !rollBackUnconfirmedIdle && sitEpPendingGazeSec > 0 && !sitEpPendingGazeBundle.isEmpty {
+            var cur = effectiveApps[sitEpPendingGazeBundle] ?? (
+                bundleId: sitEpPendingGazeBundle,
+                name: sitEpPendingGazeName,
+                active: 0,
+                gaze: 0,
+                meet: 0
+            )
+            cur.gaze += sitEpPendingGazeSec
+            effectiveApps[sitEpPendingGazeBundle] = cur
+        }
+
+        let slices: [EpisodeAppSlice] = effectiveApps.values
             .map { item -> (EpisodeAppSlice, Double) in
                 let total = item.active + item.gaze + item.meet
                 let domMode: String
@@ -510,6 +590,9 @@ final class TelemetryRecorder {
         sitEpInPlaceBreaks = 0
         sitEpSnoozes = 0
         unconfirmedIdleSec = 0
+        sitEpPendingGazeSec = 0
+        sitEpPendingGazeBundle = ""
+        sitEpPendingGazeName = ""
         sitEpApps.removeAll()
     }
 
@@ -557,12 +640,12 @@ final class TelemetryRecorder {
     }
 
     private func flushCognitiveWindowIfReady(_ rec: inout DailyRecord, now: Date, nowTs: Int64, forceClose: Bool, walkedAway: Bool = false) {
-        guard cogWinStartTs > 0 else { return }
         if walkedAway {
-            // Discard unconfirmed idle tail so leaving the desk never masquerades as quiet deep focus!
+            // Always discard unconfirmed idle tail on away, even when cogWinStartTs == 0!
             cogWinPendingIdleGazeSec = 0
             cogWinPendingIdleApp = ""
         }
+        guard cogWinStartTs > 0 else { return }
         if !forceClose && cogWinSec < 480.0 {
             return
         }
@@ -731,7 +814,9 @@ final class TelemetryRecorder {
                 currentAppBundleId = sensor.frontAppBundleId
             }
 
-            // 2. Lock / Unlock transitions & Midday Away recovery
+            // 2. Lock / Unlock transitions & Midday Away recovery (only AFTER daytime work >=05:00 has begun!)
+            let dayStartTs = Int64(cal.startOfDay(for: now).timeIntervalSince1970)
+            let hasStartedDaytimeWork = rec.lastActiveTs >= dayStartTs + 5 * 3600
             if sensor.isLockedOrAsleep {
                 if !wasLocked {
                     wasLocked = true
@@ -744,7 +829,7 @@ final class TelemetryRecorder {
                 rec.hourly[hour].awayLockedSec += dt
                 currentBtAudioStreakSec = 0
                 currentMeetingStreakSec = 0
-                if (hour == 11 && minute >= 30) || hour == 12 || hour == 13 {
+                if hasStartedDaytimeWork && ((hour == 11 && minute >= 30) || hour == 12 || hour == 13) {
                     currentMiddayAwaySec += dt
                     if currentMiddayAwaySec > rec.longestMiddayAwaySec {
                         rec.longestMiddayAwaySec = currentMiddayAwaySec
@@ -755,7 +840,7 @@ final class TelemetryRecorder {
                 wasLocked = false
                 let awayDurSec = max(0.0, ProcessInfo.processInfo.systemUptime - lockedStartedUptime)
                 let awayMins = Int(round(awayDurSec / 60.0))
-                if awayMins >= 15 && awayMins <= 240 && hour >= 11 && hour <= 15 {
+                if hasStartedDaytimeWork && awayMins >= 15 && awayMins <= 240 && hour >= 11 && hour <= 15 {
                     if awayDurSec > rec.longestMiddayAwaySec {
                         rec.longestMiddayAwaySec = awayDurSec
                     }
@@ -813,7 +898,7 @@ final class TelemetryRecorder {
                     flushCognitiveWindowIfReady(&rec, now: now, nowTs: nowTs, forceClose: true, walkedAway: true)
                     resetNeckSlouch(&rec, now: now, nowTs: nowTs)
                     resetSittingEpisode(&rec, now: now, nowTs: nowTs, reason: "away_seal")
-                    if (hour == 11 && minute >= 30) || hour == 12 || hour == 13 {
+                    if hasStartedDaytimeWork && ((hour == 11 && minute >= 30) || hour == 12 || hour == 13) {
                         currentMiddayAwaySec += dt
                         if currentMiddayAwaySec > rec.longestMiddayAwaySec {
                             rec.longestMiddayAwaySec = currentMiddayAwaySec
@@ -927,12 +1012,32 @@ final class TelemetryRecorder {
                         lastConfirmedAtDeskTs = nowTs
                         lastConfirmedAtDeskHHMM = hhmmFormatter.string(from: now)
                         unconfirmedIdleSec = 0
+                        if sitEpPendingGazeSec > 0 && !sitEpPendingGazeBundle.isEmpty {
+                            var cur = sitEpApps[sitEpPendingGazeBundle] ?? (
+                                bundleId: sitEpPendingGazeBundle,
+                                name: sitEpPendingGazeName,
+                                active: 0,
+                                gaze: 0,
+                                meet: 0
+                            )
+                            cur.gaze += sitEpPendingGazeSec
+                            sitEpApps[sitEpPendingGazeBundle] = cur
+                            sitEpPendingGazeSec = 0
+                            sitEpPendingGazeBundle = ""
+                            sitEpPendingGazeName = ""
+                        }
                     } else {
                         unconfirmedIdleSec += dt
+                        if idlePaused && !sensor.isMeetingActive && isValidApp {
+                            sitEpPendingGazeSec += dt
+                            sitEpPendingGazeBundle = sensor.frontAppBundleId
+                            sitEpPendingGazeName = sensor.frontAppName
+                        }
                     }
                     currentSittingStreakSec += dt
-                    if currentSittingStreakSec > rec.longestSittingStreakSec {
-                        rec.longestSittingStreakSec = currentSittingStreakSec
+                    let confirmedSittingSec = max(0.0, currentSittingStreakSec - unconfirmedIdleSec)
+                    if confirmedSittingSec > rec.longestSittingStreakSec {
+                        rec.longestSittingStreakSec = confirmedSittingSec
                         rec.longestSittingPeakHour = hour
                     }
                     if isValidApp && (minIdle < 180.0 || sensor.isMeetingActive) {
@@ -1031,8 +1136,9 @@ final class TelemetryRecorder {
                 // touches keyboard/mouse again (proving they stayed at the desk thinking rather than walking away).
                 if minIdle < 90.0 || sensor.isMeetingActive {
                     if cogWinStartTs == 0 {
-                        cogWinStartTs = nowTs
-                        cogWinStartHHMM = hhmmFormatter.string(from: now)
+                        let backdateSec = Int64(round(cogWinPendingIdleGazeSec))
+                        cogWinStartTs = nowTs - backdateSec
+                        cogWinStartHHMM = hhmmFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(cogWinStartTs)))
                     }
                     if cogWinPendingIdleGazeSec > 0 {
                         cogWinSec += cogWinPendingIdleGazeSec
@@ -1053,7 +1159,7 @@ final class TelemetryRecorder {
                 if idlePaused && !sensor.isMeetingActive {
                     if !wasIdleFrozen {
                         wasIdleFrozen = true
-                        appendTimeline(&rec, now: now, kind: "idle_freeze", detail: "静看屏幕满 3m · 冻结保留进度")
+                        appendTimeline(&rec, now: now, kind: "idle_freeze", detail: "静看思考留白")
                     }
                     rec.hourly[hour].passiveGazeSec += dt
                     cogWinPendingIdleGazeSec += dt
@@ -1066,7 +1172,8 @@ final class TelemetryRecorder {
                         st.name = sensor.frontAppName
                         st.gazeSec += dt
                         currentAppSittingSec += dt
-                        if currentAppSittingSec > st.longestSittingSec { st.longestSittingSec = currentAppSittingSec }
+                        let confirmedAppSec = max(0.0, currentAppSittingSec - unconfirmedIdleSec)
+                        if confirmedAppSec > st.longestSittingSec { st.longestSittingSec = confirmedAppSec }
                         rec.apps[sensor.frontAppBundleId] = st
                     }
                 } else {

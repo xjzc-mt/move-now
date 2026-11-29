@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
     private var lastDndState: Bool = false
     private var lastAvoidingState: Bool = false
+    private var lastAvoidingReason: String = ""
     private var lastLoggedPhase: String = ""
     private var lastLoggedAvoiding: Bool = false
     private var lastLoggedAvoidingApp: String = ""
@@ -65,8 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
         activityMonitor = ActivityMonitor()
         optionalLabMonitor = OptionalLabMonitor()
-        engineHost = EngineHost()
         telemetryRecorder = TelemetryRecorder()
+        engineHost = EngineHost(fallbackWorkElapsedSec: telemetryRecorder.activeOngoingWorkSeedSec())
         updateManager = UpdateManager()
         updateManager.onStateChange = { [weak self] json in
             self?.popoverHost?.pushUpdateStateJSON(json)
@@ -99,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         tickTimer?.cancel()
         tickTimer = nil
+        engineHost?.flushPersistence()
         telemetryRecorder?.flushNow()
         releaseSleepAssertion()
     }
@@ -728,16 +730,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
     private func updateStatusIcon(snapshot: [String: Any]) {
         let dnd = snapshot["dndActive"] as? Bool ?? false
         let avoiding = snapshot["avoiding"] as? Bool ?? false
-        if dnd == lastDndState && avoiding == lastAvoidingState {
+        let reason = snapshot["avoidingReason"] as? String ?? ""
+        if dnd == lastDndState && avoiding == lastAvoidingState && reason == lastAvoidingReason {
             return
         }
         lastDndState = dnd
         lastAvoidingState = avoiding
+        lastAvoidingReason = reason
         statusItem.button?.image = drawStatusIcon(dnd: dnd, avoiding: avoiding)
         if dnd {
             statusItem.button?.toolTip = "MoveNow · 免打扰中"
         } else if avoiding {
-            statusItem.button?.toolTip = "MoveNow · 全屏/投屏静默避让中"
+            if reason == "meeting" {
+                statusItem.button?.toolTip = "MoveNow · 通话/会议避让中"
+            } else if reason == "mirroring" {
+                statusItem.button?.toolTip = "MoveNow · 镜像投屏避让中"
+            } else {
+                statusItem.button?.toolTip = "MoveNow · 全屏演示避让中"
+            }
         } else {
             statusItem.button?.toolTip = "MoveNow · 动一下"
         }

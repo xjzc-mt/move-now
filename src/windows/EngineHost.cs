@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -28,6 +29,8 @@ namespace MoveNow.Windows
         private readonly object _sync = new object();
         private readonly Engine _js;
         private readonly string _settingsPath;
+        private readonly Stopwatch _persistClock = Stopwatch.StartNew();
+        private double _lastPersistSec;
         private PersistedStore _persisted;
 
         private sealed class PersistedStore
@@ -35,9 +38,12 @@ namespace MoveNow.Windows
             public Dictionary<string, object> Settings { get; set; } = new Dictionary<string, object>();
             public string StatsDay { get; set; } = "";
             public int StatsCount { get; set; }
+            public double WorkElapsedSec { get; set; }
+            public double EyeWorkElapsedSec { get; set; }
+            public long LastSavedEpoch { get; set; }
         }
 
-        public EngineHost(string customDataDir = null)
+        public EngineHost(string customDataDir = null, double fallbackWorkElapsedSec = 0)
         {
             string dataDir = customDataDir ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -64,12 +70,23 @@ namespace MoveNow.Windows
 
             string settingsJson = JsonConvert.SerializeObject(_persisted.Settings ?? new Dictionary<string, object>());
             string todayKey = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            int restoredCount = string.Equals(_persisted.StatsDay, todayKey, StringComparison.Ordinal)
-                ? _persisted.StatsCount
-                : 0;
+            bool sameDay = string.Equals(_persisted.StatsDay, todayKey, StringComparison.Ordinal);
+            int restoredCount = sameDay ? _persisted.StatsCount : 0;
+            long nowEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            double restoredWorkSec = 0;
+            double restoredEyeSec = 0;
+            if (sameDay && _persisted.LastSavedEpoch > 0 && (nowEpoch - _persisted.LastSavedEpoch) >= 0 && (nowEpoch - _persisted.LastSavedEpoch) < 900)
+            {
+                restoredWorkSec = Math.Max(0, _persisted.WorkElapsedSec);
+                restoredEyeSec = Math.Max(0, _persisted.EyeWorkElapsedSec);
+            }
+            else if (fallbackWorkElapsedSec > 0)
+            {
+                restoredWorkSec = fallbackWorkElapsedSec;
+            }
 
             string initScript =
-                "(function(){ var eng = MoveNowStateMachine.createEngine(" + settingsJson + ", { dayKey: '" + todayKey + "', todayBreakCount: " + restoredCount + " }); globalThis.__moveNowEngine = eng; })();";
+                "(function(){ var eng = MoveNowStateMachine.createEngine(" + settingsJson + ", { dayKey: '" + todayKey + "', todayBreakCount: " + restoredCount + ", workElapsedSec: " + restoredWorkSec.ToString(CultureInfo.InvariantCulture) + ", eyeWorkElapsedSec: " + restoredEyeSec.ToString(CultureInfo.InvariantCulture) + " }); globalThis.__moveNowEngine = eng; })();";
             _js.Execute(initScript);
         }
 
@@ -160,14 +177,25 @@ namespace MoveNow.Windows
 
                 string dayKey = snapshot.Value<string>("dayKey");
                 int? breakCount = snapshot["todayBreakCount"]?.Value<int?>();
-                if (!string.IsNullOrEmpty(dayKey) && breakCount.HasValue)
+                double workSec = snapshot.Value<double?>("workElapsedSec") ?? 0;
+                double eyeSec = snapshot.Value<double?>("eyeWorkElapsedSec") ?? 0;
+                string phase = snapshot.Value<string>("phase") ?? "working";
+
+                bool changedDayOrCount = !string.IsNullOrEmpty(dayKey) && breakCount.HasValue &&
+                                         (_persisted.StatsDay != dayKey || _persisted.StatsCount != breakCount.Value);
+                double nowSec = _persistClock.Elapsed.TotalSeconds;
+                if (changedDayOrCount || eventsList.Count > 0 || (nowSec - _lastPersistSec) >= 10.0)
                 {
-                    if (_persisted.StatsDay != dayKey || _persisted.StatsCount != breakCount.Value)
+                    _lastPersistSec = nowSec;
+                    if (!string.IsNullOrEmpty(dayKey)) _persisted.StatsDay = dayKey;
+                    if (breakCount.HasValue) _persisted.StatsCount = breakCount.Value;
+                    _persisted.WorkElapsedSec = workSec;
+                    _persisted.EyeWorkElapsedSec = eyeSec;
+                    if (!(phase == "waiting_activity" && workSec == 0))
                     {
-                        _persisted.StatsDay = dayKey;
-                        _persisted.StatsCount = breakCount.Value;
-                        SavePersisted();
+                        _persisted.LastSavedEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                     }
+                    SavePersisted();
                 }
 
                 return new EngineStepResult
@@ -176,6 +204,24 @@ namespace MoveNow.Windows
                     SnapshotJson = snapshotJson,
                     Events = eventsList
                 };
+            }
+        }
+
+        public void FlushPersistence()
+        {
+            lock (_sync)
+            {
+                var snap = CurrentSnapshot().Dict;
+                string dayKey = snap.Value<string>("dayKey");
+                int? breakCount = snap["todayBreakCount"]?.Value<int?>();
+                double workSec = snap.Value<double?>("workElapsedSec") ?? 0;
+                double eyeSec = snap.Value<double?>("eyeWorkElapsedSec") ?? 0;
+                if (!string.IsNullOrEmpty(dayKey)) _persisted.StatsDay = dayKey;
+                if (breakCount.HasValue) _persisted.StatsCount = breakCount.Value;
+                _persisted.WorkElapsedSec = workSec;
+                _persisted.EyeWorkElapsedSec = eyeSec;
+                _persisted.LastSavedEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                SavePersisted();
             }
         }
 

@@ -186,7 +186,7 @@ namespace MoveNow.Windows
             if (key == "pre_alert")
             {
                 var wa = mainScreen.WorkingArea;
-                int w = 490;
+                int w = 516;
                 int h = 54;
                 var form = new OverlayForm(nonActivating: true, clickThrough: false, roundedCorners: true)
                 {

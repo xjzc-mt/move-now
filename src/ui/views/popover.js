@@ -82,7 +82,7 @@
     if (snapshot.consecutiveSnoozes >= 2) companionSubNote = '已连推两次，忙完记得喝水';
     else if (snapshot.consecutiveSnoozes === 1) companionSubNote = '已顺延 5 分钟';
     else if (snapshot.mood === 'refreshed') companionSubNote = '刚放松过，状态正好';
-    else if (snapshot.idlePaused) companionSubNote = '静看思考 · 进度已保留';
+    else if (snapshot.idlePaused) companionSubNote = '静看思考中';
     rhythmLabel.textContent = companionSubNote;
 
     // Smooth minute-level progress bar (hide strip cleanly in DND / waiting_activity so zero dead 0% bar or 4x echo!)

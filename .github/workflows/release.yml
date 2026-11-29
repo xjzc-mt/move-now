@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.1.0)'
+        description: 'Release tag (e.g. v0.1.1)'
         required: false
-        default: 'v0.1.0'
+        default: 'v0.1.1'
 
 permissions:
   contents: write
@@ -32,7 +32,7 @@ jobs:
       - name: Determine version
         id: ver
         run: |
-          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.0') }}"
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.1') }}"
           VERSION="${TAG#v}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -56,7 +56,7 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } elseif ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "v0.1.0" }
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } elseif ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "v0.1.1" }
           $ver = $tag.TrimStart('v')
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -141,7 +141,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.0') }}"
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.1') }}"
           VERSION="${TAG#v}"
           REPO="${{ github.repository }}"
           BASE_URL="https://github.com/$REPO/releases/download/$TAG"
@@ -193,22 +193,21 @@ jobs:
 
           sha256sum "$MAC_DMG" "$MAC_ZIP" "$WIN_EXE" "$WIN_ZIP" > SHA256SUMS.txt
 
-          cat > ../release-notes.md <<'NOTES'
-          ## MoveNow v0.1.0 · 双端原生发布（macOS & Windows）
+          sed "s/__TAG__/${TAG}/g; s/__VERSION__/${VERSION}/g" > ../release-notes.md <<'NOTES'
+          ## MoveNow __TAG__（macOS & Windows）
 
-          极懂分寸的桌面防久坐伙伴 —— 不打断半截思路与会议，离座顺手护住桌面隐私与后台长任务，并在本地安静记录真实的桌前节律。
+          已安装 v0.1.0 的用户可直接在偏好设置底部点击「检查更新」，或通过状态面板右上角升级入口一键校验并更新重启。
 
-          ### 📦 下载选择
-          - **macOS 13.0+（Apple Silicon & Intel 通用）**：下载 `MoveNow-v0.1.0-macOS-universal.dmg` 拖入「应用程序」即可（开源个人项目未附 Apple 公证签名，若首次打开遇拦截，终端运行一行 `xattr -cr /Applications/MoveNow.app`，或用仓库 `./scripts/install.sh` 3 秒本机编译）。
+          ### 本次优化与修复
+          - **久坐计时与状态衔接**：静看思考（3～15 分钟无操作）照常计入当前久坐累计；重启或应用内更新后自动衔接当日未结束的本轮工作进度；菜单栏与系统托盘悬停提示细分通话会议、镜像投屏与全屏演示避让原因。
+          - **健康节律洞察校准**：回滚离座前未确认的静置尾巴，校准跨锁屏久坐峰值、日间离座统计与专注片段；区分凌晨与深夜亮屏时段表述，补齐离座回血与顺延事件的完整分布占比。
+          - **交互措辞与双端细节对齐**：统一自然口语按钮表达（如预告胶囊「再忙 5 分钟」并同步加宽双端胶囊窗口），精简设置与引导页冗余副标题，修正 Windows 端内建屏幕、内建键盘与快捷键称谓。
+
+          ### 下载与安装
+          - **macOS 13.0+（Apple Silicon & Intel 通用）**：`MoveNow-v__VERSION__-macOS-universal.dmg`（个人开源项目未附 Apple 公证签名，首次下载打开若遇系统拦截，终端执行 `xattr -cr /Applications/MoveNow.app` 即可；后续应用内自动更新会自动清除隔离属性）。
           - **Windows 10 / 11（x64）**：
-            - 推荐安装版：`MoveNow-v0.1.0-Windows-x64-setup.exe`（默认用户目录安装，支持后续应用内静默覆盖升级）
-            - 免安装便携版：`MoveNow-v0.1.0-Windows-x64-portable.zip`
-
-          ### ✨ 本版本主要能力
-          - **双端原生与内置自动更新**：macOS（Swift + WKWebView）与 Windows（.NET Framework 4.8 + WebView2 + DWM Acrylic），自带静默检查、SHA-256 校验与一键更新重启。
-          - **懂分寸的介入与会议避让**：打字顺延、全屏/投屏/麦克风及摄像头会议自动静默避让（长会不清零久坐累计）、15 秒温柔收尾预告、连推 3 次自动免打扰 1 小时、松手才走倒计时。
-          - **三大透底主题与离座自动封存**：**几何生灵**、**简笔日常**、**自然视窗（窗棂树影 / 晨雾玻璃 / 寒霜晶花）**；未回座时切入 84% 电纸书护眼封存舞台（144 套全屏连续骨骼漫游叙事 + 多显示器跨屏呼应），可选两阶段电源保活让终端与 AI Agent 在离座时照常运行。
-          - **纯本地「健康节律洞察」与周末小信笺**：零按键文本采集，区分键鼠操作、静看思考、通话会议与起身回血，呈现多屏视线占比与周末右下角节律小信笺。
+            - 安装版（推荐）：`MoveNow-v__VERSION__-Windows-x64-setup.exe`
+            - 免安装便携版：`MoveNow-v__VERSION__-Windows-x64-portable.zip`
           NOTES
 
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -216,10 +215,10 @@ jobs:
               gh release delete-asset "$TAG" "$existing" -y || true
             done
             gh release upload "$TAG" "$MAC_DMG" "$MAC_ZIP" "$WIN_EXE" "$WIN_ZIP" latest.json SHA256SUMS.txt --clobber
-            gh release edit "$TAG" --title "MoveNow ${TAG} · 双端原生发布（macOS & Windows）" --notes-file ../release-notes.md --latest
+            gh release edit "$TAG" --title "MoveNow ${TAG}（macOS & Windows）" --notes-file ../release-notes.md --latest
           else
             gh release create "$TAG" "$MAC_DMG" "$MAC_ZIP" "$WIN_EXE" "$WIN_ZIP" latest.json SHA256SUMS.txt \
-              --title "MoveNow ${TAG} · 双端原生发布（macOS & Windows）" \
+              --title "MoveNow ${TAG}（macOS & Windows）" \
               --notes-file ../release-notes.md \
               --latest
           fi

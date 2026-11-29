@@ -963,6 +963,18 @@ body {
 .app-prop-seg {
   height: 100%;
 }
+:root {
+  --other-tail-swatch: #AEB6C2;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --other-tail-swatch: #78818E;
+  }
+}
+
+.app-prop-seg.other-tail {
+  background: var(--other-tail-swatch);
+}
 
 .app-dot-swatch {
   width: 7.5px;

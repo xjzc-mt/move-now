@@ -165,9 +165,9 @@
         return;
       case 'checkForUpdates':
         dispatchUpdateState({
-          currentVersion: '0.1.0',
+          currentVersion: '0.1.1',
           status: 'up_to_date',
-          latestVersion: '0.1.0',
+          latestVersion: '0.1.1',
           downloadProgress: 0,
           message: '已是最新版本',
           releaseUrl: 'https://github.com/xjzc-mt/move-now/releases/latest'

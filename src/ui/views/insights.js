@@ -146,8 +146,9 @@
 
   function shortScreenHardwareName(rawName) {
     const s = String(rawName || '显示器').trim();
+    const isWin = Boolean(latestInsights && latestInsights.labStatus && latestInsights.labStatus.platform === 'windows');
     if (s.indexOf('内建') >= 0 || s.toLowerCase().indexOf('built-in') >= 0 || s.toLowerCase().indexOf('color lcd') >= 0) {
-      return '内建视网膜';
+      return isWin ? '内建屏幕' : '内建视网膜';
     }
     return s.length > 14 ? (s.slice(0, 13) + '…') : s;
   }
@@ -522,6 +523,8 @@
     let longestMeetingSec = 0;
     let longestMiddayAwaySec = 0;
     let lateNightSec = 0;
+    let lateNightDawnSec = 0;
+    let lateNightEveningSec = 0;
     let lateNightHighBrightSec = 0;
     let laptopPostureSec = 0;
     let displayTopology = 'single';
@@ -591,15 +594,18 @@
       if (dayDesk >= 60) activeDays += 1;
       if (rec.firstActiveTs && (!firstActiveTs || rec.firstActiveTs < firstActiveTs)) firstActiveTs = rec.firstActiveTs;
       if (rec.lastActiveTs && rec.lastActiveTs > lastActiveTs) lastActiveTs = rec.lastActiveTs;
-      if ((rec.longestSittingStreakSec || 0) > longestSittingSec) {
-        longestSittingSec = rec.longestSittingStreakSec;
-        longestSittingPeakHour = rec.longestSittingPeakHour;
-      }
       if ((rec.longestUnbrokenInputSec || 0) > longestUnbrokenInputSec) longestUnbrokenInputSec = rec.longestUnbrokenInputSec;
       if ((rec.longestBtAudioStreakSec || 0) > longestBtAudioSec) longestBtAudioSec = rec.longestBtAudioStreakSec;
       if ((rec.longestMeetingStreakSec || 0) > longestMeetingSec) longestMeetingSec = rec.longestMeetingStreakSec;
-      if ((rec.longestMiddayAwaySec || 0) > longestMiddayAwaySec) longestMiddayAwaySec = rec.longestMiddayAwaySec;
-      lateNightSec += rec.lateNightActiveSec || 0;
+      let recDawnActiveSec = 0;
+      for (let dh = 0; dh < Math.min(5, hourly.length); dh++) {
+        recDawnActiveSec += (hourly[dh] && hourly[dh].activeInputSec) || 0;
+      }
+      const recLateSec = rec.lateNightActiveSec || 0;
+      const effDawnSec = Math.min(recLateSec, recDawnActiveSec);
+      lateNightSec += recLateSec;
+      lateNightDawnSec += effDawnSec;
+      lateNightEveningSec += Math.max(0, recLateSec - effDawnSec);
       lateNightHighBrightSec += rec.lateNightHighBrightSec || 0;
       laptopPostureSec += rec.laptopPostureSec || 0;
       if (rec.displayTopology && rec.displayTopology !== 'single') displayTopology = rec.displayTopology;
@@ -623,12 +629,25 @@
       const isMultiDayAgg = records.length > 1;
       const recDayStartTs = dayStartEpochSec(rec.dayKey);
       const nativeSit = normalizeDaySittingEpisodes(rec.sittingEpisodes || [], rec.dayKey, realTodayKey, nowEpochSec, isMultiDayAgg);
-      nativeSit.forEach(function (ep) {
-        if ((ep.durationSec || 0) > longestSittingSec) {
-          longestSittingSec = ep.durationSec;
-          longestSittingPeakHour = Number(String(ep.startHHMM || '0').slice(0, 2));
-        }
-      });
+
+      // Derive true longest sitting streak strictly from rolled-back episodes when available (avoids unrolled 15m-idle inflation)
+      let recTrueMaxSittingSec = 0;
+      let recTruePeakHour = -1;
+      if (nativeSit.length > 0) {
+        nativeSit.forEach(function (ep) {
+          if ((ep.durationSec || 0) > recTrueMaxSittingSec) {
+            recTrueMaxSittingSec = ep.durationSec || 0;
+            recTruePeakHour = Number(String(ep.startHHMM || '0').slice(0, 2));
+          }
+        });
+      } else {
+        recTrueMaxSittingSec = rec.longestSittingStreakSec || 0;
+        recTruePeakHour = rec.longestSittingPeakHour;
+      }
+      if (recTrueMaxSittingSec > longestSittingSec) {
+        longestSittingSec = recTrueMaxSittingSec;
+        longestSittingPeakHour = recTruePeakHour;
+      }
       const earliestSitTs = nativeSit.length ? nativeSit[0].startTs : null;
       const legacySit = reconstructLegacySittingEpisodes(rec, ignoredSet, earliestSitTs);
       const dayAllSitAsc = legacySit.concat(nativeSit).sort(function (a, b) { return (a.startTs || 0) - (b.startTs || 0); });
@@ -678,10 +697,31 @@
         recoveryNodes.push(Object.assign({ nodeType: 'break' }, enriched));
       });
 
-      // Surface spontaneous daytime long away recoveries (>=20m between meaningful sitting episodes, e.g. 11:40-13:30 lunch!)
-      for (let sIdx = 1; sIdx < sitRefAsc.length; sIdx++) {
-        const prevSit = sitRefAsc[sIdx - 1];
-        const nextSit = sitRefAsc[sIdx];
+      // Compute daytime away max strictly between daytime (>=05:00) work episodes so pre-work morning sleep/lock is never counted!
+      const daytimeSitAsc = sitRefAsc.filter(function (ep) {
+        const m = hhmmToMin(ep.startHHMM);
+        return (recDayStartTs > 0 && ep.startTs) ? (ep.startTs >= recDayStartTs + 5 * 3600) : (m !== null && m >= 300);
+      });
+      if (nativeSit.length === 0) {
+        if ((rec.longestMiddayAwaySec || 0) > longestMiddayAwaySec) longestMiddayAwaySec = rec.longestMiddayAwaySec;
+      } else {
+        dayBreaksAsc.forEach(function (br) {
+          if (effectiveBreakQuality(br) === 'away_seal' && (br.awaySec || 0) > longestMiddayAwaySec && (br.awaySec || 0) <= 4 * 3600) {
+            longestMiddayAwaySec = br.awaySec;
+          }
+        });
+        for (let dIdx = 1; dIdx < daytimeSitAsc.length; dIdx++) {
+          const dGap = (daytimeSitAsc[dIdx].startTs || 0) - (daytimeSitAsc[dIdx - 1].endTs || 0);
+          if (dGap >= 900 && dGap <= 4 * 3600 && dGap > longestMiddayAwaySec) {
+            longestMiddayAwaySec = dGap;
+          }
+        }
+      }
+
+      // Surface spontaneous daytime long away recoveries (>=20m between daytime sitting episodes, e.g. 11:40-13:30 lunch!)
+      for (let sIdx = 1; sIdx < daytimeSitAsc.length; sIdx++) {
+        const prevSit = daytimeSitAsc[sIdx - 1];
+        const nextSit = daytimeSitAsc[sIdx];
         const gapSec = (nextSit.startTs || 0) - (prevSit.endTs || 0);
         if (gapSec >= 1200 && gapSec <= 4 * 3600) {
           if (gapSec > longestMiddayAwaySec) longestMiddayAwaySec = gapSec;
@@ -716,6 +756,13 @@
       });
 
       (rec.focusEpisodes || []).forEach(function (ep) {
+        if (ep.endTs && ep.startTs) {
+          const wallSec = ep.endTs - ep.startTs;
+          if (wallSec < 120 && (ep.durationSec || 0) >= 300) return;
+          if (wallSec >= 120 && (ep.durationSec || 0) > wallSec + 90) {
+            ep = Object.assign({}, ep, { durationSec: wallSec });
+          }
+        }
         if (recDayStartTs > 0 && ep.startTs && ep.startTs < recDayStartTs) {
           const afterMid = Math.max(0, (ep.endTs || recDayStartTs) - recDayStartTs);
           if (isMultiDayAgg || afterMid < 360) return;
@@ -752,7 +799,8 @@
         dst.gazeSec += st.gazeSec || 0;
         dst.meetingSec += st.meetingSec || 0;
         dst.dragSec += st.dragSec || 0;
-        if ((st.longestSittingSec || 0) > dst.longestSittingSec) dst.longestSittingSec = st.longestSittingSec;
+        const cappedAppSit = recTrueMaxSittingSec > 0 ? Math.min(st.longestSittingSec || 0, recTrueMaxSittingSec) : (st.longestSittingSec || 0);
+        if (cappedAppSit > dst.longestSittingSec) dst.longestSittingSec = cappedAppSit;
         dst.snoozeCount += st.snoozeCount || 0;
         dst.skipCount += st.skipCount || 0;
       });
@@ -882,8 +930,10 @@
     neckSlouchEpisodes.sort(cmpReverseChrono);
 
     let totalRecoverySec = 0;
+    let spontaneousAwayBreaks = 0;
     recoveryNodes.forEach(function (nd) {
       if (nd.nodeType === 'spontaneous_away') {
+        spontaneousAwayBreaks += 1;
         totalRecoverySec += nd.resolvedAwaySec || 0;
       } else {
         const q = effectiveBreakQuality(nd);
@@ -891,11 +941,17 @@
         else if (q === 'hands_off') totalRecoverySec += (nd.durationSec || 45);
       }
     });
+    const awayBreaks = sealBreaks + spontaneousAwayBreaks;
+    const totalRecoveryEvents = awayBreaks + handsOffBreaks + restlessBreaks + snoozedBreaks;
 
     const browserSitesList = Object.keys(browserSitesMap)
       .map(function (k) { return { label: k, sec: browserSitesMap[k] }; })
       .filter(function (x) { return x.sec >= 15; })
       .sort(function (a, b) { return b.sec - a.sec; });
+
+    const filteredSitMaxSec = sittingEpisodes.length
+      ? Math.max.apply(null, sittingEpisodes.map(function (e) { return e.durationSec || 0; }))
+      : Math.min(3600, totalDeskSec);
 
     return {
       activeInputSec: activeInputSec,
@@ -909,7 +965,7 @@
       firstActiveTs: firstActiveTs,
       lastActiveTs: lastActiveTs,
       longestSittingMin: hourFilter !== null && hourFilter !== undefined
-        ? Math.round(Math.min(3600, totalDeskSec) / 60)
+        ? Math.round(filteredSitMaxSec / 60)
         : Math.round(longestSittingSec / 60),
       longestSittingPeakHour: longestSittingPeakHour,
       longestUnbrokenInputMin: Math.round(longestUnbrokenInputSec / 60),
@@ -917,6 +973,8 @@
       longestMeetingMin: Math.round(longestMeetingSec / 60),
       longestMiddayAwayMin: Math.round(longestMiddayAwaySec / 60),
       lateNightMin: Math.round(lateNightSec / 60),
+      lateNightDawnMin: Math.round(lateNightDawnSec / 60),
+      lateNightEveningMin: Math.round(lateNightEveningSec / 60),
       lateNightHighBrightMin: Math.round(lateNightHighBrightSec / 60),
       laptopPostureMin: Math.round(laptopPostureSec / 60),
       modChordHits: modChordHits,
@@ -926,11 +984,14 @@
       screenSwitchCount: screenSwitchCount,
       switchesPerHour: Math.round(appSwitchCount / activeHours),
       sealBreaks: sealBreaks,
+      spontaneousAwayBreaks: spontaneousAwayBreaks,
+      awayBreaks: awayBreaks,
       handsOffBreaks: handsOffBreaks,
       restlessBreaks: restlessBreaks,
       snoozedBreaks: snoozedBreaks,
-      genuineBreaks: sealBreaks + handsOffBreaks,
+      genuineBreaks: awayBreaks + handsOffBreaks,
       totalBreaks: breaks.length,
+      totalRecoveryEvents: totalRecoveryEvents,
       breaks: breaks,
       recoveryNodes: recoveryNodes,
       totalRecoverySec: totalRecoverySec,
@@ -1109,27 +1170,34 @@
         const epDurSec = Math.max(60, ep.durationSec || 60);
 
         let segsHTML = '';
+        let otherSec = 0;
         if (slices.length > 0) {
           let usedRatio = 0;
+          let attributedSec = 0;
           slices.forEach(function (s) {
-            const r = Math.min(1 - usedRatio, Math.max(0.04, (s.sec || 0) / epDurSec));
+            attributedSec += (s.sec || 0);
+            const r = Math.min(1 - usedRatio, Math.max(0.035, (s.sec || 0) / epDurSec));
             usedRatio += r;
             const col = getAppBrandColor(s.name, s.bundleId);
             segsHTML += '<span class="app-prop-seg" style="width:' + (r * 100).toFixed(1) + '%;background:' + col + '"></span>';
           });
+          otherSec = Math.max(0, (ep.durationSec || 0) - attributedSec);
           if (usedRatio < 0.985) {
-            segsHTML += '<span class="app-prop-seg" style="width:' + ((1 - usedRatio) * 100).toFixed(1) + '%;background:rgba(160,148,134,0.22)"></span>';
+            segsHTML += '<span class="app-prop-seg other-tail" style="width:' + ((1 - usedRatio) * 100).toFixed(1) + '%"></span>';
           }
         } else {
           // Restrained warm terracotta-taupe on legacy episodes without app breakdown so they never scream louder than multi-app bars
           segsHTML = '<span class="app-prop-seg" style="width:100%;background:' + (over45 ? '#C99582' : '#B5A99B') + '"></span>';
         }
 
+        const showOtherChip = slices.length > 0 && Math.round(otherSec / 60) >= 1;
+        const otherChipHTML = showOtherChip ? makeAppChipHTML('其他', fmtDur(otherSec), {}, 'var(--other-tail-swatch, #AEB6C2)') : '';
         const chipsHTML = slices.length > 0
           ? ('<div class="viz-chips-row">' + slices.map(function (s) {
               const col = getAppBrandColor(s.name, s.bundleId);
               return makeAppChipHTML(s.name, fmtDur(s.sec), stats.iconLookup, col);
             }).join('') +
+            otherChipHTML +
             (ep.inPlaceBreaks > 0 ? ('<span class="va-end-note">· 原位松手 ' + ep.inPlaceBreaks + ' 次</span>') : '') +
             '</div>')
           : (ep.inPlaceBreaks > 0 ? ('<div class="viz-chips-row"><span class="va-end-note">期间原位松手 ' + ep.inPlaceBreaks + ' 次</span></div>') : '');
@@ -1185,11 +1253,12 @@
     order: 20,
     isVisible: function () { return true; },
     summary: function (stats) {
-      const d = Math.max(1, stats.totalBreaks);
-      const bar = stats.totalBreaks === 0
+      const totalEv = stats.totalRecoveryEvents || 0;
+      const d = Math.max(1, totalEv);
+      const bar = totalEv === 0
         ? '<div class="quality-mini-bar"></div>'
         : '<div class="quality-mini-bar">' +
-            '<span class="q-seg q-seal" style="width:' + ((stats.sealBreaks / d) * 100).toFixed(1) + '%"></span>' +
+            '<span class="q-seg q-seal" style="width:' + ((stats.awayBreaks / d) * 100).toFixed(1) + '%"></span>' +
             '<span class="q-seg q-hands" style="width:' + ((stats.handsOffBreaks / d) * 100).toFixed(1) + '%"></span>' +
             '<span class="q-seg q-restless" style="width:' + ((stats.restlessBreaks / d) * 100).toFixed(1) + '%"></span>' +
             '<span class="q-seg q-snooze" style="width:' + ((stats.snoozedBreaks / d) * 100).toFixed(1) + '%"></span>' +
@@ -1203,7 +1272,7 @@
         chipClass: 'sage',
         value: stats.genuineBreaks + ' 次真回血',
         extraHTML: bar,
-        subHTML: '<p class="vital-sub-strip">离座 ' + stats.sealBreaks + ' · 松手 ' + stats.handsOffBreaks +
+        subHTML: '<p class="vital-sub-strip">离座 ' + stats.awayBreaks + ' · 松手 ' + stats.handsOffBreaks +
           (stats.restlessBreaks > 0 ? (' · 假休 ' + stats.restlessBreaks) : '') +
           ' · 顺延 ' + stats.snoozedBreaks + '</p>'
       };
@@ -1438,7 +1507,10 @@
 
       const waveBox = document.createElement('div');
       waveBox.className = 'wrist-wave-box';
-      const kbTag = (ctx.labStatus && ctx.labStatus.hasExternalKeyboard) ? '外接独立键盘' : 'MacBook 内建键盘';
+      const isWinWrist = Boolean(ctx.labStatus && ctx.labStatus.platform === 'windows');
+      const kbTag = (ctx.labStatus && ctx.labStatus.hasExternalKeyboard)
+        ? '外接独立键盘'
+        : (isWinWrist ? '笔记本内建键盘' : 'MacBook 内建键盘');
       const hasPeak = peakHour >= 0 && maxLoad >= 180;
       const peakCopy = hasPeak
         ? ('峰值 ' + String(peakHour).padStart(2, '0') + ':00–' + String(peakHour + 1).padStart(2, '0') + ':00')
@@ -1508,7 +1580,7 @@
               (keyPct > 0 ? ('<span class="wrist-seg-key" style="width:' + keyPct + '%"></span>') : '') +
               (dragPct > 0 ? ('<span class="wrist-seg-drag" style="width:' + dragPct + '%"></span>') : '') +
             '</div>' +
-            '<div class="wrist-meta-sub">敲击 ' + keyPct + '% · 拖拽 ' + (ep.dragSec || 0) + 's · ⌘ ' + (ep.modChordHits || 0) + ' 次</div>' +
+            '<div class="wrist-meta-sub">敲击 ' + keyPct + '% · 拖拽 ' + (ep.dragSec || 0) + 's · 快捷键 ' + (ep.modChordHits || 0) + ' 次</div>' +
           '</div>' +
           '<div class="wrist-dur-3b' + (mins >= 20 ? ' high' : '') + '">' + mins + ' 分钟</div>';
         list.appendChild(row);
@@ -2050,7 +2122,7 @@
         bar.appendChild(openBtn);
       } else {
         bar.innerHTML = stats.overallBackspaceRate !== null
-          ? ('<span>已就绪 · 纠错率 <strong>' + stats.overallBackspaceRate.toFixed(1) + '%</strong>（已在上方解锁卡片）</span>')
+          ? ('<span>已就绪 · 纠错率 <strong>' + stats.overallBackspaceRate.toFixed(1) + '%</strong></span>')
           : '<span>已就绪 · 击键满 30 次后自动在上方生成「击键准度」卡片</span>';
       }
       labAxLiveBox.appendChild(bar);
@@ -2318,6 +2390,8 @@
     const spanOrDaysVal = isSingleDayEnv
       ? (stats.firstActiveTs ? (fmtTsHHMM(stats.firstActiveTs) + ' — ' + fmtTsHHMM(stats.lastActiveTs)) : '—')
       : (stats.activeDays + ' 天');
+    const onlyDawnNight = isSingleDayEnv && stats.lateNightMin > 0 && stats.lateNightEveningMin === 0 && stats.lateNightDawnMin > 0;
+    const nightLabel = onlyDawnNight ? '凌晨亮屏' : '深夜亮屏';
     const nightVal = stats.lateNightMin > 0 ? fmtDur(stats.lateNightMin * 60) : '0m';
 
     [
@@ -2326,7 +2400,7 @@
       { label: '蓝牙耳机连戴', val: earVal, warn: stats.longestBtAudioMin >= 95 },
       { label: '日间最长离座', val: middayVal, warn: false },
       { label: spanOrDaysLabel, val: spanOrDaysVal, warn: false },
-      { label: '21:30 后亮屏', val: nightVal, warn: stats.lateNightMin >= 45 }
+      { label: nightLabel, val: nightVal, warn: stats.lateNightMin >= 45 }
     ].forEach(function (p) {
       const r = document.createElement('div');
       r.className = 'periph-row';

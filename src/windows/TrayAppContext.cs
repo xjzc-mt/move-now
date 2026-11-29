@@ -112,6 +112,7 @@ namespace MoveNow.Windows
         private DateTime _lastInsightsPush = DateTime.MinValue;
         private bool _lastDndState;
         private bool _lastAvoidingState;
+        private string _lastAvoidingReason = "";
         private string _sleepAssertionMode = "none";
         private Icon _currentIcon;
 
@@ -119,8 +120,8 @@ namespace MoveNow.Windows
         {
             _wakeSignal = wakeSignal;
             _activityMonitor = new ActivityMonitor();
-            _engineHost = new EngineHost();
             _telemetryRecorder = new TelemetryRecorder();
+            _engineHost = new EngineHost(fallbackWorkElapsedSec: _telemetryRecorder.ActiveOngoingWorkSeedSec());
             _updateManager = new UpdateManager();
             _overlayController = new OverlayController(this)
             {
@@ -273,7 +274,7 @@ namespace MoveNow.Windows
                 _prefsForm.Activate();
                 return;
             }
-            _prefsForm = new UtilityForm(520, 694, hideOnDeactivate: false);
+            _prefsForm = new UtilityForm(520, 664, hideOnDeactivate: false);
             CenterOnPrimary(_prefsForm);
             _prefsHost = new WebViewHost("preferences", "", this);
             _prefsForm.Controls.Add(_prefsHost.Control);
@@ -580,18 +581,31 @@ namespace MoveNow.Windows
         {
             bool dnd = snapshot.Value<bool?>("dndActive") ?? false;
             bool avoiding = snapshot.Value<bool?>("avoiding") ?? false;
-            if (dnd == _lastDndState && avoiding == _lastAvoidingState) return;
+            string reason = snapshot.Value<string>("avoidingReason") ?? "";
+            if (dnd == _lastDndState && avoiding == _lastAvoidingState && reason == _lastAvoidingReason) return;
             _lastDndState = dnd;
             _lastAvoidingState = avoiding;
+            _lastAvoidingReason = reason;
 
             var old = _currentIcon;
             _currentIcon = DrawTrayIcon(dnd, avoiding);
             _trayIcon.Icon = _currentIcon;
             old?.Dispose();
 
-            _trayIcon.Text = dnd
-                ? "MoveNow · 免打扰中"
-                : (avoiding ? "MoveNow · 全屏/会议避让中" : "MoveNow · 动一下");
+            if (dnd)
+            {
+                _trayIcon.Text = "MoveNow · 免打扰中";
+            }
+            else if (avoiding)
+            {
+                _trayIcon.Text = reason == "meeting"
+                    ? "MoveNow · 通话/会议避让中"
+                    : (reason == "mirroring" ? "MoveNow · 镜像投屏避让中" : "MoveNow · 全屏演示避让中");
+            }
+            else
+            {
+                _trayIcon.Text = "MoveNow · 动一下";
+            }
         }
 
         private static Icon DrawTrayIcon(bool dnd, bool avoiding)
@@ -645,6 +659,7 @@ namespace MoveNow.Windows
         private void ExitApplication()
         {
             _tickTimer.Stop();
+            _engineHost.FlushPersistence();
             _telemetryRecorder.FlushNow();
             SyncSleepAssertion("none");
             _overlayController.Dispose();

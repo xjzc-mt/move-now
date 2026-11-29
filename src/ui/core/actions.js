@@ -1569,9 +1569,6 @@
       return '已顺延，约 ' + formatApproxMinutes(snapshot.snoozeRemainingSec) + '后再来';
     }
     const rem = snapshot.nextBreakRemainingSec || 0;
-    if (snapshot.idlePaused) {
-      return '静置保进度 · 约 ' + formatApproxMinutes(rem) + '后放松';
-    }
     if (snapshot.settings && snapshot.settings.rhythmPreset === 'dual' && typeof snapshot.nextEyeRemainingSec === 'number') {
       const eyeLabel = snapshot.nextEyeRemainingSec < 60 ? '即将远眺' : '约 ' + formatApproxMinutes(snapshot.nextEyeRemainingSec) + '后远眺';
       const fullLabel = rem < 60 ? '即将起身' : formatApproxMinutes(rem) + '后起身';
@@ -1605,7 +1602,7 @@
     } else if (count >= 4) {
       statusLine = '今天节奏很稳，继续陪你';
     } else {
-      statusLine = '安静陪伴，不打扰你的专注';
+      statusLine = '安静陪伴中';
     }
 
     const summaryLine = count === 0 ? '今天还没起身放松过' : '今天已陪你起身放松 ' + count + ' 次';

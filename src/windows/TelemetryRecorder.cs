@@ -198,6 +198,9 @@ namespace MoveNow.Windows
         private int _sitEpSnoozes;
         private readonly Dictionary<string, (string BundleId, string Name, double Active, double Gaze, double Meet)> _sitEpApps =
             new Dictionary<string, (string, string, double, double, double)>();
+        private double _sitEpPendingGazeSec;
+        private string _sitEpPendingGazeBundle = "";
+        private string _sitEpPendingGazeName = "";
         private long _lastConfirmedAtDeskTs;
         private string _lastConfirmedAtDeskHHMM = "";
         private double _unconfirmedIdleSec;
@@ -265,12 +268,41 @@ namespace MoveNow.Windows
                 if (decoded != null)
                 {
                     _store = decoded;
+                    HealHistoricalRecords();
                     PruneOldDaysIfNeeded();
                 }
             }
             catch
             {
                 _store = new StoreFile();
+            }
+        }
+
+        private void HealHistoricalRecords()
+        {
+            foreach (var kv in _store.Days)
+            {
+                var rec = kv.Value;
+                if (rec == null) continue;
+                if (rec.FocusEpisodes != null)
+                {
+                    int before = rec.FocusEpisodes.Count;
+                    rec.FocusEpisodes.RemoveAll(e => e != null && (e.EndTs - e.StartTs) < 120 && e.DurationSec >= 300);
+                    if (rec.FocusEpisodes.Count != before) _dirty = true;
+                }
+                if (rec.SittingEpisodes != null && rec.SittingEpisodes.Count > 0)
+                {
+                    var peak = rec.SittingEpisodes.OrderByDescending(x => x.DurationSec).First();
+                    if (Math.Abs(rec.LongestSittingStreakSec - peak.DurationSec) > 30)
+                    {
+                        rec.LongestSittingStreakSec = peak.DurationSec;
+                        if (peak.StartHHMM != null && peak.StartHHMM.Length >= 2 && int.TryParse(peak.StartHHMM.Substring(0, 2), out var ph))
+                        {
+                            rec.LongestSittingPeakHour = ph;
+                        }
+                        _dirty = true;
+                    }
+                }
             }
         }
 
@@ -282,6 +314,21 @@ namespace MoveNow.Windows
                 _store.Days.Remove(k);
                 _dirty = true;
             }
+        }
+
+        public double ActiveOngoingWorkSeedSec()
+        {
+            string todayKey = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (!_store.Days.TryGetValue(todayKey, out var rec) || rec?.SittingEpisodes == null || rec.SittingEpisodes.Count == 0)
+            {
+                return 0;
+            }
+            var last = rec.SittingEpisodes[rec.SittingEpisodes.Count - 1];
+            long nowTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (last.EndReason != "ongoing" || (nowTs - last.EndTs) >= 900) return 0;
+            var lastBr = rec.Breaks?.LastOrDefault(b => b.Ts >= last.StartTs && b.Quality != "snoozed");
+            if (lastBr != null) return Math.Max(0, nowTs - lastBr.Ts);
+            return Math.Max(0, last.DurationSec);
         }
 
         public void FlushNow()
@@ -374,6 +421,9 @@ namespace MoveNow.Windows
                 _currentAppSittingSec = 0;
             }
 
+            long dayStartTs = new DateTimeOffset(now.Date).ToUnixTimeSeconds();
+            bool hasStartedDaytimeWork = rec.LastActiveTs >= dayStartTs + 5 * 3600;
+
             if (sensor.IsLockedOrAsleep)
             {
                 if (!_wasLocked)
@@ -386,7 +436,7 @@ namespace MoveNow.Windows
                 }
                 rec.Hourly[hour].AwayLockedSec += dt;
                 _currentMeetingStreakSec = 0;
-                if ((hour == 11 && minute >= 30) || hour == 12 || hour == 13)
+                if (hasStartedDaytimeWork && ((hour == 11 && minute >= 30) || hour == 12 || hour == 13))
                 {
                     _currentMiddayAwaySec += dt;
                     if (_currentMiddayAwaySec > rec.LongestMiddayAwaySec) rec.LongestMiddayAwaySec = _currentMiddayAwaySec;
@@ -398,7 +448,7 @@ namespace MoveNow.Windows
                 _wasLocked = false;
                 double awayDur = Math.Max(0, _saveClock.Elapsed.TotalSeconds - _lockedStartedSec);
                 int awayMins = (int)Math.Round(awayDur / 60.0);
-                if (awayMins >= 15 && awayMins <= 240 && hour >= 11 && hour <= 15 && awayDur > rec.LongestMiddayAwaySec)
+                if (hasStartedDaytimeWork && awayMins >= 15 && awayMins <= 240 && hour >= 11 && hour <= 15 && awayDur > rec.LongestMiddayAwaySec)
                 {
                     rec.LongestMiddayAwaySec = awayDur;
                 }
@@ -560,15 +610,34 @@ namespace MoveNow.Windows
                         _lastConfirmedAtDeskTs = nowTs;
                         _lastConfirmedAtDeskHHMM = now.ToString("HH:mm", CultureInfo.InvariantCulture);
                         _unconfirmedIdleSec = 0;
+                        if (_sitEpPendingGazeSec > 0 && !string.IsNullOrEmpty(_sitEpPendingGazeBundle))
+                        {
+                            if (!_sitEpApps.TryGetValue(_sitEpPendingGazeBundle, out var gcur))
+                            {
+                                gcur = (_sitEpPendingGazeBundle, _sitEpPendingGazeName, 0, 0, 0);
+                            }
+                            gcur.Gaze += _sitEpPendingGazeSec;
+                            _sitEpApps[_sitEpPendingGazeBundle] = gcur;
+                            _sitEpPendingGazeSec = 0;
+                            _sitEpPendingGazeBundle = "";
+                            _sitEpPendingGazeName = "";
+                        }
                     }
                     else
                     {
                         _unconfirmedIdleSec += dt;
+                        if (idlePaused && !sensor.IsMeetingActive && isValidApp)
+                        {
+                            _sitEpPendingGazeSec += dt;
+                            _sitEpPendingGazeBundle = sensor.FrontAppBundleId;
+                            _sitEpPendingGazeName = sensor.FrontAppName;
+                        }
                     }
                     _currentSittingStreakSec += dt;
-                    if (_currentSittingStreakSec > rec.LongestSittingStreakSec)
+                    double confirmedSitSec = Math.Max(0, _currentSittingStreakSec - _unconfirmedIdleSec);
+                    if (confirmedSitSec > rec.LongestSittingStreakSec)
                     {
-                        rec.LongestSittingStreakSec = _currentSittingStreakSec;
+                        rec.LongestSittingStreakSec = confirmedSitSec;
                         rec.LongestSittingPeakHour = hour;
                     }
                     if (isValidApp && (minIdle < 180.0 || sensor.IsMeetingActive))
@@ -611,8 +680,9 @@ namespace MoveNow.Windows
                 {
                     if (_cogWinStartTs == 0)
                     {
-                        _cogWinStartTs = nowTs;
-                        _cogWinStartHHMM = now.ToString("HH:mm", CultureInfo.InvariantCulture);
+                        long backdateSec = (long)Math.Round(_cogWinPendingIdleGazeSec);
+                        _cogWinStartTs = nowTs - backdateSec;
+                        _cogWinStartHHMM = DateTimeOffset.FromUnixTimeSeconds(_cogWinStartTs).LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
                     }
                     if (_cogWinPendingIdleGazeSec > 0)
                     {
@@ -637,7 +707,7 @@ namespace MoveNow.Windows
                     if (!_wasIdleFrozen)
                     {
                         _wasIdleFrozen = true;
-                        AppendTimeline(rec, now, "idle_freeze", "静看屏幕满 3m · 冻结保留进度");
+                        AppendTimeline(rec, now, "idle_freeze", "静看思考留白");
                     }
                     rec.Hourly[hour].PassiveGazeSec += dt;
                     _cogWinPendingIdleGazeSec += dt;
@@ -651,7 +721,8 @@ namespace MoveNow.Windows
                         var st = GetOrCreateApp(rec, sensor.FrontAppBundleId, sensor.FrontAppName, sensor.FrontExePath);
                         st.GazeSec += dt;
                         _currentAppSittingSec += dt;
-                        if (_currentAppSittingSec > st.LongestSittingSec) st.LongestSittingSec = _currentAppSittingSec;
+                        double confirmedAppSec = Math.Max(0, _currentAppSittingSec - _unconfirmedIdleSec);
+                        if (confirmedAppSec > st.LongestSittingSec) st.LongestSittingSec = confirmedAppSec;
                     }
                 }
                 else
@@ -785,7 +856,18 @@ namespace MoveNow.Windows
             double effDur = rollBack ? Math.Max(0, _currentSittingStreakSec - _unconfirmedIdleSec) : _currentSittingStreakSec;
             if (_sitEpStartTs <= 0 || effDur < 180.0) return;
 
-            var slices = _sitEpApps.Values
+            var effectiveApps = new Dictionary<string, (string BundleId, string Name, double Active, double Gaze, double Meet)>(_sitEpApps);
+            if (!rollBack && _sitEpPendingGazeSec > 0 && !string.IsNullOrEmpty(_sitEpPendingGazeBundle))
+            {
+                if (!effectiveApps.TryGetValue(_sitEpPendingGazeBundle, out var gcur))
+                {
+                    gcur = (_sitEpPendingGazeBundle, _sitEpPendingGazeName, 0, 0, 0);
+                }
+                gcur.Gaze += _sitEpPendingGazeSec;
+                effectiveApps[_sitEpPendingGazeBundle] = gcur;
+            }
+
+            var slices = effectiveApps.Values
                 .Select(x =>
                 {
                     double tot = x.Active + x.Gaze + x.Meet;
@@ -847,6 +929,9 @@ namespace MoveNow.Windows
             _sitEpInPlaceBreaks = 0;
             _sitEpSnoozes = 0;
             _unconfirmedIdleSec = 0;
+            _sitEpPendingGazeSec = 0;
+            _sitEpPendingGazeBundle = "";
+            _sitEpPendingGazeName = "";
             _sitEpApps.Clear();
         }
 
@@ -899,12 +984,12 @@ namespace MoveNow.Windows
 
         private void FlushCognitiveWindow(DailyRecord rec, DateTime now, long nowTs, bool forceClose, bool walkedAway)
         {
-            if (_cogWinStartTs <= 0) return;
             if (walkedAway)
             {
                 _cogWinPendingIdleGazeSec = 0;
                 _cogWinPendingIdleApp = "";
             }
+            if (_cogWinStartTs <= 0) return;
             if (!forceClose && _cogWinSec < 480.0) return;
 
             try

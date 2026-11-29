@@ -48,7 +48,7 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
     var onStateChange: ((String) -> Void)?
 
     override init() {
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.1"
         self.state = UpdateState(
             currentVersion: ver,
             status: "idle",

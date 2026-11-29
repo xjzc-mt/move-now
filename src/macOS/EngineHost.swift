@@ -22,8 +22,12 @@ final class EngineHost {
     private let settingsKey = "MoveNow.settings.v1"
     private let statsDayKey = "MoveNow.stats.day"
     private let statsCountKey = "MoveNow.stats.count"
+    private let statsWorkElapsedKey = "MoveNow.stats.workElapsedSec"
+    private let statsEyeElapsedKey = "MoveNow.stats.eyeElapsedSec"
+    private let statsSavedEpochKey = "MoveNow.stats.savedEpoch"
+    private var lastPersistUptime: TimeInterval = 0
 
-    init() {
+    init(fallbackWorkElapsedSec: Double = 0) {
         guard let ctx = JSContext() else {
             fatalError("Failed to create JavaScriptCore context")
         }
@@ -54,15 +58,26 @@ final class EngineHost {
         fmt.calendar = Calendar(identifier: .gregorian)
         fmt.dateFormat = "yyyy-MM-dd"
         let todayKey = fmt.string(from: Date())
-        let restoredCount = defaults.string(forKey: statsDayKey) == todayKey
-            ? defaults.integer(forKey: statsCountKey)
-            : 0
+        let sameDay = defaults.string(forKey: statsDayKey) == todayKey
+        let restoredCount = sameDay ? defaults.integer(forKey: statsCountKey) : 0
+        let nowEpoch = Date().timeIntervalSince1970
+        let savedEpoch = defaults.double(forKey: statsSavedEpochKey)
+        var restoredWorkSec: Double = 0
+        var restoredEyeSec: Double = 0
+        if sameDay && savedEpoch > 0 && (nowEpoch - savedEpoch) >= 0 && (nowEpoch - savedEpoch) < 900 {
+            restoredWorkSec = max(0, defaults.double(forKey: statsWorkElapsedKey))
+            restoredEyeSec = max(0, defaults.double(forKey: statsEyeElapsedKey))
+        } else if fallbackWorkElapsedSec > 0 {
+            restoredWorkSec = fallbackWorkElapsedSec
+        }
 
         let createScript = """
         (function() {
             var engine = MoveNowStateMachine.createEngine(\(settingsJSON), {
                 dayKey: '\(todayKey)',
-                todayBreakCount: \(restoredCount)
+                todayBreakCount: \(restoredCount),
+                workElapsedSec: \(restoredWorkSec),
+                eyeWorkElapsedSec: \(restoredEyeSec)
             });
             globalThis.__moveNowEngine = engine;
             return engine;
@@ -139,6 +154,32 @@ final class EngineHost {
         return (dict, jsonStr)
     }
 
+    func flushPersistence() {
+        let snap = currentSnapshot().dict
+        persistRuntimeProgress(from: snap, force: true)
+    }
+
+    private func persistRuntimeProgress(from snapshot: [String: Any], force: Bool) {
+        let nowUp = ProcessInfo.processInfo.systemUptime
+        if !force && (nowUp - lastPersistUptime) < 5.0 {
+            return
+        }
+        lastPersistUptime = nowUp
+        if let day = snapshot["dayKey"] as? String,
+           let count = snapshot["todayBreakCount"] as? Int {
+            defaults.set(day, forKey: statsDayKey)
+            defaults.set(count, forKey: statsCountKey)
+        }
+        let workSec = (snapshot["workElapsedSec"] as? Double) ?? 0
+        let eyeSec = (snapshot["eyeWorkElapsedSec"] as? Double) ?? 0
+        defaults.set(workSec, forKey: statsWorkElapsedKey)
+        defaults.set(eyeSec, forKey: statsEyeElapsedKey)
+        let locked = (snapshot["phase"] as? String) == "waiting_activity" && workSec == 0
+        if !locked {
+            defaults.set(Date().timeIntervalSince1970, forKey: statsSavedEpochKey)
+        }
+    }
+
     private func callEngine(_ expr: String) -> EngineStepResult {
         let wrapped = """
         (function() {
@@ -156,11 +197,7 @@ final class EngineHost {
             EngineEvent(type: dict["type"] as? String ?? "", payload: dict)
         }
 
-        if let day = snapshot["dayKey"] as? String,
-           let count = snapshot["todayBreakCount"] as? Int {
-            defaults.set(day, forKey: statsDayKey)
-            defaults.set(count, forKey: statsCountKey)
-        }
+        persistRuntimeProgress(from: snapshot, force: !events.isEmpty)
 
         return EngineStepResult(snapshot: snapshot, snapshotJSON: snapshotJSON, events: events)
     }

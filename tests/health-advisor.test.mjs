@@ -129,3 +129,27 @@ test('HealthAdvisor surfaces pure laptop posture and optional lab neck/fatigue r
   assert.equal(labTips[0].id, 'airpods_neck_slouch');
   assert.equal(labTips[1].id, 'keystroke_fatigue_spike');
 });
+
+test('HealthAdvisor distinguishes dawn-only vs late-night screen activity without misleading 21:30 wording', () => {
+  const advisor = loadAdvisor();
+  const dawnTip = advisor.evaluate({
+    totalDeskMin: 60,
+    lateNightMin: 45,
+    lateNightDawnMin: 45,
+    lateNightEveningMin: 0,
+    microPauseCount: 4
+  }, {}, 1);
+  assert.equal(dawnTip[0].id, 'ear_or_night_recovery');
+  assert.equal(dawnTip[0].tag, '凌晨节律');
+  assert.match(dawnTip[0].title, /凌晨时段累计 45 分钟/);
+
+  const nightTip = advisor.evaluate({
+    totalDeskMin: 60,
+    lateNightMin: 50,
+    lateNightDawnMin: 10,
+    lateNightEveningMin: 40,
+    microPauseCount: 4
+  }, {}, 1);
+  assert.equal(nightTip[0].tag, '深夜节律');
+  assert.match(nightTip[0].title, /深夜时段累计 50 分钟/);
+});

@@ -1007,11 +1007,6 @@ body.is-secondary-screen .fs-escape-note {
   font-weight: 600;
 }
 
-.pc-freq-note {
-  font-size: 10.5px;
-  color: var(--ink-faint);
-}
-
 .pc-progress-track {
   position: absolute;
   left: 0;

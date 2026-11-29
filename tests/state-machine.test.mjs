@@ -455,7 +455,7 @@ test('Rhythm controls: +15m extend, cycle reset, DND today rollover, and configu
   assert.equal(nextDay.snapshot.dndUntilTomorrow, false);
 });
 
-test('Timer resilience: delayed tick advances full dt, 3m~15m quiet reading freezes progress without reset, and >=15m away resets cleanly', () => {
+test('Timer resilience: delayed tick advances full dt, 3m~15m quiet thinking counts as sitting, >=15m away resets, and restart restores workElapsedSec', () => {
   const engine = SM.createEngine(
     { hasCompletedOnboarding: true, rhythmPreset: 'custom', customWorkMinutes: 5 },
     { dayKey: '2026-11-19' }
@@ -465,16 +465,31 @@ test('Timer resilience: delayed tick advances full dt, 3m~15m quiet reading free
   engine.tick(activeSensor(120.0));
   assert.equal(engine.getSnapshot().workElapsedSec, 120);
 
-  // Quiet reading / watching Agent for 6 minutes (360s): freezes at 120s WITHOUT wiping progress!
+  // Quiet thinking / watching Agent for 3m~15m (idle=360s): marks idlePaused for telemetry AND continues counting sitting time (120 + 60 = 180s)!
   engine.tick(activeSensor(60.0, { secondsSinceLastKey: 360, secondsSinceLastMouse: 360, mouseDeltaPx: 0 }));
   assert.equal(engine.getSnapshot().phase, 'working');
   assert.equal(engine.getSnapshot().idlePaused, true);
-  assert.equal(engine.getSnapshot().workElapsedSec, 120);
+  assert.equal(engine.getSnapshot().workElapsedSec, 180);
 
-  // User touches mouse again -> resumes right from 120s -> 130s!
+  // User touches mouse again -> clears idlePaused and advances seamlessly to 190s!
   engine.tick(activeSensor(10.0, { secondsSinceLastKey: 370, secondsSinceLastMouse: 0.2, mouseDeltaPx: 16 }));
   assert.equal(engine.getSnapshot().idlePaused, false);
-  assert.equal(engine.getSnapshot().workElapsedSec, 130);
+  assert.equal(engine.getSnapshot().workElapsedSec, 190);
+
+  // Restart restoration: createEngine honors persisted workElapsedSec & eyeWorkElapsedSec (and caps >=target to target-10s grace)
+  const resumed = SM.createEngine(
+    { hasCompletedOnboarding: true, rhythmPreset: 'dual' },
+    { dayKey: '2026-11-19', workElapsedSec: 2580, eyeWorkElapsedSec: 900 }
+  );
+  assert.equal(resumed.getSnapshot().workElapsedSec, 2580);
+  assert.equal(resumed.getSnapshot().eyeWorkElapsedSec, 900);
+  assert.equal(resumed.getSnapshot().nextEyeRemainingSec, 300);
+
+  const resumedOverTarget = SM.createEngine(
+    { hasCompletedOnboarding: true, rhythmPreset: 'golden' },
+    { dayKey: '2026-11-19', workElapsedSec: 3600 }
+  );
+  assert.equal(resumedOverTarget.getSnapshot().workElapsedSec, 2690);
 
   // Genuine away >= 15 minutes (905s): resets workElapsedSec to 0 and enters waiting_activity
   engine.tick(activeSensor(120.0, { secondsSinceLastKey: 905, secondsSinceLastMouse: 905, mouseDeltaPx: 0 }));

@@ -135,6 +135,11 @@
     const randomFn = typeof opts.random === 'function' ? opts.random : Math.random;
 
     let settings = sanitizeSettings(initialSettings);
+    const initTargetWorkSec = settings.rhythmPreset === 'dual'
+      ? CONSTANTS.DUAL_FULL_WORK_SEC
+      : (settings.rhythmPreset === 'custom' ? settings.customWorkMinutes * 60 : CONSTANTS.GOLDEN_WORK_SEC);
+    const rawInitWorkSec = Math.max(0, Number(opts.workElapsedSec) || 0);
+    const rawInitEyeSec = Math.max(0, Number(opts.eyeWorkElapsedSec) || 0);
 
     const state = {
       phase: 'working', // 'working' | 'typing_deferral' | 'pre_alert' | 'resting' | 'waiting_return' | 'waiting_activity'
@@ -145,8 +150,8 @@
       refreshedUntilSec: 0,
 
       // Work timers
-      workElapsedSec: 0,
-      eyeWorkElapsedSec: 0,
+      workElapsedSec: rawInitWorkSec > 0 ? Math.min(rawInitWorkSec, Math.max(0, initTargetWorkSec - 10)) : 0,
+      eyeWorkElapsedSec: rawInitEyeSec > 0 ? Math.min(rawInitEyeSec, CONSTANTS.DUAL_EYE_WORK_SEC - 10) : 0,
       workExtensionSec: 0,
       eyeExtensionSec: 0,
       snoozeRemainingSec: 0, // >0 when snoozed for 5 min
@@ -667,17 +672,12 @@
         return getSnapshotWithEvents(events);
       }
 
-      // 2) Quiet reading / watching Agent (3m ~ 15m idle): freeze progress in place without wiping accumulated sitting time!
-      if (minIdle >= CONSTANTS.IDLE_PAUSE_THRESHOLD_SEC) {
-        if (!state.idlePaused) {
-          state.idlePaused = true;
-          events.push({ type: 'state_changed' });
-        }
-        state.mood = computeMood();
-        return getSnapshotWithEvents(events);
-      }
-      if (state.idlePaused) {
-        state.idlePaused = false;
+      // 2) Quiet reading / thinking / watching Agent (3m ~ 15m idle):
+      //    Mark idlePaused for telemetry bucket classification, while continuing to advance sitting timer
+      //    (sitting & thinking at the desk is still sitting, NOT resting!).
+      const nextIdlePaused = minIdle >= CONSTANTS.IDLE_PAUSE_THRESHOLD_SEC;
+      if (nextIdlePaused !== state.idlePaused) {
+        state.idlePaused = nextIdlePaused;
         events.push({ type: 'state_changed' });
       }
 
@@ -1029,6 +1029,7 @@
         dndSelectedPreset: state.dndSelectedPreset,
         dndRemainingSec: state.dndRemainingSec,
         workElapsedSec: state.workElapsedSec,
+        eyeWorkElapsedSec: state.eyeWorkElapsedSec,
         workTargetSec: targetWorkSec,
         nextBreakRemainingSec: nextBreakRemainingSec,
         nextEyeRemainingSec: nextEyeRemainingSec,

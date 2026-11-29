@@ -182,10 +182,11 @@
       return (stats.lateNightHighBrightMin || 0) >= 15 || stats.longestBtAudioMin >= 95 || stats.lateNightMin >= 40;
     },
     build: function (stats) {
+      const onlyDawn = (stats.lateNightDawnMin || 0) > 0 && (stats.lateNightEveningMin || 0) === 0;
       if ((stats.lateNightHighBrightMin || 0) >= 15) {
         return {
           tag: '夜间强光',
-          title: '21:30 后内建屏高亮度（≥75%）用眼 ' + stats.lateNightHighBrightMin + ' 分钟',
+          title: (onlyDawn ? '凌晨时段' : '深夜时段') + '内建屏高亮度（≥75%）用眼 ' + stats.lateNightHighBrightMin + ' 分钟',
           body: '夜间环境变暗后适当调低两格屏幕亮度并开启夜览暖色温，能显著减轻视网膜眩光与入睡延迟。'
         };
       }
@@ -197,8 +198,8 @@
         };
       }
       return {
-        tag: '晚间节律',
-        title: '21:30 后仍有 ' + stats.lateNightMin + ' 分钟活跃亮屏',
+        tag: onlyDawn ? '凌晨节律' : '深夜节律',
+        title: (onlyDawn ? '凌晨时段累计 ' : '深夜时段累计 ') + stats.lateNightMin + ' 分钟活跃亮屏',
         body: '夜间收尾阶段可切换至偏暖柔和的「自然视窗」或调低屏幕色温，减少褪黑素抑制。'
       };
     }

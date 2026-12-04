@@ -21,6 +21,12 @@ final class OverlayController {
     private var postcardWindow: PassivePanel?
     private var postcardHost: WebViewHost?
     private var escMonitor: Any?
+    private var sealedGlobalMonitor: Any?
+    private var sealedLocalMonitor: Any?
+    private var sealedLastMousePoint: NSPoint?
+    private var sealedTravelPx: CGFloat = 0
+    private var sealedLastMoveUptime: TimeInterval = 0
+    private var sealedWakeTriggered: Bool = false
     private var hideGeneration: Int = 0
 
     private var previousApp: NSRunningApplication?
@@ -31,6 +37,7 @@ final class OverlayController {
     private var worldSeed: UInt32 = UInt32.random(in: 1...(UInt32.max - 1))
     private var worldOriginMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     var onEscKey: (() -> Void)?
+    var onSealedWakeInput: (() -> Void)?
 
     init(bridgeDelegate: WebBridgeDelegate) {
         self.bridgeDelegate = bridgeDelegate
@@ -91,6 +98,7 @@ final class OverlayController {
         }
 
         if desiredKey == nil {
+            removeSealedWakeMonitor()
             if activePresentationKey != nil {
                 hideAll(restoreFocus: true, peakEndFade: true, thawFrost: false)
             }
@@ -110,11 +118,18 @@ final class OverlayController {
             }
             hosts.forEach { $0.pushSnapshotJSON(snapshotJSON) }
         }
+
+        if phase == "sealed" {
+            installSealedWakeMonitorIfNeeded()
+        } else {
+            removeSealedWakeMonitor()
+        }
     }
 
     func hideAll(restoreFocus: Bool, peakEndFade: Bool, thawFrost: Bool = false) {
         activePresentationKey = nil
         removeEscMonitor()
+        removeSealedWakeMonitor()
 
         let currentWindows = windows
         let currentHosts = hosts
@@ -337,6 +352,7 @@ final class OverlayController {
             win.backgroundColor = .clear
             win.hasShadow = false
             win.isReleasedWhenClosed = false
+            win.acceptsMouseMovedEvents = true
             win.level = .screenSaver
             win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             win.setFrame(screen.frame, display: true)
@@ -595,6 +611,76 @@ final class OverlayController {
         if let monitor = escMonitor {
             NSEvent.removeMonitor(monitor)
             escMonitor = nil
+        }
+    }
+
+    private func installSealedWakeMonitorIfNeeded() {
+        if sealedGlobalMonitor != nil || sealedLocalMonitor != nil {
+            return
+        }
+        sealedLastMousePoint = NSEvent.mouseLocation
+        sealedTravelPx = 0
+        sealedLastMoveUptime = ProcessInfo.processInfo.systemUptime
+        sealedWakeTriggered = false
+
+        let mask: NSEvent.EventTypeMask = [
+            .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+            .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
+            .keyDown, .flagsChanged
+        ]
+        sealedGlobalMonitor = NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in
+            Task { @MainActor in
+                self?.processSealedWakeEvent(event)
+            }
+        }
+        sealedLocalMonitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in
+            self?.processSealedWakeEvent(event)
+            return event
+        }
+    }
+
+    private func removeSealedWakeMonitor() {
+        if let gm = sealedGlobalMonitor {
+            NSEvent.removeMonitor(gm)
+            sealedGlobalMonitor = nil
+        }
+        if let lm = sealedLocalMonitor {
+            NSEvent.removeMonitor(lm)
+            sealedLocalMonitor = nil
+        }
+        sealedLastMousePoint = nil
+        sealedTravelPx = 0
+        sealedWakeTriggered = false
+    }
+
+    private func processSealedWakeEvent(_ event: NSEvent) {
+        guard !sealedWakeTriggered else { return }
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown, .flagsChanged:
+            sealedWakeTriggered = true
+            onSealedWakeInput?()
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            let now = ProcessInfo.processInfo.systemUptime
+            let pt = NSEvent.mouseLocation
+            guard let prev = sealedLastMousePoint else {
+                sealedLastMousePoint = pt
+                sealedLastMoveUptime = now
+                return
+            }
+            if (now - sealedLastMoveUptime) > 2.5 {
+                sealedTravelPx = 0
+            }
+            let step = hypot(pt.x - prev.x, pt.y - prev.y)
+            sealedLastMousePoint = pt
+            sealedLastMoveUptime = now
+            guard step >= 1.0 else { return }
+            sealedTravelPx += step
+            if sealedTravelPx >= 8.0 {
+                sealedWakeTriggered = true
+                onSealedWakeInput?()
+            }
+        default:
+            break
         }
     }
 }

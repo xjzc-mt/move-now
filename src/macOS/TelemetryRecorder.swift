@@ -302,7 +302,6 @@ final class TelemetryRecorder {
         }
         self.store = decoded
         healAndResumeSittingEpisodesOnLoad()
-        pruneOldDaysIfNeeded()
     }
 
     /// Coalesces sitting episodes that were split by an app restart (<15m gap), closes stale "ongoing" flags on past episodes,
@@ -456,16 +455,6 @@ final class TelemetryRecorder {
         }
     }
 
-    private func pruneOldDaysIfNeeded() {
-        let sortedKeys = store.days.keys.sorted()
-        if sortedKeys.count > 90 {
-            for k in sortedKeys.prefix(sortedKeys.count - 90) {
-                store.days.removeValue(forKey: k)
-            }
-            dirty = true
-        }
-    }
-
     func activeOngoingWorkSeedSec() -> Double {
         guard sitEpStartTs > 0, currentSittingStreakSec > 0 else { return 0 }
         let todayKey = dayKeyFormatter.string(from: Date())
@@ -479,7 +468,6 @@ final class TelemetryRecorder {
 
     func flushNow() {
         guard dirty else { return }
-        pruneOldDaysIfNeeded()
         if let data = try? JSONEncoder().encode(store) {
             try? data.write(to: storeURL, options: .atomic)
             dirty = false
@@ -505,8 +493,8 @@ final class TelemetryRecorder {
             detail: detail
         )
         rec.timeline.append(ev)
-        if rec.timeline.count > 40 {
-            rec.timeline.removeFirst(rec.timeline.count - 40)
+        if rec.timeline.count > 200 {
+            rec.timeline.removeFirst(rec.timeline.count - 200)
         }
     }
 
@@ -1525,12 +1513,16 @@ final class TelemetryRecorder {
         flushNow()
         let now = Date()
         let todayKey = dayKeyFormatter.string(from: now)
-        let keys14 = recentDayKeys(days: 14, endingAt: now)
+        var dayKeySet = Set(store.days.keys.filter { $0 <= todayKey })
+        for k in recentDayKeys(days: 7, endingAt: now) {
+            dayKeySet.insert(k)
+        }
+        let sortedDayKeys = dayKeySet.sorted()
 
         var records: [DailyRecord] = []
         var appScore: [String: Double] = [:]
 
-        for k in keys14 {
+        for k in sortedDayKeys {
             let rec = store.days[k] ?? DailyRecord(dayKey: k)
             records.append(rec)
             for (bid, st) in rec.apps where !Self.ignoredBundleIds.contains(bid) {
@@ -1538,7 +1530,7 @@ final class TelemetryRecorder {
             }
         }
 
-        let topBundleIds = appScore.sorted { $0.value > $1.value }.prefix(18).map(\.key)
+        let topBundleIds = appScore.sorted { $0.value > $1.value }.prefix(28).map(\.key)
         var icons: [String: String] = [:]
         for bid in topBundleIds {
             if let url = iconDataURL(forBundleId: bid) {

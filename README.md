@@ -4,7 +4,7 @@
 
 **懂分寸的桌面防久坐伙伴 —— 不打断半截思路与会议，离座顺手遮好屏幕，安静记录真实的桌前节律**
 
-[![Release](https://img.shields.io/badge/Release-v0.1.1-DF8666)](https://github.com/xjzc-mt/move-now/releases/tag/v0.1.1)
+[![Release](https://img.shields.io/badge/Release-v0.1.2-DF8666)](https://github.com/xjzc-mt/move-now/releases/tag/v0.1.2)
 [![macOS](https://img.shields.io/badge/macOS-13.0%2B_Universal-111827?logo=apple&logoColor=white)](https://github.com/xjzc-mt/move-now/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-10_%2F_11_x64-0078D4?logo=windows&logoColor=white)](https://github.com/xjzc-mt/move-now/releases/latest)
 [![Auto Update](https://img.shields.io/badge/Auto_Update-SHA--256_Verified-6D9C8A)](#内置自动更新与原生轻量双端)
@@ -13,9 +13,9 @@
 
 <br />
 
-**[下载 macOS 通用版 (.dmg)](https://github.com/xjzc-mt/move-now/releases/download/v0.1.1/MoveNow-v0.1.1-macOS-universal.dmg)** ·
-**[下载 Windows 安装版 (.exe)](https://github.com/xjzc-mt/move-now/releases/download/v0.1.1/MoveNow-v0.1.1-Windows-x64-setup.exe)** ·
-**[下载 Windows 便携版 (.zip)](https://github.com/xjzc-mt/move-now/releases/download/v0.1.1/MoveNow-v0.1.1-Windows-x64-portable.zip)**
+**[下载 macOS 通用版 (.dmg)](https://github.com/xjzc-mt/move-now/releases/download/v0.1.2/MoveNow-v0.1.2-macOS-universal.dmg)** ·
+**[下载 Windows 安装版 (.exe)](https://github.com/xjzc-mt/move-now/releases/download/v0.1.2/MoveNow-v0.1.2-Windows-x64-setup.exe)** ·
+**[下载 Windows 便携版 (.zip)](https://github.com/xjzc-mt/move-now/releases/download/v0.1.2/MoveNow-v0.1.2-Windows-x64-portable.zip)**
 
 </div>
 
@@ -110,7 +110,7 @@ MoveNow 在休息倒计时归零、且检测到你依然未碰键鼠（即人已
 
 | 方式 | 适用人群 | 说明 |
 | :--- | :--- | :--- |
-| **方式一：直接下载 `.dmg` 安装包（推荐）** | 所有 macOS 用户 | 下载 [MoveNow-v0.1.1-macOS-universal.dmg](https://github.com/xjzc-mt/move-now/releases/download/v0.1.1/MoveNow-v0.1.1-macOS-universal.dmg)，双击后将 `MoveNow.app` 拖入「应用程序」。 |
+| **方式一：直接下载 `.dmg` 安装包（推荐）** | 所有 macOS 用户 | 下载 [MoveNow-v0.1.2-macOS-universal.dmg](https://github.com/xjzc-mt/move-now/releases/download/v0.1.2/MoveNow-v0.1.2-macOS-universal.dmg)，双击后将 `MoveNow.app` 拖入「应用程序」。 |
 | **方式二：本地 3 秒原生编译安装** | 电脑已有 Command Line Tools / 喜欢自编译 | 见下方两行命令，零第三方依赖直接本机编译签名，**无任何系统拦截提示**。 |
 
 > **macOS 首次打开说明**：作为个人开源项目，`.dmg` 安装包未经过 Apple Developer 付费公证。首次从浏览器下载打开若提示“无法验证开发者/已损坏”，在终端运行一行命令解除隔离属性即可正常打开并支持后续应用内自动更新：
@@ -138,8 +138,8 @@ git clone https://github.com/xjzc-mt/move-now.git && cd move-now
 
 | 版本 | 适用人群 | 说明 |
 | :--- | :--- | :--- |
-| **安装版（推荐）** | 日常长期使用 | 下载 [MoveNow-v0.1.1-Windows-x64-setup.exe](https://github.com/xjzc-mt/move-now/releases/download/v0.1.1/MoveNow-v0.1.1-Windows-x64-setup.exe)，默认安装到当前用户目录（无需管理员权限），支持开始菜单快捷方式与后续应用内静默自动更新。 |
-| **绿色便携版** | 免安装即拷即用 | 下载 [MoveNow-v0.1.1-Windows-x64-portable.zip](https://github.com/xjzc-mt/move-now/releases/download/v0.1.1/MoveNow-v0.1.1-Windows-x64-portable.zip)，解压到任意可写文件夹后双击 `MoveNow.exe` 运行（同样支持应用内自更新）。 |
+| **安装版（推荐）** | 日常长期使用 | 下载 [MoveNow-v0.1.2-Windows-x64-setup.exe](https://github.com/xjzc-mt/move-now/releases/download/v0.1.2/MoveNow-v0.1.2-Windows-x64-setup.exe)，默认安装到当前用户目录（无需管理员权限），支持开始菜单快捷方式与后续应用内静默自动更新。 |
+| **绿色便携版** | 免安装即拷即用 | 下载 [MoveNow-v0.1.2-Windows-x64-portable.zip](https://github.com/xjzc-mt/move-now/releases/download/v0.1.2/MoveNow-v0.1.2-Windows-x64-portable.zip)，解压到任意可写文件夹后双击 `MoveNow.exe` 运行（同样支持应用内自更新）。 |
 
 > 依赖说明：Windows 11 默认已自带 WebView2 与 .NET Framework 4.8；若极少数精简版 Windows 10 首次启动未检测到 WebView2 Runtime，可从 [Microsoft Edge WebView2 官方页面](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) 获取 Evergreen 引导程序。
 
@@ -169,7 +169,7 @@ move-now/
 node --test tests/*.mjs
 
 # macOS 构建通用二进制与 DMG
-UNIVERSAL=1 ./scripts/build.sh && ./scripts/package_dmg.sh 0.1.1
+UNIVERSAL=1 ./scripts/build.sh && ./scripts/package_dmg.sh 0.1.2
 ```
 
 ---

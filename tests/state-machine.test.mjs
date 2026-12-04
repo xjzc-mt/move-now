@@ -250,8 +250,19 @@ test('Stage-2 Away Sealed Mode: theme-exclusive sealedStyle, 10-min copy rotatio
   assert.equal(res.snapshot.keepAwakeMode, 'system');
   assert.equal(res.snapshot.keepAwakeActive, true);
 
-  // User returns and touches mouse -> theme wake animation + releases Stage-2 assertion + begins next work round cleanly
-  res = geo.tick(activeSensor(0.5, { secondsSinceLastKey: 7500, secondsSinceLastMouse: 0.1, mouseDeltaPx: 12 }));
+  // Synthetic 0px window focus event or isolated 3px desk vibration must NOT unseal prematurely
+  res = geo.tick(activeSensor(0.5, { secondsSinceLastKey: 7500, secondsSinceLastMouse: 0.1, mouseDeltaPx: 0 }));
+  assert.equal(res.snapshot.phase, 'sealed');
+  res = geo.tick(activeSensor(0.5, { secondsSinceLastKey: 7500, secondsSinceLastMouse: 0.1, mouseDeltaPx: 3 }));
+  assert.equal(res.snapshot.phase, 'sealed');
+  // After >= 2.5s quiet, isolated micro-jitter decays back to 0 rather than accumulating over hours
+  res = geo.tick(activeSensor(3.0, { secondsSinceLastKey: 7503, secondsSinceLastMouse: 3.1, mouseDeltaPx: 0 }));
+  assert.equal(res.snapshot.phase, 'sealed');
+  res = geo.tick(activeSensor(0.5, { secondsSinceLastKey: 7503.5, secondsSinceLastMouse: 0.1, mouseDeltaPx: 6 }));
+  assert.equal(res.snapshot.phase, 'sealed', 'Decayed jitter did not carry over (3 + 6 would have hit 9 >= 8)');
+
+  // Intentional touch (6px + 4px = 10px >= 8px) -> theme wake animation + releases Stage-2 assertion + begins next work round cleanly
+  res = geo.tick(activeSensor(0.5, { secondsSinceLastKey: 7504, secondsSinceLastMouse: 0.1, mouseDeltaPx: 4 }));
   assert.equal(res.snapshot.phase, 'working');
   assert.equal(res.snapshot.keepAwakeMode, 'none');
   assert.equal(res.snapshot.keepAwakeActive, false);
@@ -743,4 +754,64 @@ test('Auto-update setting defaults ON, persists updates, and compareSemver handl
   assert.equal(SM.compareSemver('0.2.0', 'v0.1.9'), 1);
   assert.equal(SM.compareSemver('1.0.0', '0.9.9'), 1);
   assert.equal(SM.compareSemver('0.1.0', 'v0.2.0'), -1);
+});
+
+test('Sealed Mode Wake Guard: immediate wake on real key/click/scroll while filtering 0px popups and micro-jitters', () => {
+  const makeSealedEngine = () => {
+    const eng = SM.createEngine(
+      { hasCompletedOnboarding: true, rhythmPreset: 'custom', customBreakSeconds: 10, autoSealOnAway: true },
+      { dayKey: '2026-12-03' }
+    );
+    eng.startBreakNow();
+    for (let i = 0; i < 10; i++) {
+      eng.tick(activeSensor(1.0, { secondsSinceLastKey: 20, secondsSinceLastMouse: 20, mouseDeltaPx: 0 }));
+    }
+    assert.equal(eng.getSnapshot().phase, 'sealed');
+    return eng;
+  };
+
+  // 1. Stationary mouse click (0px cursor travel) wakes immediately
+  const clickEng = makeSealedEngine();
+  let res = clickEng.tick(activeSensor(0.5, {
+    secondsSinceLastKey: 600,
+    secondsSinceLastMouse: 0.1,
+    secondsSinceLastClick: 0.1,
+    mouseDeltaPx: 0
+  }));
+  assert.equal(res.snapshot.phase, 'working');
+  assert.ok(res.events.some((e) => e.type === 'hide_overlay' && e.wakeSeal));
+
+  // 2. Stationary scroll wheel / trackpad scroll wakes immediately
+  const scrollEng = makeSealedEngine();
+  res = scrollEng.tick(activeSensor(0.5, {
+    secondsSinceLastKey: 600,
+    secondsSinceLastMouse: 0.1,
+    secondsSinceLastScroll: 0.1,
+    mouseDeltaPx: 0
+  }));
+  assert.equal(res.snapshot.phase, 'working');
+
+  // 3. Stationary keyboard tap wakes immediately
+  const keyEng = makeSealedEngine();
+  res = keyEng.tick(activeSensor(0.5, {
+    secondsSinceLastKey: 0.1,
+    secondsSinceLastMouse: 600,
+    mouseDeltaPx: 0
+  }));
+  assert.equal(res.snapshot.phase, 'working');
+
+  // 4. Tiny 2px optical sensor jitter stays sealed, while gentle 8px pointer touch wakes immediately
+  const moveEng = makeSealedEngine();
+  res = moveEng.tick(activeSensor(0.5, {
+    secondsSinceLastKey: 600,
+    secondsSinceLastMouse: 0.1,
+    mouseDeltaPx: 2
+  }));
+  assert.equal(res.snapshot.phase, 'sealed');
+  res = moveEng.tick(activeSensor(0.5, {
+    secondsSinceLastKey: 600,
+    secondsSinceLastMouse: 0.1,
+    mouseDeltaPx: 8
+  }));
+  assert.equal(res.snapshot.phase, 'working');
 });

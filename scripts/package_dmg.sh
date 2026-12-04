@@ -10,7 +10,7 @@ if [[ ! -d "$APP_DIR" ]]; then
   exit 1
 fi
 
-DEFAULT_VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_DIR/Contents/Info.plist" 2>/dev/null || echo "0.1.1")"
+DEFAULT_VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_DIR/Contents/Info.plist" 2>/dev/null || echo "0.1.2")"
 VERSION="${1:-$DEFAULT_VERSION}"
 
 ZIP_PATH="$BUILD_DIR/MoveNow-v${VERSION}-macOS-universal.zip"

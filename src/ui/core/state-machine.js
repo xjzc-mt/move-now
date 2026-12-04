@@ -44,6 +44,8 @@
     DOUBLE_ESC_WINDOW_SEC: 1.2,
     HANDS_OFF_KEY_RECENT_SEC: 1.2,
     HANDS_OFF_MOUSE_DELTA_PX: 28.0,
+    SEALED_WAKE_MOUSE_TRAVEL_PX: 8.0,       // Gentle 8px touch wakes immediately while still filtering 0-2px sensor jitters
+    SEALED_WAKE_TRAVEL_DECAY_SEC: 2.5,      // Decay window so isolated micro-jitters never accumulate across away hours
     AWAY_RETURN_IDLE_SEC: 8.0,
     SEALED_ROTATION_SEC: 10 * 60,           // 10-minute gentle copy rotation in sealed mode
     MAX_SLEEP_ASSERTION_SEC: 2 * 60 * 60,   // Stage-1 AC display & lock keep-awake cap (2h)
@@ -178,6 +180,8 @@
       sealedElapsedSec: 0,
       sealedRotationIndex: 0,
       sealedSessionSeed: 1,
+      sealedWakeTravelPx: 0,
+      sealedIdleSinceMoveSec: 0,
       handsOffPaused: false,
       isPreview: false,
       activeAction: null,
@@ -397,6 +401,8 @@
         state.sealedElapsedSec = 0;
         state.sealedRotationIndex = 0;
         state.sealedSessionSeed = 1 + Math.floor(randomFn() * 999999);
+        state.sealedWakeTravelPx = 0;
+        state.sealedIdleSinceMoveSec = 0;
         state.awaySessionActive = true;
         state.awayElapsedSec = 0;
         state.handsOffPaused = false;
@@ -417,6 +423,8 @@
       state.escHintActive = false;
       state.sealedElapsedSec = 0;
       state.sealedRotationIndex = 0;
+      state.sealedWakeTravelPx = 0;
+      state.sealedIdleSinceMoveSec = 0;
       if (wakeSeal) {
         state.awaySessionActive = false;
         state.awayElapsedSec = 0;
@@ -466,6 +474,8 @@
 
       const keyIdle = typeof s.secondsSinceLastKey === 'number' ? s.secondsSinceLastKey : 9999;
       const mouseIdle = typeof s.secondsSinceLastMouse === 'number' ? s.secondsSinceLastMouse : 9999;
+      const clickIdle = typeof s.secondsSinceLastClick === 'number' ? s.secondsSinceLastClick : 9999;
+      const scrollIdle = typeof s.secondsSinceLastScroll === 'number' ? s.secondsSinceLastScroll : 9999;
       const minIdle = Math.min(keyIdle, mouseIdle);
       const mouseDelta = typeof s.mouseDeltaPx === 'number' ? s.mouseDeltaPx : 0;
       const hasRecentInput = minIdle < Math.max(dt + 2.0, 3.0) || mouseDelta >= 4;
@@ -476,7 +486,7 @@
         : 100;
       state.lowPowerMode = Boolean(s.lowPowerMode);
 
-      if (state.awaySessionActive && !hasRecentInput) {
+      if (state.awaySessionActive && (state.phase === 'sealed' || !hasRecentInput)) {
         state.awayElapsedSec += dt;
       }
 
@@ -550,9 +560,22 @@
 
       // Phase handling: Stage-2 Theme-Exclusive Sealed Mode
       if (state.phase === 'sealed') {
-        if (hasRecentInput) {
+        const directInteractWindowSec = Math.max(dt + 1.5, 2.5);
+        const hasDirectKeyOrClick = Math.min(keyIdle, clickIdle, scrollIdle) < directInteractWindowSec;
+        if (mouseDelta >= 1.0) {
+          state.sealedWakeTravelPx += mouseDelta;
+          state.sealedIdleSinceMoveSec = 0;
+        } else {
+          state.sealedIdleSinceMoveSec += dt;
+          if (state.sealedIdleSinceMoveSec >= CONSTANTS.SEALED_WAKE_TRAVEL_DECAY_SEC) {
+            state.sealedWakeTravelPx = 0;
+          }
+        }
+        const hasIntentionalPointerWake = state.sealedWakeTravelPx >= CONSTANTS.SEALED_WAKE_MOUSE_TRAVEL_PX;
+
+        if (hasDirectKeyOrClick || hasIntentionalPointerWake) {
           finishOverlayAndWaitForActivity(events, true, true);
-          // User just returned and touched mouse/keyboard -> start next work cycle cleanly
+          // User just returned and intentionally interacted -> start next work cycle cleanly
           state.phase = 'working';
           events.push({ type: 'state_changed' });
         } else {

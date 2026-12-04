@@ -410,8 +410,25 @@
     }
   }
 
+  const SEALED_WAKE_MOUSE_TRAVEL_PX = 8;
+  const SEALED_WAKE_TRAVEL_DECAY_MS = 2500;
+  let sealedPointerLast = null;
+  let sealedPointerTravelPx = 0;
+  let sealedPointerLastMs = 0;
+  let sealedWakeSent = false;
+
+  function resetSealedPointerGuard() {
+    sealedPointerLast = null;
+    sealedPointerTravelPx = 0;
+    sealedPointerLastMs = 0;
+    sealedWakeSent = false;
+  }
+
   function render(snapshot) {
     if (!snapshot || !snapshot.settings) return;
+    if (snapshot.phase !== currentPhase) {
+      resetSealedPointerGuard();
+    }
     currentPhase = snapshot.phase;
     currentTheme = snapshot.settings.theme;
     document.documentElement.setAttribute('data-theme', currentTheme);
@@ -660,9 +677,16 @@
     window.MoveNowBridge.send('escPressed');
   });
 
+  function triggerSealedWakeOnce() {
+    if (sealedWakeSent) return;
+    sealedWakeSent = true;
+    window.MoveNowBridge.send('wakeFromReturn');
+  }
+
   window.addEventListener('keydown', function (ev) {
+    if (ev.isTrusted === false) return;
     if (currentPhase === 'sealed') {
-      window.MoveNowBridge.send('wakeFromReturn');
+      triggerSealedWakeOnce();
       return;
     }
     if (ev.key === 'Escape') {
@@ -670,15 +694,38 @@
     }
   });
 
-  window.addEventListener('mousedown', function () {
+  window.addEventListener('mousedown', function (ev) {
+    if (ev.isTrusted === false) return;
     if (currentPhase === 'sealed') {
-      window.MoveNowBridge.send('wakeFromReturn');
+      triggerSealedWakeOnce();
     }
   });
 
-  window.addEventListener('mousemove', function () {
+  window.addEventListener('wheel', function (ev) {
+    if (ev.isTrusted === false) return;
     if (currentPhase === 'sealed') {
-      window.MoveNowBridge.send('wakeFromReturn');
+      triggerSealedWakeOnce();
+    }
+  }, { passive: true });
+
+  window.addEventListener('mousemove', function (ev) {
+    if (ev.isTrusted === false || currentPhase !== 'sealed' || sealedWakeSent) return;
+    const nowMs = Date.now();
+    const sx = typeof ev.screenX === 'number' ? ev.screenX : ev.clientX;
+    const sy = typeof ev.screenY === 'number' ? ev.screenY : ev.clientY;
+    if (!sealedPointerLast || (nowMs - sealedPointerLastMs) > SEALED_WAKE_TRAVEL_DECAY_MS) {
+      sealedPointerLast = { x: sx, y: sy };
+      sealedPointerTravelPx = 0;
+      sealedPointerLastMs = nowMs;
+      return;
+    }
+    const step = Math.hypot(sx - sealedPointerLast.x, sy - sealedPointerLast.y);
+    sealedPointerLast = { x: sx, y: sy };
+    sealedPointerLastMs = nowMs;
+    if (step < 1.0) return;
+    sealedPointerTravelPx += step;
+    if (sealedPointerTravelPx >= SEALED_WAKE_MOUSE_TRAVEL_PX) {
+      triggerSealedWakeOnce();
     }
   });
 

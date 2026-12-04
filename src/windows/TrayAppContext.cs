@@ -113,6 +113,8 @@ namespace MoveNow.Windows
         private bool _lastDndState;
         private bool _lastAvoidingState;
         private string _lastAvoidingReason = "";
+        private bool _lastHasUpdateBadge;
+        private string _lastUpdateBadgeVer = "";
         private string _sleepAssertionMode = "none";
         private Icon _currentIcon;
 
@@ -132,10 +134,14 @@ namespace MoveNow.Windows
             {
                 _popoverHost?.PushUpdateStateJson(json);
                 _prefsHost?.PushUpdateStateJson(json);
+                if (_trayIcon != null)
+                {
+                    UpdateTrayIcon(_engineHost.CurrentSnapshot().Dict);
+                }
             };
 
             _trayMenu = BuildTrayMenu();
-            _currentIcon = DrawTrayIcon(false, false);
+            _currentIcon = DrawTrayIcon(false, false, false);
             _trayIcon = new NotifyIcon
             {
                 Icon = _currentIcon,
@@ -500,6 +506,7 @@ namespace MoveNow.Windows
                     HandleEscAction();
                     break;
                 case "wakeFromReturn":
+                    if (!_activityMonitor.HasGenuineSealedWakeInput()) break;
                     ProcessEngineResult(_engineHost.WakeFromReturn());
                     break;
                 case "hoverSnooze":
@@ -582,33 +589,47 @@ namespace MoveNow.Windows
             bool dnd = snapshot.Value<bool?>("dndActive") ?? false;
             bool avoiding = snapshot.Value<bool?>("avoiding") ?? false;
             string reason = snapshot.Value<string>("avoidingReason") ?? "";
-            if (dnd == _lastDndState && avoiding == _lastAvoidingState && reason == _lastAvoidingReason) return;
+            bool hasUpdate = _updateManager?.HasUpdateAvailable ?? false;
+            string updateVer = hasUpdate ? (_updateManager?.LatestVersion ?? "") : "";
+            if (dnd == _lastDndState &&
+                avoiding == _lastAvoidingState &&
+                reason == _lastAvoidingReason &&
+                hasUpdate == _lastHasUpdateBadge &&
+                updateVer == _lastUpdateBadgeVer) return;
             _lastDndState = dnd;
             _lastAvoidingState = avoiding;
             _lastAvoidingReason = reason;
+            _lastHasUpdateBadge = hasUpdate;
+            _lastUpdateBadgeVer = updateVer;
 
             var old = _currentIcon;
-            _currentIcon = DrawTrayIcon(dnd, avoiding);
+            _currentIcon = DrawTrayIcon(dnd, avoiding, hasUpdate);
             _trayIcon.Icon = _currentIcon;
             old?.Dispose();
 
+            string baseTip;
             if (dnd)
             {
-                _trayIcon.Text = "MoveNow · 免打扰中";
+                baseTip = "MoveNow · 免打扰中";
             }
             else if (avoiding)
             {
-                _trayIcon.Text = reason == "meeting"
+                baseTip = reason == "meeting"
                     ? "MoveNow · 通话/会议避让中"
                     : (reason == "mirroring" ? "MoveNow · 镜像投屏避让中" : "MoveNow · 全屏演示避让中");
             }
             else
             {
-                _trayIcon.Text = "MoveNow · 动一下";
+                baseTip = "MoveNow · 动一下";
             }
+
+            string fullTip = (hasUpdate && !string.IsNullOrEmpty(updateVer))
+                ? (baseTip + " · 新版本 v" + updateVer + " 可更新")
+                : baseTip;
+            _trayIcon.Text = fullTip.Length > 60 ? fullTip.Substring(0, 60) : fullTip;
         }
 
-        private static Icon DrawTrayIcon(bool dnd, bool avoiding)
+        private static Icon DrawTrayIcon(bool dnd, bool avoiding, bool hasUpdate = false)
         {
             using (var bmp = new Bitmap(32, 32))
             using (var g = Graphics.FromImage(bmp))
@@ -643,11 +664,21 @@ namespace MoveNow.Windows
                             g.DrawLine(slashPen, 7f, 25f, 25f, 7f);
                         }
                     }
-                    else if (avoiding)
+                    else if (avoiding && !hasUpdate)
                     {
                         using (var dotBrush = new SolidBrush(Color.FromArgb(240, 223, 134, 102)))
                         {
                             g.FillEllipse(dotBrush, 22.5f, 6.5f, 5.5f, 5.5f);
+                        }
+                    }
+
+                    if (hasUpdate)
+                    {
+                        using (var haloBrush = new SolidBrush(Color.FromArgb(235, 36, 40, 44)))
+                        using (var badgeBrush = new SolidBrush(Color.FromArgb(255, 242, 120, 82)))
+                        {
+                            g.FillEllipse(haloBrush, 20.2f, 2.8f, 9.0f, 9.0f);
+                            g.FillEllipse(badgeBrush, 21.5f, 4.1f, 6.4f, 6.4f);
                         }
                     }
                 }

@@ -51,7 +51,7 @@ namespace MoveNow.Windows
         {
             _uiContext = SynchronizationContext.Current;
             var ver = Assembly.GetExecutingAssembly().GetName().Version;
-            _currentVersion = ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.1.1";
+            _currentVersion = ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.1.2";
             _latestVersion = _currentVersion;
 
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoveNow");
@@ -83,6 +83,11 @@ namespace MoveNow.Windows
                 releaseUrl = _releaseUrl
             });
         }
+
+        public bool HasUpdateAvailable =>
+            _status == "available" || _status == "downloading" || _status == "installing";
+
+        public string LatestVersion => _latestVersion;
 
         public void StartAutoCheckIfEnabled(bool enabled)
         {

@@ -7,10 +7,17 @@
     : null;
 
   const rangeBtns = document.querySelectorAll('#rangeGroup [data-range]');
+  const dayStepperWrap = document.getElementById('dayStepperWrap');
   const dayStepper = document.getElementById('dayStepper');
   const prevDayBtn = document.getElementById('prevDayBtn');
   const nextDayBtn = document.getElementById('nextDayBtn');
   const stepDayLabel = document.getElementById('stepDayLabel');
+  const miniCalPopover = document.getElementById('miniCalPopover');
+  const calPrevMonthBtn = document.getElementById('calPrevMonthBtn');
+  const calNextMonthBtn = document.getElementById('calNextMonthBtn');
+  const calTodayBtn = document.getElementById('calTodayBtn');
+  const calMonthTitle = document.getElementById('calMonthTitle');
+  const calDaysGrid = document.getElementById('calDaysGrid');
 
   const heroTitle = document.getElementById('heroTitle');
   const heroSub = document.getElementById('heroSub');
@@ -26,6 +33,7 @@
   const legGazeVal = document.getElementById('legGazeVal');
   const legMeetingVal = document.getElementById('legMeetingVal');
   const legRestVal = document.getElementById('legRestVal');
+  const legendBtns = document.querySelectorAll('.legend-row [data-series]');
 
   const vitalsGrid = document.getElementById('vitalsGrid');
   const advisorGroup = document.getElementById('advisorGroup');
@@ -55,11 +63,25 @@
 
   let currentRange = 'today';
   let dayModeDayKey = null;
+  let weekOffset = 0;
+  let customStartKey = null;
+  let customEndKey = null;
   let selectedHour = null;
   let selectedWeekDayKey = null;
   let expandedVital = null;
   let expandedDrawerShowAll = false;
   let labFoldOpen = false;
+  let miniCalOpen = false;
+  let calViewYear = 0;
+  let calViewMonth = 0;
+  let calAnchorKey = null;
+  let calHoverKey = null;
+  const visibleSeries = {
+    active: true,
+    gaze: true,
+    meeting: true,
+    rest: true
+  };
 
   let isPointerInChart = false;
   let hoveredBarIndex = -1;
@@ -117,6 +139,69 @@
     const parts = String(dayKey || '').split('-');
     if (parts.length !== 3) return 0;
     return Math.floor(new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 0, 0, 0).getTime() / 1000);
+  }
+
+  function parseYMD(dayKey) {
+    const parts = String(dayKey || '').split('-');
+    if (parts.length !== 3) return null;
+    return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0);
+  }
+
+  function formatYMD(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function addCalendarDays(dayKey, deltaDays) {
+    const d = parseYMD(dayKey);
+    if (!d) return dayKey;
+    d.setDate(d.getDate() + deltaDays);
+    return formatYMD(d);
+  }
+
+  function diffCalendarDays(startKey, endKey) {
+    const a = parseYMD(startKey);
+    const b = parseYMD(endKey);
+    if (!a || !b) return 0;
+    return Math.round((b.getTime() - a.getTime()) / 86400000);
+  }
+
+  function shortMD(dayKey) {
+    const parts = String(dayKey || '').split('-');
+    if (parts.length !== 3) return dayKey || '';
+    return Number(parts[1]) + '/' + String(Number(parts[2])).padStart(2, '0');
+  }
+
+  function clampRangeEnd(anchorKey, targetKey, todayKey) {
+    let k = targetKey > todayKey ? todayKey : targetKey;
+    const diff = diffCalendarDays(anchorKey, k);
+    if (diff > 30) k = addCalendarDays(anchorKey, 30);
+    else if (diff < -30) k = addCalendarDays(anchorKey, -30);
+    if (k > todayKey) k = todayKey;
+    return k;
+  }
+
+  function hasRecordedDayData(rec) {
+    if (!rec || !Array.isArray(rec.hourly)) return false;
+    let total = 0;
+    for (let i = 0; i < rec.hourly.length; i++) {
+      const h = rec.hourly[i] || {};
+      total += (h.activeInputSec || 0) + (h.passiveGazeSec || 0) + (h.meetingSec || 0) + (h.restSec || 0);
+      if (total >= 60) return true;
+    }
+    return false;
+  }
+
+  function getContiguousRecords(startKey, endKey, dayMap) {
+    const out = [];
+    if (!startKey || !endKey || startKey > endKey) return out;
+    let cur = startKey;
+    let guard = 0;
+    while (cur <= endKey && guard < 40) {
+      out.push(dayMap[cur] || { dayKey: cur, hourly: [] });
+      cur = addCalendarDays(cur, 1);
+      guard += 1;
+    }
+    return out;
   }
 
   function formatWeekdayGroupTitle(dayKey, todayKey) {
@@ -1929,6 +2014,26 @@
     chartHoverPill.classList.toggle('highlighted', Boolean(highlighted));
   }
 
+  function formatVisibleSeriesSummary(prefix, act, gaze, meet, rest, minMeetSec, emptyLabel) {
+    const rawSum = act + gaze + meet + rest;
+    const visAct = visibleSeries.active ? act : 0;
+    const visGaze = visibleSeries.gaze ? gaze : 0;
+    const visMeet = visibleSeries.meeting ? meet : 0;
+    const visRest = visibleSeries.rest ? rest : 0;
+    const visSum = visAct + visGaze + visMeet + visRest;
+    const minActive = minMeetSec >= 30 ? 30 : 10;
+    if (visSum < minActive) {
+      return prefix + ' · ' + (rawSum >= minActive ? '所选 0m' : emptyLabel);
+    }
+    const parts = [];
+    const onlyMeet = visibleSeries.meeting && !visibleSeries.active && !visibleSeries.gaze && !visibleSeries.rest;
+    if (visibleSeries.active) parts.push('键鼠 ' + fmtDur(act));
+    if (visibleSeries.gaze) parts.push('静看 ' + fmtDur(gaze));
+    if (visibleSeries.meeting && (meet >= minMeetSec || onlyMeet)) parts.push('会议 ' + fmtDur(meet));
+    if (visibleSeries.rest) parts.push('回血 ' + fmtDur(rest));
+    return prefix + ' · ' + parts.join(' · ');
+  }
+
   function renderChart(chartItems, mode, defaultStatusCopy, hasPinnedSelection) {
     chartBars.innerHTML = '';
     chartAxis.innerHTML = '';
@@ -1937,10 +2042,34 @@
     const isToday = mode === 'today';
     chartBars.className = 'chart-bars ' + (isToday ? 'mode-today' : 'mode-week');
     chartAxis.className = 'chart-axis ' + (isToday ? 'mode-today' : 'mode-week');
+    if (isToday) {
+      chartBars.style.gridTemplateColumns = '';
+      chartBars.style.gap = '';
+      chartBars.style.paddingLeft = '';
+      chartBars.style.paddingRight = '';
+      chartAxis.style.gridTemplateColumns = '';
+      chartAxis.style.gap = '';
+      chartAxis.style.paddingLeft = '';
+      chartAxis.style.paddingRight = '';
+    } else {
+      const n = Math.max(1, chartItems.length);
+      const cols = 'repeat(' + n + ', minmax(0, 1fr))';
+      const gapPx = n <= 5 ? '18px' : (n <= 8 ? '12px' : (n <= 15 ? '6px' : '3px'));
+      const padX = n <= 5 ? '22px' : (n <= 8 ? '10px' : (n <= 15 ? '4px' : '0px'));
+      chartBars.style.gridTemplateColumns = cols;
+      chartBars.style.gap = gapPx;
+      chartBars.style.paddingLeft = padX;
+      chartBars.style.paddingRight = padX;
+      chartAxis.style.gridTemplateColumns = cols;
+      chartAxis.style.gap = gapPx;
+      chartAxis.style.paddingLeft = padX;
+      chartAxis.style.paddingRight = padX;
+    }
 
+    const minWeekScaleSec = visibleSeries.active ? (3 * 3600) : 3600;
     const maxScaleSec = isToday
       ? 3600
-      : Math.max(3 * 3600, Math.max.apply(null, chartItems.map(function (it) { return it.sum || 0; })));
+      : Math.max(minWeekScaleSec, Math.max.apply(null, chartItems.map(function (it) { return it.sum || 0; })));
 
     chartItems.forEach(function (item, idx) {
       const col = document.createElement('div');
@@ -2129,6 +2258,104 @@
     }
   }
 
+  function closeMiniCal() {
+    if (!miniCalOpen) return;
+    miniCalOpen = false;
+    calAnchorKey = null;
+    calHoverKey = null;
+    if (miniCalPopover) miniCalPopover.hidden = true;
+    if (stepDayLabel) stepDayLabel.setAttribute('aria-expanded', 'false');
+    if (pendingInsightsPayload) {
+      latestInsights = pendingInsightsPayload;
+      pendingInsightsPayload = null;
+      renderAll();
+    }
+  }
+
+  function renderMiniCalendar(todayKey, dayMap, activeStartKey, activeEndKey) {
+    if (!miniCalPopover || !calDaysGrid || !miniCalOpen) return;
+    const todayDate = parseYMD(todayKey) || new Date();
+    const todayY = todayDate.getFullYear();
+    const todayM = todayDate.getMonth();
+    calMonthTitle.textContent = calViewYear + ' 年 ' + (calViewMonth + 1) + ' 月';
+    calNextMonthBtn.disabled = (calViewYear > todayY) || (calViewYear === todayY && calViewMonth >= todayM);
+
+    let hiStart = activeStartKey;
+    let hiEnd = activeEndKey;
+    if (calAnchorKey) {
+      if (calHoverKey) {
+        const clamped = clampRangeEnd(calAnchorKey, calHoverKey, todayKey);
+        hiStart = calAnchorKey < clamped ? calAnchorKey : clamped;
+        hiEnd = calAnchorKey < clamped ? clamped : calAnchorKey;
+      } else {
+        hiStart = calAnchorKey;
+        hiEnd = calAnchorKey;
+      }
+    }
+
+    const firstDow = (new Date(calViewYear, calViewMonth, 1).getDay() + 6) % 7;
+    const daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+    calDaysGrid.innerHTML = '';
+
+    for (let i = 0; i < firstDow; i++) {
+      calDaysGrid.appendChild(document.createElement('span'));
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const cellKey = calViewYear + '-' + String(calViewMonth + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      const isFuture = cellKey > todayKey;
+      const isEdge = Boolean(hiStart && (cellKey === hiStart || cellKey === hiEnd));
+      const inRange = Boolean(!isEdge && hiStart && hiEnd && cellKey > hiStart && cellKey < hiEnd);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cal-cell' +
+        (isFuture ? ' disabled' : '') +
+        (cellKey === todayKey ? ' is-today' : '') +
+        (isEdge ? ' edge' : '') +
+        (inRange ? ' in-range' : '');
+      btn.textContent = String(day);
+
+      if (hasRecordedDayData(dayMap[cellKey])) {
+        const dot = document.createElement('i');
+        dot.className = 'cal-dot';
+        btn.appendChild(dot);
+      }
+
+      if (!isFuture) {
+        btn.addEventListener('pointerenter', function () {
+          if (calAnchorKey && calHoverKey !== cellKey) {
+            calHoverKey = cellKey;
+            renderMiniCalendar(todayKey, dayMap, activeStartKey, activeEndKey);
+          }
+        });
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          if (!calAnchorKey) {
+            calAnchorKey = cellKey;
+            calHoverKey = null;
+            currentRange = 'today';
+            dayModeDayKey = cellKey;
+            selectedHour = null;
+            selectedWeekDayKey = null;
+            renderAll();
+          } else if (cellKey === calAnchorKey) {
+            closeMiniCal();
+          } else {
+            const clamped = clampRangeEnd(calAnchorKey, cellKey, todayKey);
+            customStartKey = calAnchorKey < clamped ? calAnchorKey : clamped;
+            customEndKey = calAnchorKey < clamped ? clamped : calAnchorKey;
+            currentRange = 'custom';
+            selectedHour = null;
+            selectedWeekDayKey = null;
+            closeMiniCal();
+            renderAll();
+          }
+        });
+      }
+      calDaysGrid.appendChild(btn);
+    }
+  }
+
   function renderAll() {
     if (!latestInsights) return;
     const todayKey = latestInsights.todayKey || '';
@@ -2140,38 +2367,77 @@
 
     applyThemeIfChanged(settings);
 
-    if (!dayModeDayKey || !allDays.some(function (d) { return d.dayKey === dayModeDayKey; })) {
+    const dayMap = {};
+    let earliestKey = todayKey;
+    allDays.forEach(function (d) {
+      if (!d || !d.dayKey) return;
+      dayMap[d.dayKey] = d;
+      if (!earliestKey || d.dayKey < earliestKey) earliestKey = d.dayKey;
+    });
+
+    if (!dayModeDayKey) {
       dayModeDayKey = todayKey || (allDays[allDays.length - 1] && allDays[allDays.length - 1].dayKey) || '';
     }
+    if (dayModeDayKey > todayKey && todayKey) dayModeDayKey = todayKey;
 
-    const dayIdx = allDays.findIndex(function (d) { return d.dayKey === dayModeDayKey; });
-    const weekDays = allDays.slice(Math.max(0, allDays.length - 7));
+    rangeBtns.forEach(function (b) {
+      const active = b.getAttribute('data-range') === currentRange;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
 
+    let rangeStartKey = dayModeDayKey;
+    let rangeEndKey = dayModeDayKey;
+    let multiDays = [];
+
+    dayStepper.hidden = false;
     if (currentRange === 'today') {
-      dayStepper.hidden = false;
       stepDayLabel.textContent = dayLabelShort(dayModeDayKey, todayKey);
-      prevDayBtn.disabled = dayIdx <= 0;
-      nextDayBtn.disabled = dayIdx < 0 || dayIdx >= allDays.length - 1;
+      prevDayBtn.disabled = Boolean(earliestKey && dayModeDayKey <= earliestKey);
+      nextDayBtn.disabled = Boolean(todayKey && dayModeDayKey >= todayKey);
+    } else if (currentRange === 'week') {
+      rangeEndKey = addCalendarDays(todayKey, -7 * weekOffset);
+      rangeStartKey = addCalendarDays(rangeEndKey, -6);
+      multiDays = getContiguousRecords(rangeStartKey, rangeEndKey, dayMap);
+      stepDayLabel.textContent = weekOffset === 0 ? '近 7 天' : (shortMD(rangeStartKey) + '–' + shortMD(rangeEndKey));
+      prevDayBtn.disabled = Boolean(earliestKey && rangeStartKey <= earliestKey);
+      nextDayBtn.disabled = weekOffset <= 0;
     } else {
-      dayStepper.hidden = true;
+      if (!customStartKey || !customEndKey) {
+        customEndKey = todayKey;
+        customStartKey = addCalendarDays(todayKey, -6);
+      }
+      rangeStartKey = customStartKey;
+      rangeEndKey = customEndKey;
+      multiDays = getContiguousRecords(rangeStartKey, rangeEndKey, dayMap);
+      stepDayLabel.textContent = shortMD(rangeStartKey) + '–' + shortMD(rangeEndKey);
+      prevDayBtn.disabled = Boolean(earliestKey && rangeStartKey <= earliestKey);
+      nextDayBtn.disabled = Boolean(todayKey && rangeEndKey >= todayKey);
+    }
+
+    if (miniCalOpen) {
+      renderMiniCalendar(todayKey, dayMap, rangeStartKey, rangeEndKey);
     }
 
     let activeRecords;
     let activeHourFilter = null;
     if (currentRange === 'today') {
-      const targetDay = allDays[dayIdx] || allDays[allDays.length - 1];
-      activeRecords = targetDay ? [targetDay] : [];
+      const targetDay = dayMap[dayModeDayKey] || { dayKey: dayModeDayKey, hourly: [] };
+      activeRecords = [targetDay];
       activeHourFilter = selectedHour;
     } else {
       if (selectedWeekDayKey) {
-        const picked = weekDays.find(function (d) { return d.dayKey === selectedWeekDayKey; });
-        activeRecords = picked ? [picked] : weekDays;
+        const picked = multiDays.find(function (d) { return d.dayKey === selectedWeekDayKey; });
+        activeRecords = picked ? [picked] : multiDays;
       } else {
-        activeRecords = weekDays;
+        activeRecords = multiDays;
       }
     }
 
     const stats = aggregateRecords(activeRecords, ignoredSet, activeHourFilter, appIcons);
+    const multiSpanPrefix = (currentRange === 'week' && weekOffset === 0)
+      ? '近 7 天'
+      : (shortMD(rangeStartKey) + '–' + shortMD(rangeEndKey));
 
     // 1. Hero Header (Concise)
     if (currentRange === 'today') {
@@ -2197,7 +2463,8 @@
         drillToDayBtn.hidden = false;
       } else {
         const avgMin = stats.activeDays > 0 ? Math.round(stats.totalDeskMin / stats.activeDays) : 0;
-        heroTitle.textContent = '近 7 天桌前 ' + fmtDurCN(stats.totalDeskSec) + ' · 回血 ' + stats.genuineBreaks + ' 次';
+        const joiner = (currentRange === 'week' && weekOffset === 0) ? '桌前 ' : ' 桌前 ';
+        heroTitle.textContent = multiSpanPrefix + joiner + fmtDurCN(stats.totalDeskSec) + ' · 回血 ' + stats.genuineBreaks + ' 次';
         heroSub.textContent = '活跃 ' + stats.activeDays + ' 天 · 日均 ' + fmtDurCN(avgMin * 60);
         chartSelectionActions.hidden = true;
         drillToDayBtn.hidden = true;
@@ -2208,6 +2475,12 @@
     legGazeVal.textContent = fmtDur(stats.passiveGazeSec);
     legMeetingVal.textContent = fmtDur(stats.meetingSec);
     legRestVal.textContent = fmtDur(stats.restSec);
+    legendBtns.forEach(function (btn) {
+      const k = btn.getAttribute('data-series');
+      const on = Boolean(visibleSeries[k]);
+      btn.classList.toggle('muted', !on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
 
     // Chart Items
     if (currentRange === 'today') {
@@ -2220,15 +2493,17 @@
         const gaze = Math.max(0, b.passiveGazeSec || 0);
         const meet = Math.max(0, b.meetingSec || 0);
         const rest = Math.max(0, b.restSec || 0);
-        const sum = act + gaze + meet + rest;
+        const visAct = visibleSeries.active ? act : 0;
+        const visGaze = visibleSeries.gaze ? gaze : 0;
+        const visMeet = visibleSeries.meeting ? meet : 0;
+        const visRest = visibleSeries.rest ? rest : 0;
+        const visSum = visAct + visGaze + visMeet + visRest;
         const hh = String(h).padStart(2, '0') + ':00';
-        const hoverText = sum < 10
-          ? (hh + ' · 无活跃')
-          : (hh + ' · 键鼠 ' + fmtDur(act) + ' · 静看 ' + fmtDur(gaze) + (meet >= 15 ? (' · 会议 ' + fmtDur(meet)) : '') + ' · 回血 ' + fmtDur(rest));
+        const hoverText = formatVisibleSeriesSummary(hh, act, gaze, meet, rest, 15, '无活跃');
 
         items.push({
-          act: act, gaze: gaze, meet: meet, rest: rest, sum: sum,
-          hasData: sum >= 30,
+          act: visAct, gaze: visGaze, meet: visMeet, rest: visRest, sum: visSum,
+          hasData: visSum >= 30,
           selected: selectedHour === h,
           axisLabel: String(h),
           hoverText: hoverText,
@@ -2236,11 +2511,13 @@
         });
       }
       const defaultCopy = selectedHour !== null
-        ? (String(selectedHour).padStart(2, '0') + ':00 · 键鼠 ' + fmtDur(stats.activeInputSec) + ' · 静看 ' + fmtDur(stats.passiveGazeSec))
+        ? formatVisibleSeriesSummary(String(selectedHour).padStart(2, '0') + ':00', stats.activeInputSec, stats.passiveGazeSec, stats.meetingSec, stats.restSec, 15, '无活跃')
         : '24 小时节律分布';
       renderChart(items, 'today', defaultCopy, selectedHour !== null);
     } else {
-      const items = weekDays.map(function (rec) {
+      const nDays = multiDays.length;
+      const tickStep = Math.max(1, Math.ceil(nDays / 6));
+      const items = multiDays.map(function (rec, idx) {
         let act = 0, gaze = 0, meet = 0, rest = 0;
         const hourly = (rec && rec.hourly) || [];
         for (let h = 0; h < hourly.length; h++) {
@@ -2249,24 +2526,39 @@
           meet += hourly[h].meetingSec || 0;
           rest += hourly[h].restSec || 0;
         }
-        const sum = act + gaze + meet + rest;
-        const label = dayLabelShort(rec.dayKey, todayKey);
-        const hoverText = sum < 30
-          ? (label + ' · 无记录')
-          : (label + ' · 键鼠 ' + fmtDur(act) + ' · 静看 ' + fmtDur(gaze) + (meet >= 30 ? (' · 会议 ' + fmtDur(meet)) : '') + ' · 回血 ' + fmtDur(rest));
+        const visAct = visibleSeries.active ? act : 0;
+        const visGaze = visibleSeries.gaze ? gaze : 0;
+        const visMeet = visibleSeries.meeting ? meet : 0;
+        const visRest = visibleSeries.rest ? rest : 0;
+        const visSum = visAct + visGaze + visMeet + visRest;
+        const fullLabel = dayLabelShort(rec.dayKey, todayKey);
+        const hoverText = formatVisibleSeriesSummary(fullLabel, act, gaze, meet, rest, 30, '无记录');
+        const isSel = selectedWeekDayKey === rec.dayKey;
+
+        let axisLabel = fullLabel;
+        if (nDays >= 9 && nDays <= 14) {
+          axisLabel = rec.dayKey === todayKey ? '今天' : shortMD(rec.dayKey);
+        } else if (nDays >= 15) {
+          const showTick = idx === 0 || idx === nDays - 1 || isSel ||
+            (idx % tickStep === 0 && idx >= 2 && (nDays - 1 - idx) >= 2);
+          axisLabel = showTick ? (rec.dayKey === todayKey ? '今天' : shortMD(rec.dayKey)) : '';
+        }
 
         return {
-          act: act, gaze: gaze, meet: meet, rest: rest, sum: sum,
-          hasData: sum >= 60,
-          selected: selectedWeekDayKey === rec.dayKey,
-          axisLabel: label,
+          act: visAct, gaze: visGaze, meet: visMeet, rest: visRest, sum: visSum,
+          hasData: visSum >= 60,
+          selected: isSel,
+          axisLabel: axisLabel,
           hoverText: hoverText,
           onClick: function () { selectedWeekDayKey = (selectedWeekDayKey === rec.dayKey) ? null : rec.dayKey; renderAll(); }
         };
       });
+      const baseRangeCopy = (currentRange === 'week' && weekOffset === 0)
+        ? '近 7 日节律对比'
+        : (multiSpanPrefix + ' · 共 ' + nDays + ' 天对比');
       const defaultCopy = selectedWeekDayKey
         ? ('已选 ' + dayLabelShort(selectedWeekDayKey, todayKey))
-        : '近 7 日节律对比';
+        : baseRangeCopy;
       renderChart(items, 'week', defaultCopy, Boolean(selectedWeekDayKey));
     }
 
@@ -2350,7 +2642,7 @@
     }
 
     // 5. Equal-Height Spatial Multi-Screen & Ergonomic/Circadian Environment
-    const multiWorkplaceNote = (currentRange === 'week' && stats.screenList.length >= 3) ? ' · 跨工位累计' : '';
+    const multiWorkplaceNote = (currentRange !== 'today' && !selectedWeekDayKey && stats.screenList.length >= 3) ? ' · 跨工位累计' : '';
     screenSplitBox.innerHTML = '<div class="topo-badge-row"><span>空间拓扑' + multiWorkplaceNote + '</span><span class="topo-badge">' + topoNameCN(stats.displayTopology) + '</span></div>';
     if (stats.screenList.length === 0) {
       screenSplitBox.innerHTML += '<div class="empty-placeholder">暂无显示器驻留记录</div>';
@@ -2439,36 +2731,162 @@
     });
   }
 
+  legendBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const key = btn.getAttribute('data-series');
+      if (!key || !(key in visibleSeries)) return;
+      const keys = ['active', 'gaze', 'meeting', 'rest'];
+      const enabledCount = keys.filter(function (k) { return visibleSeries[k]; }).length;
+      if (visibleSeries[key] && enabledCount === 1) {
+        keys.forEach(function (k) { visibleSeries[k] = true; });
+      } else {
+        visibleSeries[key] = !visibleSeries[key];
+      }
+      renderAll();
+    });
+  });
+
   rangeBtns.forEach(function (btn) {
     btn.addEventListener('click', function () {
-      currentRange = btn.getAttribute('data-range') || 'today';
+      const targetRange = btn.getAttribute('data-range') || 'today';
+      currentRange = targetRange;
+      if (targetRange === 'today' && latestInsights && latestInsights.todayKey) {
+        dayModeDayKey = latestInsights.todayKey;
+      } else if (targetRange === 'week') {
+        weekOffset = 0;
+      }
       selectedHour = null;
-      rangeBtns.forEach(function (b) {
-        const active = b === btn;
-        b.classList.toggle('active', active);
-        b.setAttribute('aria-selected', active ? 'true' : 'false');
-      });
+      selectedWeekDayKey = null;
+      closeMiniCal();
       renderAll();
     });
   });
 
   prevDayBtn.addEventListener('click', function () {
-    if (!latestInsights || !Array.isArray(latestInsights.days)) return;
-    const idx = latestInsights.days.findIndex(function (d) { return d.dayKey === dayModeDayKey; });
-    if (idx > 0) {
-      dayModeDayKey = latestInsights.days[idx - 1].dayKey;
+    if (!latestInsights) return;
+    const todayKey = latestInsights.todayKey || '';
+    closeMiniCal();
+    if (currentRange === 'today') {
+      dayModeDayKey = addCalendarDays(dayModeDayKey || todayKey, -1);
       selectedHour = null;
-      renderAll();
+    } else if (currentRange === 'week') {
+      weekOffset += 1;
+      selectedWeekDayKey = null;
+    } else if (currentRange === 'custom' && customStartKey && customEndKey) {
+      const span = Math.max(1, diffCalendarDays(customStartKey, customEndKey) + 1);
+      customStartKey = addCalendarDays(customStartKey, -span);
+      customEndKey = addCalendarDays(customEndKey, -span);
+      selectedWeekDayKey = null;
     }
+    renderAll();
   });
 
   nextDayBtn.addEventListener('click', function () {
-    if (!latestInsights || !Array.isArray(latestInsights.days)) return;
-    const idx = latestInsights.days.findIndex(function (d) { return d.dayKey === dayModeDayKey; });
-    if (idx >= 0 && idx < latestInsights.days.length - 1) {
-      dayModeDayKey = latestInsights.days[idx + 1].dayKey;
-      selectedHour = null;
+    if (!latestInsights) return;
+    const todayKey = latestInsights.todayKey || '';
+    closeMiniCal();
+    if (currentRange === 'today') {
+      const nextK = addCalendarDays(dayModeDayKey || todayKey, 1);
+      if (!todayKey || nextK <= todayKey) {
+        dayModeDayKey = nextK;
+        selectedHour = null;
+      }
+    } else if (currentRange === 'week') {
+      if (weekOffset > 0) {
+        weekOffset -= 1;
+        selectedWeekDayKey = null;
+      }
+    } else if (currentRange === 'custom' && customStartKey && customEndKey) {
+      const span = Math.max(1, diffCalendarDays(customStartKey, customEndKey) + 1);
+      let nextEnd = addCalendarDays(customEndKey, span);
+      if (todayKey && nextEnd > todayKey) nextEnd = todayKey;
+      customEndKey = nextEnd;
+      customStartKey = addCalendarDays(nextEnd, -(span - 1));
+      selectedWeekDayKey = null;
+    }
+    renderAll();
+  });
+
+  if (stepDayLabel) {
+    stepDayLabel.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (miniCalOpen) {
+        closeMiniCal();
+        return;
+      }
+      if (!latestInsights) return;
+      const todayKey = latestInsights.todayKey || '';
+      const focusKey = currentRange === 'today'
+        ? (dayModeDayKey || todayKey)
+        : (currentRange === 'custom' ? (customEndKey || todayKey) : addCalendarDays(todayKey, -7 * weekOffset));
+      const focusDate = parseYMD(focusKey) || new Date();
+      calViewYear = focusDate.getFullYear();
+      calViewMonth = focusDate.getMonth();
+      calAnchorKey = null;
+      calHoverKey = null;
+      miniCalOpen = true;
+      if (miniCalPopover) miniCalPopover.hidden = false;
+      stepDayLabel.setAttribute('aria-expanded', 'true');
       renderAll();
+    });
+  }
+
+  if (calDaysGrid) {
+    calDaysGrid.addEventListener('pointerleave', function () {
+      if (miniCalOpen && calAnchorKey && calHoverKey !== null) {
+        calHoverKey = null;
+        renderAll();
+      }
+    });
+  }
+
+  if (calPrevMonthBtn) {
+    calPrevMonthBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      calViewMonth -= 1;
+      if (calViewMonth < 0) {
+        calViewMonth = 11;
+        calViewYear -= 1;
+      }
+      renderAll();
+    });
+  }
+
+  if (calNextMonthBtn) {
+    calNextMonthBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      calViewMonth += 1;
+      if (calViewMonth > 11) {
+        calViewMonth = 0;
+        calViewYear += 1;
+      }
+      renderAll();
+    });
+  }
+
+  if (calTodayBtn) {
+    calTodayBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (!latestInsights) return;
+      currentRange = 'today';
+      dayModeDayKey = latestInsights.todayKey || dayModeDayKey;
+      weekOffset = 0;
+      selectedHour = null;
+      selectedWeekDayKey = null;
+      closeMiniCal();
+      renderAll();
+    });
+  }
+
+  document.addEventListener('mousedown', function (ev) {
+    if (!miniCalOpen) return;
+    if (dayStepperWrap && dayStepperWrap.contains(ev.target)) return;
+    closeMiniCal();
+  });
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && miniCalOpen) {
+      closeMiniCal();
     }
   });
 
@@ -2484,11 +2902,7 @@
     selectedWeekDayKey = null;
     selectedHour = null;
     currentRange = 'today';
-    rangeBtns.forEach(function (b) {
-      const active = b.getAttribute('data-range') === 'today';
-      b.classList.toggle('active', active);
-      b.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
+    closeMiniCal();
     renderAll();
   });
 
@@ -2536,7 +2950,7 @@
   }
 
   window.__moveNowReceiveInsights = function (payload) {
-    if (isPointerInChart && latestInsights) {
+    if ((isPointerInChart || miniCalOpen) && latestInsights) {
       pendingInsightsPayload = payload;
       return;
     }

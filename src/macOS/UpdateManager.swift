@@ -48,7 +48,7 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
     var onStateChange: ((String) -> Void)?
 
     override init() {
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.1"
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.2"
         self.state = UpdateState(
             currentVersion: ver,
             status: "idle",
@@ -62,6 +62,14 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
 
     func currentStateJSON() -> String {
         return state.toJSONString()
+    }
+
+    var hasUpdateAvailable: Bool {
+        return state.status == "available" || state.status == "downloading" || state.status == "installing"
+    }
+
+    var availableVersion: String {
+        return state.latestVersion
     }
 
     func startAutoCheckIfEnabled(_ enabled: Bool) {

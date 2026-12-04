@@ -46,6 +46,8 @@ struct SensorReading {
             "dtSec": dtSec,
             "secondsSinceLastKey": secondsSinceLastKey,
             "secondsSinceLastMouse": secondsSinceLastMouse,
+            "secondsSinceLastClick": secondsSinceLastClick,
+            "secondsSinceLastScroll": secondsSinceLastScroll,
             "mouseDeltaPx": mouseDeltaPx,
             "isMirroring": isMirroring,
             "isFullscreenPresentation": isFullscreenPresentation,
@@ -64,6 +66,11 @@ final class ActivityMonitor {
     private var lastMousePoint: NSPoint = NSEvent.mouseLocation
     private var lastTickUptime: TimeInterval = ProcessInfo.processInfo.systemUptime
     private var lastHardwarePollUptime: TimeInterval = 0
+    private var lastEnvPollUptime: TimeInterval = 0
+    private var lastEnvFrontBundle: String = ""
+    private var cachedMirroring: Bool = false
+    private var cachedPresentationApp: String? = nil
+    private var cachedPower: (onBattery: Bool, batteryPercent: Int, lowPowerMode: Bool) = (false, 100, false)
     private var cachedMicActive: Bool = false
     private var cachedCamActive: Bool = false
     private var cachedSpkActive: Bool = false
@@ -153,19 +160,21 @@ final class ActivityMonitor {
         let dt = max(0.05, min(300.0, now - lastTickUptime))
         lastTickUptime = now
 
-        let keyIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+        let keyDownIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
+        let keyUpIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyUp)
         let modIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .flagsChanged)
         let mouseMoveIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .mouseMoved)
         let leftClickIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
         let rightClickIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .rightMouseDown)
+        let otherClickIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .otherMouseDown)
         let leftDragIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDragged)
+        let rightDragIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .rightMouseDragged)
+        let otherDragIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .otherMouseDragged)
         let scrollIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel)
-        let clickIdle = min(leftClickIdle, rightClickIdle)
-        let anyEventIdle = CGEventType(rawValue: ~0).map {
-            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0)
-        } ?? min(keyIdle, mouseMoveIdle)
-        let effectiveKeyIdle = min(keyIdle, modIdle)
-        let mouseIdle = min(anyEventIdle, min(mouseMoveIdle, min(clickIdle, min(leftDragIdle, scrollIdle))))
+        let clickIdle = min(leftClickIdle, min(rightClickIdle, otherClickIdle))
+        let dragIdle = min(leftDragIdle, min(rightDragIdle, otherDragIdle))
+        let effectiveKeyIdle = min(keyDownIdle, min(keyUpIdle, modIdle))
+        let mouseIdle = min(mouseMoveIdle, min(clickIdle, min(dragIdle, scrollIdle)))
 
         let currentMouse = NSEvent.mouseLocation
         let dx = currentMouse.x - lastMousePoint.x
@@ -180,26 +189,34 @@ final class ActivityMonitor {
         if sessionLocked {
             isScreenLocked = true
             screenLockedMarkedAt = now
-        } else if isScreenLocked && (min(keyIdle, mouseIdle) < 5.0 || (now - screenLockedMarkedAt) > 2.0) {
+        } else if isScreenLocked && (min(effectiveKeyIdle, mouseIdle) < 5.0 || (now - screenLockedMarkedAt) > 2.0) {
             isScreenLocked = false
         }
 
         // Self-heal isSystemAsleep if didWakeNotification was missed or sleep was aborted
-        if isSystemAsleep && (min(keyIdle, mouseIdle) < 3.0 || ((now - sleepMarkedAt) > 10.0 && dt < 5.0)) {
+        if isSystemAsleep && (min(effectiveKeyIdle, mouseIdle) < 3.0 || ((now - sleepMarkedAt) > 10.0 && dt < 5.0)) {
             isSystemAsleep = false
         }
 
-        let mirroring = detectScreenMirroring()
-        let presentationApp = detectFullscreenPresentation()
-        let power = samplePowerState()
+        let front = NSWorkspace.shared.frontmostApplication
+        let frontBundle = front?.bundleIdentifier ?? ""
+        let frontName = front?.localizedName ?? frontBundle
+
+        if now - lastEnvPollUptime >= 1.5 || lastEnvPollUptime == 0 || frontBundle != lastEnvFrontBundle {
+            lastEnvPollUptime = now
+            lastEnvFrontBundle = frontBundle
+            cachedMirroring = detectScreenMirroring()
+            cachedPresentationApp = detectFullscreenPresentation()
+            cachedPower = samplePowerState()
+        }
+        let mirroring = cachedMirroring
+        let presentationApp = cachedPresentationApp
+        let power = cachedPower
         if now - lastHardwarePollUptime >= 2.0 || lastHardwarePollUptime == 0 {
             lastHardwarePollUptime = now
             refreshHardwareSignals()
         }
         let meetingActive = cachedMicActive || cachedCamActive
-        let front = NSWorkspace.shared.frontmostApplication
-        let frontBundle = front?.bundleIdentifier ?? ""
-        let frontName = front?.localizedName ?? frontBundle
         let screenGeo = sampleCursorScreenGeometry(mouseLoc: currentMouse)
         let pureLaptop = (NSScreen.screens.count == 1) && !cachedClamshellClosed && screenGeo.builtin && !cachedHasExternalKeyboard
         let avoidLabel: String? = mirroring
@@ -212,7 +229,7 @@ final class ActivityMonitor {
             secondsSinceLastMouse: mouseIdle,
             secondsSinceLastModifier: modIdle,
             secondsSinceLastClick: clickIdle,
-            secondsSinceLastDrag: leftDragIdle,
+            secondsSinceLastDrag: dragIdle,
             secondsSinceLastScroll: scrollIdle,
             mouseDeltaPx: mouseDelta,
             isMirroring: mirroring,
@@ -242,6 +259,21 @@ final class ActivityMonitor {
             lowPowerMode: power.lowPowerMode,
             dayKey: dayFormatter.string(from: Date())
         )
+    }
+
+    func hasGenuineSealedWakeInput() -> Bool {
+        let types: [CGEventType] = [
+            .keyDown, .keyUp, .flagsChanged,
+            .leftMouseDown, .rightMouseDown, .otherMouseDown,
+            .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+            .mouseMoved, .scrollWheel
+        ]
+        for eventType in types {
+            if CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: eventType) < 2.0 {
+                return true
+            }
+        }
+        return false
     }
 
     private func refreshHardwareSignals() {

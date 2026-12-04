@@ -30,10 +30,26 @@
           </div>
 
           <div class="hero-controls">
-            <div class="day-stepper" id="dayStepper">
-              <button type="button" class="step-arrow-btn" id="prevDayBtn" title="前一天" aria-label="前一天">‹</button>
-              <span class="step-day-label" id="stepDayLabel">今天</span>
-              <button type="button" class="step-arrow-btn" id="nextDayBtn" title="后一天" aria-label="后一天">›</button>
+            <div class="day-stepper-wrap" id="dayStepperWrap">
+              <div class="day-stepper" id="dayStepper">
+                <button type="button" class="step-arrow-btn" id="prevDayBtn" title="前一时段" aria-label="前一时段">‹</button>
+                <button type="button" class="step-day-label" id="stepDayLabel" aria-haspopup="dialog" aria-expanded="false">今天</button>
+                <button type="button" class="step-arrow-btn" id="nextDayBtn" title="后一时段" aria-label="后一时段">›</button>
+              </div>
+              <div class="mini-cal-popover" id="miniCalPopover" hidden>
+                <div class="mini-cal-head">
+                  <button type="button" class="mini-cal-nav" id="calPrevMonthBtn" aria-label="上个月">‹</button>
+                  <span class="mini-cal-title" id="calMonthTitle"></span>
+                  <div class="mini-cal-head-right">
+                    <button type="button" class="mini-cal-today" id="calTodayBtn">今天</button>
+                    <button type="button" class="mini-cal-nav" id="calNextMonthBtn" aria-label="下个月">›</button>
+                  </div>
+                </div>
+                <div class="mini-cal-weekdays">
+                  <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+                </div>
+                <div class="mini-cal-grid" id="calDaysGrid"></div>
+              </div>
             </div>
 
             <div class="range-seg" id="rangeGroup" role="tablist" aria-label="统计范围">
@@ -57,27 +73,27 @@
         </div>
 
         <!-- 4-Layer Organic Legend -->
-        <div class="legend-row">
-          <div class="legend-item">
+        <div class="legend-row" id="legendRow">
+          <button type="button" class="legend-item" data-series="active" aria-pressed="true">
             <span class="legend-dot dot-active"></span>
             <span class="legend-name">键鼠操作</span>
             <strong class="legend-val" id="legActiveVal">0m</strong>
-          </div>
-          <div class="legend-item">
+          </button>
+          <button type="button" class="legend-item" data-series="gaze" aria-pressed="true">
             <span class="legend-dot dot-gaze"></span>
             <span class="legend-name">静看思考</span>
             <strong class="legend-val" id="legGazeVal">0m</strong>
-          </div>
-          <div class="legend-item">
+          </button>
+          <button type="button" class="legend-item" data-series="meeting" aria-pressed="true">
             <span class="legend-dot dot-meeting"></span>
             <span class="legend-name">通话会议</span>
             <strong class="legend-val" id="legMeetingVal">0m</strong>
-          </div>
-          <div class="legend-item">
+          </button>
+          <button type="button" class="legend-item" data-series="rest" aria-pressed="true">
             <span class="legend-dot dot-rest"></span>
             <span class="legend-name">起身回血</span>
             <strong class="legend-val" id="legRestVal">0m</strong>
-          </div>
+          </button>
         </div>
       </section>
 

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.1.1)'
+        description: 'Release tag (e.g. v0.1.2)'
         required: false
-        default: 'v0.1.1'
+        default: 'v0.1.2'
 
 permissions:
   contents: write
@@ -32,7 +32,7 @@ jobs:
       - name: Determine version
         id: ver
         run: |
-          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.1') }}"
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.2') }}"
           VERSION="${TAG#v}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -56,7 +56,7 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } elseif ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "v0.1.1" }
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } elseif ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "v0.1.2" }
           $ver = $tag.TrimStart('v')
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -141,7 +141,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.1') }}"
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.2') }}"
           VERSION="${TAG#v}"
           REPO="${{ github.repository }}"
           BASE_URL="https://github.com/$REPO/releases/download/$TAG"
@@ -196,12 +196,12 @@ jobs:
           sed "s/__TAG__/${TAG}/g; s/__VERSION__/${VERSION}/g" > ../release-notes.md <<'NOTES'
           ## MoveNow __TAG__（macOS & Windows）
 
-          已安装 v0.1.0 的用户可直接在偏好设置底部点击「检查更新」，或通过状态面板右上角升级入口一键校验并更新重启。
+          已安装旧版本的用户可直接在偏好设置底部点击「检查更新」，或通过状态面板右上角升级入口一键校验并更新重启。
 
           ### 本次优化与修复
-          - **久坐计时与状态衔接**：静看思考（3～15 分钟无操作）照常计入当前久坐累计；重启或应用内更新后自动衔接当日未结束的本轮工作进度；菜单栏与系统托盘悬停提示细分通话会议、镜像投屏与全屏演示避让原因。
-          - **健康节律洞察校准**：回滚离座前未确认的静置尾巴，校准跨锁屏久坐峰值、日间离座统计与专注片段；区分凌晨与深夜亮屏时段表述，补齐离座回血与顺延事件的完整分布占比。
-          - **交互措辞与双端细节对齐**：统一自然口语按钮表达（如预告胶囊「再忙 5 分钟」并同步加宽双端胶囊窗口），精简设置与引导页冗余副标题，修正 Windows 端内建屏幕、内建键盘与快捷键称谓。
+          - **健康节律洞察历史回看与图例筛选**：完整保留本地历史记录（不再自动清理 90 天前数据，单日事件时间线上限扩至 200 条）；日期步进器新增迷你日历弹窗，支持点选任意历史单日或最长 31 天的自定义日期区间，并支持「近 7 天」翻周对比；底部四层图例支持点击切换显隐，方便单独查看某一类时段分布。
+          - **离座封存防误唤醒守护**：过滤后台弹窗触发的 0px 合成移动与鼠标微震，仅在真实按键、点击、滚轮或累计有效移动 ≥ 8px（2.5 秒衰减窗口）时唤醒离座封存，双端同步校验系统底层输入时间；macOS 端对投屏、全屏演示与电源状态轮询增加节流缓存。
+          - **新版本角标提示**：后台检测到新版本时，macOS 菜单栏与 Windows 系统托盘图标右上角展示暖橙小圆点，并在悬停提示中标出可更新版本号。
 
           ### 下载与安装
           - **macOS 13.0+（Apple Silicon & Intel 通用）**：`MoveNow-v__VERSION__-macOS-universal.dmg`（个人开源项目未附 Apple 公证签名，首次下载打开若遇系统拦截，终端执行 `xattr -cr /Applications/MoveNow.app` 即可；后续应用内自动更新会自动清除隔离属性）。

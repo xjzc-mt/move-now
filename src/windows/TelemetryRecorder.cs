@@ -269,7 +269,6 @@ namespace MoveNow.Windows
                 {
                     _store = decoded;
                     HealHistoricalRecords();
-                    PruneOldDaysIfNeeded();
                 }
             }
             catch
@@ -306,16 +305,6 @@ namespace MoveNow.Windows
             }
         }
 
-        private void PruneOldDaysIfNeeded()
-        {
-            if (_store.Days.Count <= 90) return;
-            foreach (var k in _store.Days.Keys.OrderBy(x => x).Take(_store.Days.Count - 90).ToList())
-            {
-                _store.Days.Remove(k);
-                _dirty = true;
-            }
-        }
-
         public double ActiveOngoingWorkSeedSec()
         {
             string todayKey = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -334,7 +323,6 @@ namespace MoveNow.Windows
         public void FlushNow()
         {
             if (!_dirty) return;
-            PruneOldDaysIfNeeded();
             try
             {
                 string json = JsonConvert.SerializeObject(_store);
@@ -372,9 +360,9 @@ namespace MoveNow.Windows
                 Kind = kind,
                 Detail = detail
             });
-            if (rec.Timeline.Count > 40)
+            if (rec.Timeline.Count > 200)
             {
-                rec.Timeline.RemoveRange(0, rec.Timeline.Count - 40);
+                rec.Timeline.RemoveRange(0, rec.Timeline.Count - 200);
             }
         }
 
@@ -1256,11 +1244,13 @@ namespace MoveNow.Windows
             FlushNow();
             DateTime now = DateTime.Now;
             string todayKey = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var keys14 = RecentDayKeys(14, now);
+            var dayKeySet = new HashSet<string>(_store.Days.Keys.Where(k => string.CompareOrdinal(k, todayKey) <= 0));
+            foreach (var k in RecentDayKeys(7, now)) dayKeySet.Add(k);
+            var sortedDayKeys = dayKeySet.OrderBy(x => x, StringComparer.Ordinal).ToList();
             var records = new List<DailyRecord>();
             var appScores = new Dictionary<string, (double Score, string Path)>();
 
-            foreach (var k in keys14)
+            foreach (var k in sortedDayKeys)
             {
                 var rec = _store.Days.TryGetValue(k, out var found) && found != null
                     ? found
@@ -1277,7 +1267,7 @@ namespace MoveNow.Windows
             }
 
             var icons = new Dictionary<string, string>();
-            foreach (var kv in appScores.OrderByDescending(x => x.Value.Score).Take(18))
+            foreach (var kv in appScores.OrderByDescending(x => x.Value.Score).Take(28))
             {
                 string url = IconDataUrl(kv.Key, kv.Value.Path);
                 if (!string.IsNullOrEmpty(url)) icons[kv.Key] = url;

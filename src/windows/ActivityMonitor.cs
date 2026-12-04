@@ -57,6 +57,8 @@ namespace MoveNow.Windows
                 { "dtSec", DtSec },
                 { "secondsSinceLastKey", SecondsSinceLastKey },
                 { "secondsSinceLastMouse", SecondsSinceLastMouse },
+                { "secondsSinceLastClick", SecondsSinceLastClick },
+                { "secondsSinceLastScroll", SecondsSinceLastScroll },
                 { "mouseDeltaPx", MouseDeltaPx },
                 { "isMirroring", IsMirroring },
                 { "isFullscreenPresentation", IsFullscreenPresentation },
@@ -278,6 +280,11 @@ namespace MoveNow.Windows
                 LowPowerMode = power.LowPowerMode,
                 DayKey = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
             };
+        }
+
+        public bool HasGenuineSealedWakeInput()
+        {
+            return QueryOsIdleSeconds() < 2.0;
         }
 
         private static double QueryOsIdleSeconds()

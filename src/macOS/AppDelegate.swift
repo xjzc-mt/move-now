@@ -49,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
     private var lastDndState: Bool = false
     private var lastAvoidingState: Bool = false
     private var lastAvoidingReason: String = ""
+    private var lastHasUpdateBadge: Bool = false
+    private var lastUpdateBadgeVer: String = ""
     private var lastLoggedPhase: String = ""
     private var lastLoggedAvoiding: Bool = false
     private var lastLoggedAvoidingApp: String = ""
@@ -70,12 +72,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         engineHost = EngineHost(fallbackWorkElapsedSec: telemetryRecorder.activeOngoingWorkSeedSec())
         updateManager = UpdateManager()
         updateManager.onStateChange = { [weak self] json in
-            self?.popoverHost?.pushUpdateStateJSON(json)
-            self?.prefsHost?.pushUpdateStateJSON(json)
+            guard let self else { return }
+            self.popoverHost?.pushUpdateStateJSON(json)
+            self.prefsHost?.pushUpdateStateJSON(json)
+            if self.statusItem != nil {
+                self.updateStatusIcon(snapshot: self.engineHost.currentSnapshot().dict)
+            }
         }
         overlayController = OverlayController(bridgeDelegate: self)
         overlayController.onEscKey = { [weak self] in
             self?.handleEscAction()
+        }
+        overlayController.onSealedWakeInput = { [weak self] in
+            guard let self else { return }
+            let phase = self.engineHost.currentSnapshot().dict["phase"] as? String ?? ""
+            guard phase == "sealed", self.activityMonitor.hasGenuineSealedWakeInput() else { return }
+            let res = self.engineHost.wakeFromReturn()
+            self.processEngineResult(res)
         }
 
         setupStatusItem()
@@ -380,7 +393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             lastLoggedDnd = dnd
             let appDetail = avoidingApp.isEmpty ? reason : "\(reason):\(avoidingApp)"
             let dtNote = coalescedJump ? String(format: " dt=%.1fs", sensor.dtSec) : ""
-            appendLog("phase=\(phase) elapsed=\(elapsed)s dnd=\(dnd) avoiding=\(avoiding)(\(appDetail)) locked=\(sensor.isLockedOrAsleep) keyIdle=\(Int(sensor.secondsSinceLastKey))s mouseIdle=\(Int(sensor.secondsSinceLastMouse))s\(dtNote)")
+            appendLog("phase=\(phase) elapsed=\(elapsed)s dnd=\(dnd) avoiding=\(avoiding)(\(appDetail)) locked=\(sensor.isLockedOrAsleep) keyIdle=\(Int(sensor.secondsSinceLastKey))s mouseIdle=\(Int(sensor.secondsSinceLastMouse))s delta=\(Int(sensor.mouseDeltaPx.rounded()))px\(dtNote)")
         }
     }
 
@@ -539,6 +552,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             handleEscAction()
 
         case "wakeFromReturn":
+            guard activityMonitor.hasGenuineSealedWakeInput() else {
+                appendLog("wakeFromReturn=ignored(synthetic)")
+                return
+            }
             let res = engineHost.wakeFromReturn()
             processEngineResult(res)
 
@@ -731,33 +748,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         let dnd = snapshot["dndActive"] as? Bool ?? false
         let avoiding = snapshot["avoiding"] as? Bool ?? false
         let reason = snapshot["avoidingReason"] as? String ?? ""
-        if dnd == lastDndState && avoiding == lastAvoidingState && reason == lastAvoidingReason {
+        let hasUpdate = updateManager?.hasUpdateAvailable ?? false
+        let updateVer = hasUpdate ? (updateManager?.availableVersion ?? "") : ""
+        if dnd == lastDndState &&
+            avoiding == lastAvoidingState &&
+            reason == lastAvoidingReason &&
+            hasUpdate == lastHasUpdateBadge &&
+            updateVer == lastUpdateBadgeVer {
             return
         }
         lastDndState = dnd
         lastAvoidingState = avoiding
         lastAvoidingReason = reason
-        statusItem.button?.image = drawStatusIcon(dnd: dnd, avoiding: avoiding)
+        lastHasUpdateBadge = hasUpdate
+        lastUpdateBadgeVer = updateVer
+        statusItem.button?.image = drawStatusIcon(dnd: dnd, avoiding: avoiding, hasUpdate: hasUpdate)
+
+        let baseTip: String
         if dnd {
-            statusItem.button?.toolTip = "MoveNow · 免打扰中"
+            baseTip = "MoveNow · 免打扰中"
         } else if avoiding {
             if reason == "meeting" {
-                statusItem.button?.toolTip = "MoveNow · 通话/会议避让中"
+                baseTip = "MoveNow · 通话/会议避让中"
             } else if reason == "mirroring" {
-                statusItem.button?.toolTip = "MoveNow · 镜像投屏避让中"
+                baseTip = "MoveNow · 镜像投屏避让中"
             } else {
-                statusItem.button?.toolTip = "MoveNow · 全屏演示避让中"
+                baseTip = "MoveNow · 全屏演示避让中"
             }
         } else {
-            statusItem.button?.toolTip = "MoveNow · 动一下"
+            baseTip = "MoveNow · 动一下"
+        }
+        if hasUpdate && !updateVer.isEmpty {
+            statusItem.button?.toolTip = "\(baseTip) · 新版本 v\(updateVer) 可更新"
+        } else {
+            statusItem.button?.toolTip = baseTip
         }
     }
 
-    private func drawStatusIcon(dnd: Bool, avoiding: Bool) -> NSImage {
+    private func drawStatusIcon(dnd: Bool, avoiding: Bool, hasUpdate: Bool = false) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size, flipped: false) { _ in
             let muted = dnd || avoiding
-            let color = NSColor.black.withAlphaComponent(muted ? 0.48 : 0.94)
+            let fgBase: NSColor
+            if hasUpdate {
+                let match = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .vibrantDark, .aqua, .vibrantLight])
+                let isDark = (match == .darkAqua || match == .vibrantDark)
+                fgBase = isDark ? .white : .black
+            } else {
+                fgBase = .black
+            }
+            let color = fgBase.withAlphaComponent(muted ? 0.48 : 0.94)
             color.setStroke()
             color.setFill()
 
@@ -805,21 +845,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
             // Clear visual indicator so DND / avoidance never looks like a silently broken timer
             if dnd {
-                NSColor.black.withAlphaComponent(0.88).setStroke()
+                fgBase.withAlphaComponent(0.88).setStroke()
                 let slash = NSBezierPath()
                 slash.move(to: NSPoint(x: 3.4, y: 3.4))
                 slash.line(to: NSPoint(x: 14.6, y: 14.6))
                 slash.lineWidth = 1.5
                 slash.lineCapStyle = .round
                 slash.stroke()
-            } else if avoiding {
-                NSColor.black.withAlphaComponent(0.85).setFill()
+            } else if avoiding && !hasUpdate {
+                fgBase.withAlphaComponent(0.85).setFill()
                 NSBezierPath(ovalIn: NSRect(x: 13.4, y: 13.0, width: 3.0, height: 3.0)).fill()
+            }
+
+            if hasUpdate {
+                NSColor(srgbRed: 0.95, green: 0.47, blue: 0.32, alpha: 1.0).setFill()
+                NSBezierPath(ovalIn: NSRect(x: 12.6, y: 12.6, width: 4.4, height: 4.4)).fill()
             }
 
             return true
         }
-        image.isTemplate = true
+        image.isTemplate = !hasUpdate
         return image
     }
 }

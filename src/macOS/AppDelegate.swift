@@ -84,11 +84,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             self?.handleEscAction()
         }
         overlayController.onSealedWakeInput = { [weak self] in
-            guard let self else { return }
+            guard let self else { return false }
             let phase = self.engineHost.currentSnapshot().dict["phase"] as? String ?? ""
-            guard phase == "sealed", self.activityMonitor.hasGenuineSealedWakeInput() else { return }
+            guard phase == "sealed", self.activityMonitor.hasGenuineSealedWakeInput() else { return false }
             let res = self.engineHost.wakeFromReturn()
             self.processEngineResult(res)
+            return true
         }
 
         setupStatusItem()
@@ -174,15 +175,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
     }
 
     @objc func togglePopover(_ sender: Any?) {
-        guard let button = statusItem?.button, let pop = popover, let engine = engineHost else { return }
+        guard let pop = popover, let engine = engineHost, statusItem?.button != nil else { return }
         if pop.isShown {
             pop.performClose(sender)
         } else {
             let snap = engine.currentSnapshot()
-            popoverHost?.pushSnapshotJSON(snap.json)
-            popoverHost?.pushUpdateStateJSON(updateManager.currentStateJSON())
-            pop.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            pop.contentViewController?.view.window?.makeKey()
+            let updateJSON = updateManager.currentStateJSON()
+            let showPopover: @MainActor (Double?) -> Void = { [weak self] h in
+                guard let self, let btn = self.statusItem?.button, let p = self.popover, !p.isShown else { return }
+                if let h, h >= 240, h <= 540 {
+                    let targetSize = NSSize(width: 340, height: CGFloat(h))
+                    p.contentSize = targetSize
+                    p.contentViewController?.view.frame.size = targetSize
+                }
+                p.show(relativeTo: btn.bounds, of: btn, preferredEdge: .minY)
+                p.contentViewController?.view.window?.makeKey()
+            }
+            if let host = popoverHost {
+                host.syncPopoverBeforeShow(snapshotJSON: snap.json, updateJSON: updateJSON, completion: showPopover)
+            } else {
+                showPopover(nil)
+            }
         }
     }
 
@@ -231,12 +244,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
     private func showPreferencesWindow() {
         popover.performClose(nil)
         let snap = engineHost.currentSnapshot()
+        let updateJSON = updateManager.currentStateJSON()
 
         if let win = prefsWindow {
-            prefsHost?.pushSnapshotJSON(snap.json)
-            prefsHost?.pushUpdateStateJSON(updateManager.currentStateJSON())
-            win.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            if !win.isVisible {
+                win.alphaValue = 0.01
+                win.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                prefsHost?.resetAndPushPreferencesJSON(snapshotJSON: snap.json, updateJSON: updateJSON) {
+                    win.alphaValue = 1.0
+                }
+            } else {
+                prefsHost?.resetAndPushPreferencesJSON(snapshotJSON: snap.json, updateJSON: updateJSON) {
+                    win.makeKeyAndOrderFront(nil)
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
             return
         }
 
@@ -271,6 +294,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         self.prefsWindow = win
         self.prefsHost = host
 
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: win,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.prefsHost?.resetPreferencesView()
+            }
+        }
+
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -293,9 +326,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
         if let win = insightsWindow {
             insightsHost?.pushSnapshotJSON(snap.json)
-            insightsHost?.pushInsightsJSON(insightsJSON)
-            win.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            if !win.isVisible {
+                win.alphaValue = 0.01
+                win.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                insightsHost?.resetAndPushInsightsJSON(insightsJSON) {
+                    win.alphaValue = 1.0
+                }
+            } else {
+                insightsHost?.resetAndPushInsightsJSON(insightsJSON) {
+                    win.makeKeyAndOrderFront(nil)
+                    NSApp.activate(ignoringOtherApps: true)
+                }
+            }
             return
         }
 
@@ -329,6 +372,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
         self.insightsWindow = win
         self.insightsHost = host
+
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: win,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.insightsHost?.resetInsightsView()
+            }
+        }
 
         win.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

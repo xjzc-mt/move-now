@@ -111,6 +111,143 @@ final class WebViewHost: NSObject, WKNavigationDelegate {
         evaluateInsights(json)
     }
 
+    func resetInsightsView() {
+        guard isReady else { return }
+        webView.evaluateJavaScript("window.__moveNowResetInsightsView && window.__moveNowResetInsightsView();", completionHandler: nil)
+    }
+
+    func resetPreferencesView() {
+        guard isReady else { return }
+        webView.evaluateJavaScript("window.__moveNowResetPreferencesView && window.__moveNowResetPreferencesView();", completionHandler: nil)
+    }
+
+    func syncPopoverBeforeShow(snapshotJSON: String, updateJSON: String, completion: @escaping @MainActor (Double?) -> Void) {
+        pendingSnapshotJSON = snapshotJSON
+        pendingUpdateJSON = updateJSON
+        guard isReady else {
+            completion(nil)
+            return
+        }
+        var fired = false
+        let fireOnce: @MainActor (Double?) -> Void = { height in
+            guard !fired else { return }
+            fired = true
+            completion(height)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            Task { @MainActor in
+                fireOnce(nil)
+            }
+        }
+        let script = """
+        (function(){
+            if (window.__moveNowSyncPopover) {
+                return window.__moveNowSyncPopover(\(snapshotJSON), \(updateJSON));
+            }
+            if (window.__moveNowReceiveState) window.__moveNowReceiveState(\(snapshotJSON));
+            if (window.__moveNowReceiveUpdateState) window.__moveNowReceiveUpdateState(\(updateJSON));
+            return null;
+        })();
+        """
+        webView.evaluateJavaScript(script) { result, _ in
+            let height = (result as? NSNumber)?.doubleValue
+            Task { @MainActor in
+                fireOnce(height)
+            }
+        }
+    }
+
+    func resetAndPushPreferencesJSON(snapshotJSON: String, updateJSON: String, onPainted: (() -> Void)? = nil) {
+        pendingSnapshotJSON = snapshotJSON
+        pendingUpdateJSON = updateJSON
+        guard isReady else {
+            onPainted?()
+            return
+        }
+        guard let onPainted else {
+            let script = """
+            if (window.__moveNowResetPreferencesView) {
+                window.__moveNowResetPreferencesView(\(snapshotJSON), \(updateJSON));
+            } else {
+                if (window.__moveNowReceiveState) window.__moveNowReceiveState(\(snapshotJSON));
+                if (window.__moveNowReceiveUpdateState) window.__moveNowReceiveUpdateState(\(updateJSON));
+            }
+            """
+            webView.evaluateJavaScript(script, completionHandler: nil)
+            return
+        }
+        var fired = false
+        let fireOnce: @MainActor () -> Void = {
+            guard !fired else { return }
+            fired = true
+            onPainted()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            Task { @MainActor in
+                fireOnce()
+            }
+        }
+        let body = """
+        if (window.__moveNowResetPreferencesView) {
+            window.__moveNowResetPreferencesView(\(snapshotJSON), \(updateJSON));
+        } else {
+            if (window.__moveNowReceiveState) window.__moveNowReceiveState(\(snapshotJSON));
+            if (window.__moveNowReceiveUpdateState) window.__moveNowReceiveUpdateState(\(updateJSON));
+        }
+        return await new Promise(function(resolve) {
+            requestAnimationFrame(function() {
+                requestAnimationFrame(function() { resolve(true); });
+            });
+        });
+        """
+        webView.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { _ in
+            Task { @MainActor in
+                fireOnce()
+            }
+        }
+    }
+
+    func resetAndPushInsightsJSON(_ json: String, onPainted: (() -> Void)? = nil) {
+        pendingInsightsJSON = json
+        guard isReady else {
+            onPainted?()
+            return
+        }
+        guard let onPainted else {
+            let script = "window.__moveNowResetInsightsView ? window.__moveNowResetInsightsView(\(json)) : (window.__moveNowReceiveInsights && window.__moveNowReceiveInsights(\(json)));"
+            webView.evaluateJavaScript(script, completionHandler: nil)
+            return
+        }
+        var fired = false
+        let fireOnce: @MainActor () -> Void = {
+            guard !fired else { return }
+            fired = true
+            onPainted()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+            Task { @MainActor in
+                fireOnce()
+            }
+        }
+        let body = """
+        if (window.__moveNowResetInsightsView) {
+            window.__moveNowResetInsightsView(\(json));
+        } else if (window.__moveNowReceiveInsights) {
+            window.__moveNowReceiveInsights(\(json));
+        }
+        return await new Promise(function(resolve) {
+            requestAnimationFrame(function() {
+                requestAnimationFrame(function() { resolve(true); });
+            });
+        });
+        """
+        webView.callAsyncJavaScript(body, arguments: [:], in: nil, in: .page) { _ in
+            Task { @MainActor in
+                fireOnce()
+            }
+        }
+    }
+
     func pushPostcardJSON(_ json: String) {
         pendingPostcardJSON = json
         guard isReady else { return }

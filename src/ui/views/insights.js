@@ -7,6 +7,7 @@
     : null;
 
   const rangeBtns = document.querySelectorAll('#rangeGroup [data-range]');
+  const insightsBodyEl = document.querySelector('.insights-body');
   const dayStepperWrap = document.getElementById('dayStepperWrap');
   const dayStepper = document.getElementById('dayStepper');
   const prevDayBtn = document.getElementById('prevDayBtn');
@@ -63,6 +64,7 @@
 
   let currentRange = 'today';
   let dayModeDayKey = null;
+  let lastSeenTodayKey = null;
   let weekOffset = 0;
   let customStartKey = null;
   let customEndKey = null;
@@ -2266,9 +2268,9 @@
     if (miniCalPopover) miniCalPopover.hidden = true;
     if (stepDayLabel) stepDayLabel.setAttribute('aria-expanded', 'false');
     if (pendingInsightsPayload) {
-      latestInsights = pendingInsightsPayload;
+      const queued = pendingInsightsPayload;
       pendingInsightsPayload = null;
-      renderAll();
+      applyIncomingInsights(queued);
     }
   }
 
@@ -2724,9 +2726,9 @@
       isPointerInChart = false;
       hoveredBarIndex = -1;
       if (pendingInsightsPayload) {
-        latestInsights = pendingInsightsPayload;
+        const queued = pendingInsightsPayload;
         pendingInsightsPayload = null;
-        renderAll();
+        applyIncomingInsights(queued);
       }
     });
   }
@@ -2949,17 +2951,70 @@
     });
   }
 
+  function applyIncomingInsights(payload) {
+    if (!latestInsights && payload && payload.labStatus &&
+        (payload.labStatus.headPostureEnabled || payload.labStatus.accessibilityEnabled)) {
+      labFoldOpen = true;
+    }
+    const nextTodayKey = (payload && payload.todayKey) ? payload.todayKey : '';
+    if (nextTodayKey) {
+      if (lastSeenTodayKey && nextTodayKey !== lastSeenTodayKey && dayModeDayKey === lastSeenTodayKey) {
+        dayModeDayKey = nextTodayKey;
+        selectedHour = null;
+      }
+      lastSeenTodayKey = nextTodayKey;
+    }
+    latestInsights = payload;
+    renderAll();
+  }
+
+  window.__moveNowResetInsightsView = function (payload) {
+    const incoming = payload || pendingInsightsPayload;
+    pendingInsightsPayload = null;
+    currentRange = 'today';
+    weekOffset = 0;
+    selectedHour = null;
+    selectedWeekDayKey = null;
+    expandedVital = null;
+    expandedDrawerShowAll = false;
+    isPointerInChart = false;
+    hoveredBarIndex = -1;
+    miniCalOpen = false;
+    calAnchorKey = null;
+    calHoverKey = null;
+    visibleSeries.active = true;
+    visibleSeries.gaze = true;
+    visibleSeries.meeting = true;
+    visibleSeries.rest = true;
+    if (miniCalPopover) miniCalPopover.hidden = true;
+    if (stepDayLabel) stepDayLabel.setAttribute('aria-expanded', 'false');
+    if (incoming) {
+      if (!latestInsights && incoming.labStatus &&
+          (incoming.labStatus.headPostureEnabled || incoming.labStatus.accessibilityEnabled)) {
+        labFoldOpen = true;
+      }
+      latestInsights = incoming;
+    }
+    const activeTodayKey = (latestInsights && latestInsights.todayKey) ? latestInsights.todayKey : null;
+    dayModeDayKey = activeTodayKey;
+    if (activeTodayKey) {
+      lastSeenTodayKey = activeTodayKey;
+    }
+    if (latestInsights) {
+      renderAll();
+    }
+    if (insightsBodyEl) {
+      insightsBodyEl.scrollTop = 0;
+    }
+    return true;
+  };
+
   window.__moveNowReceiveInsights = function (payload) {
     if ((isPointerInChart || miniCalOpen) && latestInsights) {
       pendingInsightsPayload = payload;
       return;
     }
-    if (!latestInsights && payload && payload.labStatus &&
-        (payload.labStatus.headPostureEnabled || payload.labStatus.accessibilityEnabled)) {
-      labFoldOpen = true;
-    }
-    latestInsights = payload;
-    renderAll();
+    applyIncomingInsights(payload);
   };
 
   window.MoveNowBridge.subscribe(function (snapshot) {

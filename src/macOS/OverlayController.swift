@@ -37,7 +37,7 @@ final class OverlayController {
     private var worldSeed: UInt32 = UInt32.random(in: 1...(UInt32.max - 1))
     private var worldOriginMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     var onEscKey: (() -> Void)?
-    var onSealedWakeInput: (() -> Void)?
+    var onSealedWakeInput: (() -> Bool)?
 
     init(bridgeDelegate: WebBridgeDelegate) {
         self.bridgeDelegate = bridgeDelegate
@@ -156,15 +156,32 @@ final class OverlayController {
                 currentHosts.forEach { $0.prepareFadeOut() }
             }
             currentWindows.forEach { $0.ignoresMouseEvents = true }
+            var finished = false
+            var retainedHosts: [WebViewHost]? = currentHosts
+            let finalizeHide: @MainActor () -> Void = {
+                guard !finished else { return }
+                finished = true
+                currentWindows.forEach {
+                    $0.alphaValue = 0.0
+                    $0.orderOut(nil)
+                }
+                retainedHosts = nil
+                _ = retainedHosts
+            }
             NSAnimationContext.runAnimationGroup({ ctx in
                 ctx.duration = 0.85
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 currentWindows.forEach { $0.animator().alphaValue = 0.0 }
             }, completionHandler: {
                 Task { @MainActor in
-                    currentWindows.forEach { $0.orderOut(nil) }
+                    finalizeHide()
                 }
             })
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
+                Task { @MainActor in
+                    finalizeHide()
+                }
+            }
         } else {
             currentWindows.forEach { $0.orderOut(nil) }
         }
@@ -657,8 +674,9 @@ final class OverlayController {
         guard !sealedWakeTriggered else { return }
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown, .flagsChanged:
-            sealedWakeTriggered = true
-            onSealedWakeInput?()
+            if onSealedWakeInput?() == true {
+                sealedWakeTriggered = true
+            }
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             let now = ProcessInfo.processInfo.systemUptime
             let pt = NSEvent.mouseLocation
@@ -676,8 +694,11 @@ final class OverlayController {
             guard step >= 1.0 else { return }
             sealedTravelPx += step
             if sealedTravelPx >= 8.0 {
-                sealedWakeTriggered = true
-                onSealedWakeInput?()
+                if onSealedWakeInput?() == true {
+                    sealedWakeTriggered = true
+                } else {
+                    sealedTravelPx = 0
+                }
             }
         default:
             break

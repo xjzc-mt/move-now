@@ -213,6 +213,24 @@
     });
   }
 
+  window.__moveNowSyncPopover = function (snapshot, updateState) {
+    if (snapshot) {
+      render(snapshot);
+    }
+    if (updateState !== undefined) {
+      renderUpdatePill(updateState);
+    }
+    if (popShell) {
+      void popShell.offsetHeight;
+      const h = Math.ceil(popShell.getBoundingClientRect().height);
+      if (h > 200) {
+        lastReportedHeight = h;
+        return h;
+      }
+    }
+    return lastReportedHeight || 376;
+  };
+
   window.MoveNowBridge.subscribe(render);
   if (window.MoveNowBridge.subscribeUpdate) {
     window.MoveNowBridge.subscribeUpdate(renderUpdatePill);

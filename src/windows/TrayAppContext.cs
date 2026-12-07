@@ -225,21 +225,27 @@ namespace MoveNow.Windows
                 return;
             }
             var snap = _engineHost.CurrentSnapshot();
-            _popoverHost.PushSnapshotJson(snap.Json);
-            _popoverHost.PushUpdateStateJson(_updateManager.CurrentStateJson());
-
+            string updateJson = _updateManager.CurrentStateJson();
             var cursor = Cursor.Position;
-            var screen = Screen.FromPoint(cursor);
-            var wa = screen.WorkingArea;
-            int x = Math.Max(wa.Left + 8, Math.Min(wa.Right - _popoverForm.Width - 8, cursor.X - _popoverForm.Width / 2));
-            int y = wa.Bottom - _popoverForm.Height - 10;
-            if (cursor.Y < wa.Top + wa.Height / 2)
+            _popoverHost.SyncPopoverBeforeShow(snap.Json, updateJson, syncedHeight =>
             {
-                y = wa.Top + 10;
-            }
-            _popoverForm.Location = new Point(x, y);
-            _popoverForm.Show();
-            _popoverForm.Activate();
+                if (_popoverForm == null || _popoverForm.IsDisposed || _popoverForm.Visible) return;
+                if (syncedHeight.HasValue && syncedHeight.Value >= 240 && syncedHeight.Value <= 540)
+                {
+                    _popoverForm.Height = syncedHeight.Value;
+                }
+                var screen = Screen.FromPoint(cursor);
+                var wa = screen.WorkingArea;
+                int x = Math.Max(wa.Left + 8, Math.Min(wa.Right - _popoverForm.Width - 8, cursor.X - _popoverForm.Width / 2));
+                int y = wa.Bottom - _popoverForm.Height - 10;
+                if (cursor.Y < wa.Top + wa.Height / 2)
+                {
+                    y = wa.Top + 10;
+                }
+                _popoverForm.Location = new Point(x, y);
+                _popoverForm.Show();
+                _popoverForm.Activate();
+            });
         }
 
         private void HidePopover()
@@ -272,20 +278,48 @@ namespace MoveNow.Windows
         {
             HidePopover();
             var snap = _engineHost.CurrentSnapshot();
+            string updateJson = _updateManager.CurrentStateJson();
             if (_prefsForm != null && !_prefsForm.IsDisposed)
             {
-                _prefsHost?.PushSnapshotJson(snap.Json);
-                _prefsHost?.PushUpdateStateJson(_updateManager.CurrentStateJson());
-                _prefsForm.Show();
-                _prefsForm.Activate();
+                if (!_prefsForm.Visible)
+                {
+                    _prefsForm.Opacity = 0.01;
+                    _prefsForm.Show();
+                    _prefsForm.Activate();
+                    _prefsHost?.ResetAndPushPreferencesJson(snap.Json, updateJson, () =>
+                    {
+                        if (_prefsForm != null && !_prefsForm.IsDisposed)
+                        {
+                            _prefsForm.Opacity = 1.0;
+                        }
+                    });
+                }
+                else
+                {
+                    _prefsHost?.ResetAndPushPreferencesJson(snap.Json, updateJson, () =>
+                    {
+                        if (_prefsForm != null && !_prefsForm.IsDisposed)
+                        {
+                            _prefsForm.Show();
+                            _prefsForm.Activate();
+                        }
+                    });
+                }
                 return;
             }
             _prefsForm = new UtilityForm(520, 664, hideOnDeactivate: false);
+            _prefsForm.VisibleChanged += (_, __) =>
+            {
+                if (_prefsForm != null && !_prefsForm.IsDisposed && !_prefsForm.Visible)
+                {
+                    _prefsHost?.ResetPreferencesView();
+                }
+            };
             CenterOnPrimary(_prefsForm);
             _prefsHost = new WebViewHost("preferences", "", this);
             _prefsForm.Controls.Add(_prefsHost.Control);
             _prefsHost.PushSnapshotJson(snap.Json);
-            _prefsHost.PushUpdateStateJson(_updateManager.CurrentStateJson());
+            _prefsHost.PushUpdateStateJson(updateJson);
             _prefsForm.Show();
             _prefsForm.Activate();
         }
@@ -301,12 +335,40 @@ namespace MoveNow.Windows
             if (_insightsForm != null && !_insightsForm.IsDisposed)
             {
                 _insightsHost?.PushSnapshotJson(snap.Json);
-                _insightsHost?.PushInsightsJson(insJson);
-                _insightsForm.Show();
-                _insightsForm.Activate();
+                if (!_insightsForm.Visible)
+                {
+                    _insightsForm.Opacity = 0.01;
+                    _insightsForm.Show();
+                    _insightsForm.Activate();
+                    _insightsHost?.ResetAndPushInsightsJson(insJson, () =>
+                    {
+                        if (_insightsForm != null && !_insightsForm.IsDisposed)
+                        {
+                            _insightsForm.Opacity = 1.0;
+                        }
+                    });
+                }
+                else
+                {
+                    _insightsHost?.ResetAndPushInsightsJson(insJson, () =>
+                    {
+                        if (_insightsForm != null && !_insightsForm.IsDisposed)
+                        {
+                            _insightsForm.Show();
+                            _insightsForm.Activate();
+                        }
+                    });
+                }
                 return;
             }
             _insightsForm = new UtilityForm(620, 740, hideOnDeactivate: false);
+            _insightsForm.VisibleChanged += (_, __) =>
+            {
+                if (_insightsForm != null && !_insightsForm.IsDisposed && !_insightsForm.Visible)
+                {
+                    _insightsHost?.ResetInsightsView();
+                }
+            };
             CenterOnPrimary(_insightsForm);
             _insightsHost = new WebViewHost("insights", "", this);
             _insightsForm.Controls.Add(_insightsHost.Control);

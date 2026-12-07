@@ -412,16 +412,21 @@
 
   const SEALED_WAKE_MOUSE_TRAVEL_PX = 8;
   const SEALED_WAKE_TRAVEL_DECAY_MS = 2500;
+  const SEALED_WAKE_RETRY_COOLDOWN_MS = 800;
   let sealedPointerLast = null;
   let sealedPointerTravelPx = 0;
   let sealedPointerLastMs = 0;
-  let sealedWakeSent = false;
+  let sealedWakeSentAtMs = 0;
 
   function resetSealedPointerGuard() {
     sealedPointerLast = null;
     sealedPointerTravelPx = 0;
     sealedPointerLastMs = 0;
-    sealedWakeSent = false;
+    sealedWakeSentAtMs = 0;
+  }
+
+  function isSealedWakeCoolingDown(nowMs) {
+    return sealedWakeSentAtMs > 0 && (nowMs - sealedWakeSentAtMs) < SEALED_WAKE_RETRY_COOLDOWN_MS;
   }
 
   function render(snapshot) {
@@ -678,8 +683,10 @@
   });
 
   function triggerSealedWakeOnce() {
-    if (sealedWakeSent) return;
-    sealedWakeSent = true;
+    const nowMs = Date.now();
+    if (isSealedWakeCoolingDown(nowMs)) return;
+    sealedWakeSentAtMs = nowMs;
+    sealedPointerTravelPx = 0;
     window.MoveNowBridge.send('wakeFromReturn');
   }
 
@@ -709,8 +716,8 @@
   }, { passive: true });
 
   window.addEventListener('mousemove', function (ev) {
-    if (ev.isTrusted === false || currentPhase !== 'sealed' || sealedWakeSent) return;
     const nowMs = Date.now();
+    if (ev.isTrusted === false || currentPhase !== 'sealed' || isSealedWakeCoolingDown(nowMs)) return;
     const sx = typeof ev.screenX === 'number' ? ev.screenX : ev.clientX;
     const sy = typeof ev.screenY === 'number' ? ev.screenY : ev.clientY;
     if (!sealedPointerLast || (nowMs - sealedPointerLastMs) > SEALED_WAKE_TRAVEL_DECAY_MS) {

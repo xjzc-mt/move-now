@@ -22,6 +22,7 @@
   const prefsTitlebar = document.getElementById('prefsTitlebar');
   const winCloseBtn = document.getElementById('winCloseBtn');
   const quitBtn = document.getElementById('quitBtn');
+  const prefsBodyEl = document.querySelector('.prefs-body');
 
   const stageEl = document.getElementById('prefsThemeStage');
   const miniStage = (stageEl && window.MoveNowThemeStage)
@@ -242,6 +243,19 @@
       }
     });
   }
+
+  window.__moveNowResetPreferencesView = function (snapshot, updateState) {
+    if (snapshot) {
+      render(snapshot);
+    }
+    if (updateState !== undefined) {
+      renderUpdateState(updateState);
+    }
+    if (prefsBodyEl) {
+      prefsBodyEl.scrollTop = 0;
+    }
+    return true;
+  };
 
   window.MoveNowBridge.subscribe(render);
   if (window.MoveNowBridge.subscribeUpdate) {

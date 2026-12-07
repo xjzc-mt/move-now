@@ -154,6 +154,189 @@ namespace MoveNow.Windows
             if (_isReady) Eval("window.__moveNowReceiveInsights && window.__moveNowReceiveInsights(" + json + ");");
         }
 
+        public void ResetInsightsView()
+        {
+            if (_isReady) Eval("window.__moveNowResetInsightsView && window.__moveNowResetInsightsView();");
+        }
+
+        public void ResetPreferencesView()
+        {
+            if (_isReady) Eval("window.__moveNowResetPreferencesView && window.__moveNowResetPreferencesView();");
+        }
+
+        public void SyncPopoverBeforeShow(string snapshotJson, string updateJson, Action<int?> onReady)
+        {
+            _pendingSnapshotJson = snapshotJson;
+            _pendingUpdateJson = updateJson;
+            if (!_isReady || _disposed || Control.IsDisposed || Control.CoreWebView2 == null)
+            {
+                onReady?.Invoke(null);
+                return;
+            }
+            bool fired = false;
+            Action<int?> fireOnce = h =>
+            {
+                if (fired) return;
+                fired = true;
+                onReady?.Invoke(h);
+            };
+            var fallback = new System.Windows.Forms.Timer { Interval = 140 };
+            fallback.Tick += (_, __) =>
+            {
+                fallback.Stop();
+                fallback.Dispose();
+                fireOnce(null);
+            };
+            fallback.Start();
+            string script = "(function(){ if (window.__moveNowSyncPopover) { return window.__moveNowSyncPopover(" + snapshotJson + ", " + updateJson + "); } if (window.__moveNowReceiveState) window.__moveNowReceiveState(" + snapshotJson + "); if (window.__moveNowReceiveUpdateState) window.__moveNowReceiveUpdateState(" + updateJson + "); return null; })();";
+            try
+            {
+                var task = Control.CoreWebView2.ExecuteScriptAsync(script);
+                task.ContinueWith(t =>
+                {
+                    int? parsed = null;
+                    if (!t.IsFaulted && !t.IsCanceled && int.TryParse((t.Result ?? "").Trim(), out int val))
+                    {
+                        parsed = val;
+                    }
+                    if (!Control.IsDisposed)
+                    {
+                        try
+                        {
+                            Control.BeginInvoke(new Action(() =>
+                            {
+                                fallback.Stop();
+                                fallback.Dispose();
+                                fireOnce(parsed);
+                            }));
+                        }
+                        catch { }
+                    }
+                });
+            }
+            catch
+            {
+                fallback.Stop();
+                fallback.Dispose();
+                fireOnce(null);
+            }
+        }
+
+        public void ResetAndPushPreferencesJson(string snapshotJson, string updateJson, Action onPainted = null)
+        {
+            _pendingSnapshotJson = snapshotJson;
+            _pendingUpdateJson = updateJson;
+            if (!_isReady || _disposed || Control.IsDisposed || Control.CoreWebView2 == null)
+            {
+                onPainted?.Invoke();
+                return;
+            }
+            string script = "if (window.__moveNowResetPreferencesView) { window.__moveNowResetPreferencesView(" + snapshotJson + ", " + updateJson + "); } else { if (window.__moveNowReceiveState) window.__moveNowReceiveState(" + snapshotJson + "); if (window.__moveNowReceiveUpdateState) window.__moveNowReceiveUpdateState(" + updateJson + "); }";
+            if (onPainted == null)
+            {
+                Eval(script);
+                return;
+            }
+            bool fired = false;
+            Action fireOnce = () =>
+            {
+                if (fired) return;
+                fired = true;
+                onPainted();
+            };
+            var fallback = new System.Windows.Forms.Timer { Interval = 140 };
+            fallback.Tick += (_, __) =>
+            {
+                fallback.Stop();
+                fallback.Dispose();
+                fireOnce();
+            };
+            fallback.Start();
+            try
+            {
+                var task = Control.CoreWebView2.ExecuteScriptAsync(script);
+                task.ContinueWith(_ =>
+                {
+                    if (!Control.IsDisposed)
+                    {
+                        try
+                        {
+                            Control.BeginInvoke(new Action(() =>
+                            {
+                                fallback.Stop();
+                                fallback.Dispose();
+                                fireOnce();
+                            }));
+                        }
+                        catch { }
+                    }
+                });
+            }
+            catch
+            {
+                fallback.Stop();
+                fallback.Dispose();
+                fireOnce();
+            }
+        }
+
+        public void ResetAndPushInsightsJson(string json, Action onPainted = null)
+        {
+            _pendingInsightsJson = json;
+            if (!_isReady || _disposed || Control.IsDisposed || Control.CoreWebView2 == null)
+            {
+                onPainted?.Invoke();
+                return;
+            }
+            string script = "window.__moveNowResetInsightsView ? window.__moveNowResetInsightsView(" + json + ") : (window.__moveNowReceiveInsights && window.__moveNowReceiveInsights(" + json + "));";
+            if (onPainted == null)
+            {
+                Eval(script);
+                return;
+            }
+            bool fired = false;
+            Action fireOnce = () =>
+            {
+                if (fired) return;
+                fired = true;
+                onPainted();
+            };
+            var fallback = new System.Windows.Forms.Timer { Interval = 140 };
+            fallback.Tick += (_, __) =>
+            {
+                fallback.Stop();
+                fallback.Dispose();
+                fireOnce();
+            };
+            fallback.Start();
+            try
+            {
+                var task = Control.CoreWebView2.ExecuteScriptAsync(script);
+                task.ContinueWith(_ =>
+                {
+                    if (!Control.IsDisposed)
+                    {
+                        try
+                        {
+                            Control.BeginInvoke(new Action(() =>
+                            {
+                                fallback.Stop();
+                                fallback.Dispose();
+                                fireOnce();
+                            }));
+                        }
+                        catch { }
+                    }
+                });
+            }
+            catch
+            {
+                fallback.Stop();
+                fallback.Dispose();
+                fireOnce();
+            }
+        }
+
         public void PushPostcardJson(string json)
         {
             _pendingPostcardJson = json;

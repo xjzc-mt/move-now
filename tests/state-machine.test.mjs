@@ -815,3 +815,98 @@ test('Sealed Mode Wake Guard: immediate wake on real key/click/scroll while filt
   }));
   assert.equal(res.snapshot.phase, 'working');
 });
+
+test('BUG-004: Orthogonal DND expiry/rollover, cycle actions, hotkey re-entry, and 15s quick preview never corrupt resting or sealed phases', () => {
+  // 1. Timed DND expiring during sealed preserves sealed phase & Stage-1 display keep-awake lock
+  const eng = SM.createEngine(
+    {
+      hasCompletedOnboarding: true,
+      rhythmPreset: 'custom',
+      customBreakSeconds: 10,
+      autoSealOnAway: true,
+      preventSleepDuringSeal: true
+    },
+    { dayKey: '2026-12-09' }
+  );
+  eng.setDndDuration('30'); // 1800s DND
+  assert.equal(eng.getSnapshot().dndActive, true);
+
+  // Advance DND down to 20s remaining while idle, then user manually starts break & walks away into sealed
+  for (let i = 0; i < 29; i++) {
+    eng.tick(activeSensor(60.0, { secondsSinceLastKey: 120, secondsSinceLastMouse: 120, mouseDeltaPx: 0 }));
+  }
+  eng.tick(activeSensor(40.0, { secondsSinceLastKey: 160, secondsSinceLastMouse: 160, mouseDeltaPx: 0 }));
+  assert.equal(eng.getSnapshot().dndRemainingSec, 20);
+
+  eng.startBreakNow({ isPreview: false });
+  let res;
+  for (let i = 0; i < 10; i++) {
+    res = eng.tick(activeSensor(1.0, { secondsSinceLastKey: 30, secondsSinceLastMouse: 30, mouseDeltaPx: 0 }));
+  }
+  assert.equal(res.snapshot.phase, 'sealed');
+  assert.equal(res.snapshot.keepAwakeMode, 'display');
+  assert.equal(res.snapshot.dndRemainingSec, 10);
+
+  // DND hits 0 while user is still away in sealed mode -> must stay sealed and hold display keep-awake!
+  res = eng.tick(activeSensor(15.0, { secondsSinceLastKey: 45, secondsSinceLastMouse: 45, mouseDeltaPx: 0 }));
+  assert.equal(res.snapshot.dndActive, false);
+  assert.equal(res.snapshot.dndRemainingSec, 0);
+  assert.equal(res.snapshot.phase, 'sealed', 'DND expiry must never overwrite active sealed veil');
+  assert.equal(res.snapshot.keepAwakeMode, 'display', 'Stage-1 display keep-awake must remain intact');
+  assert.equal(res.events.some((e) => e.type === 'hide_overlay'), false);
+
+  // Orthogonal manual actions (toggleDnd off, extendCurrentCycle, resetCurrentCycle) must not break sealed
+  assert.equal(eng.toggleDnd(false).snapshot.phase, 'sealed');
+  assert.equal(eng.extendCurrentCycle(15).snapshot.phase, 'sealed');
+  assert.equal(eng.resetCurrentCycle().snapshot.phase, 'sealed');
+  assert.equal(eng.getSnapshot().keepAwakeMode, 'display');
+
+  // Midnight rollover clearing "today" DND while sealed must also preserve sealed & keep-awake
+  eng.setDndDuration('today');
+  assert.equal(eng.getSnapshot().dndUntilTomorrow, true);
+  res = eng.tick(activeSensor(1.0, { dayKey: '2026-12-10', secondsSinceLastKey: 120, secondsSinceLastMouse: 120, mouseDeltaPx: 0 }));
+  assert.equal(res.snapshot.dndUntilTomorrow, false);
+  assert.equal(res.snapshot.dndActive, false);
+  assert.equal(res.snapshot.phase, 'sealed');
+  assert.equal(res.snapshot.keepAwakeMode, 'display');
+
+  // Global hotkey startBreakNow during sealed wakes cleanly to desktop instead of restarting 45s break
+  res = eng.startBreakNow({ isPreview: false });
+  assert.equal(res.snapshot.phase, 'working');
+  assert.equal(res.snapshot.keepAwakeMode, 'none');
+  assert.ok(res.events.some((e) => e.type === 'hide_overlay' && e.wakeSeal));
+
+  // 2. Timed DND expiring mid-resting does not interrupt active break countdown, and hotkey during resting is idempotent
+  eng.setDndDuration('15'); // 900s
+  for (let i = 0; i < 14; i++) {
+    eng.tick(activeSensor(60.0, { secondsSinceLastKey: 5, secondsSinceLastMouse: 5, mouseDeltaPx: 0 }));
+  }
+  eng.tick(activeSensor(55.0, { secondsSinceLastKey: 5, secondsSinceLastMouse: 5, mouseDeltaPx: 0 }));
+  assert.equal(eng.getSnapshot().dndRemainingSec, 5);
+  eng.startBreakNow({ isPreview: false });
+  eng.tick(activeSensor(3.0, { secondsSinceLastKey: 10, secondsSinceLastMouse: 10, mouseDeltaPx: 0 }));
+  assert.equal(eng.getSnapshot().breakRemainingSec, 7);
+  // Repeating shortcut startBreakNow mid-resting keeps breakRemainingSec at 7
+  assert.equal(eng.startBreakNow({ isPreview: false, fromShortcut: true }).snapshot.breakRemainingSec, 7);
+  // Advance 3s so DND expires mid-break -> break continues to 4s remaining
+  res = eng.tick(activeSensor(3.0, { secondsSinceLastKey: 13, secondsSinceLastMouse: 13, mouseDeltaPx: 0 }));
+  assert.equal(res.snapshot.dndActive, false);
+  assert.equal(res.snapshot.phase, 'resting');
+  assert.equal(res.snapshot.breakRemainingSec, 4);
+
+  // 3. 15s hands-off Quick Preview never leaks into Stage-2 sealed mode and resets isPreview=false
+  const prevEng = SM.createEngine(
+    { hasCompletedOnboarding: true, autoSealOnAway: true, preventSleepDuringSeal: true },
+    { dayKey: '2026-12-09' }
+  );
+  res = prevEng.startBreakNow({ isPreview: true });
+  assert.equal(res.snapshot.phase, 'resting');
+  assert.equal(res.snapshot.isPreview, true);
+  assert.equal(res.snapshot.breakDurationSec, 15);
+  for (let i = 0; i < 15; i++) {
+    res = prevEng.tick(activeSensor(1.0, { secondsSinceLastKey: 30, secondsSinceLastMouse: 30, mouseDeltaPx: 0 }));
+  }
+  assert.equal(res.snapshot.phase, 'waiting_activity', 'Quick preview closes cleanly after 15s');
+  assert.equal(res.snapshot.isPreview, false, 'isPreview flag is cleared');
+  assert.equal(res.snapshot.keepAwakeMode, 'none', 'Preview never acquires away keep-awake lock');
+});

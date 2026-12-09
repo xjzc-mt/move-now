@@ -102,8 +102,8 @@ final class EngineHost {
         return callEngine("globalThis.__moveNowEngine.handleEscKey()")
     }
 
-    func startBreakNow(isPreview: Bool) -> EngineStepResult {
-        return callEngine("globalThis.__moveNowEngine.startBreakNow({ isPreview: \(isPreview ? "true" : "false") })")
+    func startBreakNow(isPreview: Bool, fromShortcut: Bool = false) -> EngineStepResult {
+        return callEngine("globalThis.__moveNowEngine.startBreakNow({ isPreview: \(isPreview ? "true" : "false"), fromShortcut: \(fromShortcut ? "true" : "false") })")
     }
 
     func toggleDnd(_ force: Bool? = nil) -> EngineStepResult {

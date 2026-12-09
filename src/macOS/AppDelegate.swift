@@ -699,7 +699,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
     func triggerRestShortcut() {
         popover.performClose(nil)
-        let res = engineHost.startBreakNow(isPreview: false)
+        let res = engineHost.startBreakNow(isPreview: false, fromShortcut: true)
         processEngineResult(res)
     }
 

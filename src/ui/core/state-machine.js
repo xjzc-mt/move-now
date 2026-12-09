@@ -260,6 +260,10 @@
       return state.dndUntilTomorrow || state.dndRemainingSec > 0;
     }
 
+    function isProtectedOverlayPhase() {
+      return state.phase === 'resting' || state.phase === 'sealed';
+    }
+
     function computeMood() {
       if (state.consecutiveSnoozes > 0) return 'tired';
       if (state.clockSec < state.refreshedUntilSec) return 'refreshed';
@@ -335,6 +339,7 @@
       state.awaySessionActive = false;
       state.awayElapsedSec = 0;
       state.phase = 'resting';
+      syncKeepAwakeTransition(events);
       state.breakKind = kind;
       state.isPreview = Boolean(isPreview);
       state.presentationMode = isPreview
@@ -394,7 +399,7 @@
       }
 
       const userAppearsAway = idleSec >= CONSTANTS.AWAY_RETURN_IDLE_SEC;
-      if (settings.autoSealOnAway && userAppearsAway && state.breakKind === 'full') {
+      if (!wasPreview && settings.autoSealOnAway && userAppearsAway && state.breakKind === 'full') {
         // Stage 2: Theme-exclusive away sealed mode covering all displays
         state.phase = 'sealed';
         state.presentationMode = 'fullscreen';
@@ -467,7 +472,9 @@
         if (state.dndUntilTomorrow) {
           state.dndUntilTomorrow = false;
           resetWorkTimers();
-          state.phase = 'waiting_activity';
+          if (!isProtectedOverlayPhase()) {
+            state.phase = 'waiting_activity';
+          }
           events.push({ type: 'state_changed' });
         }
       }
@@ -553,7 +560,9 @@
         state.dndRemainingSec = Math.max(0, state.dndRemainingSec - dt);
         if (state.dndRemainingSec === 0) {
           resetWorkTimers();
-          state.phase = 'waiting_activity';
+          if (!isProtectedOverlayPhase()) {
+            state.phase = 'waiting_activity';
+          }
           events.push({ type: 'state_changed' });
         }
       }
@@ -853,6 +862,14 @@
       const o = options || {};
       const events = [];
       const isPreview = Boolean(o.isPreview);
+      if (!isPreview) {
+        if (state.phase === 'sealed') {
+          return wakeFromReturn();
+        }
+        if (o.fromShortcut && state.phase === 'resting' && !state.isPreview) {
+          return getSnapshotWithEvents(events);
+        }
+      }
       if (!isPreview && state.phase === 'pre_alert') {
         enterResting(state.pendingBreakKind || 'full', false, events);
       } else {
@@ -874,7 +891,7 @@
         state.dndRemainingSec = 0;
         state.dndUntilTomorrow = false;
         resetWorkTimers();
-        if (state.phase !== 'resting') {
+        if (!isProtectedOverlayPhase()) {
           state.phase = 'working';
         }
       }
@@ -911,7 +928,7 @@
 
     function extendCurrentCycle(extraMinutes) {
       const events = [];
-      if (isDndActive() || state.phase === 'resting') {
+      if (isDndActive() || isProtectedOverlayPhase()) {
         return getSnapshotWithEvents(events);
       }
       const extraSec = Math.round(clampNumber(extraMinutes, 5, 60, 15)) * 60;
@@ -938,7 +955,7 @@
       if (state.phase === 'pre_alert' || state.phase === 'typing_deferral') {
         events.push({ type: 'hide_overlay', restoreFocus: true, peakEndFade: true });
       }
-      if (state.phase !== 'resting') {
+      if (!isProtectedOverlayPhase()) {
         state.phase = 'working';
       }
       resetWorkTimers();

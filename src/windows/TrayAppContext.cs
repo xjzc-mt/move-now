@@ -643,7 +643,7 @@ namespace MoveNow.Windows
         private void TriggerRestShortcut()
         {
             HidePopover();
-            ProcessEngineResult(_engineHost.StartBreakNow(false));
+            ProcessEngineResult(_engineHost.StartBreakNow(false, fromShortcut: true));
         }
 
         private void UpdateTrayIcon(JObject snapshot)

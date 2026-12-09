@@ -98,8 +98,8 @@ namespace MoveNow.Windows
 
         public EngineStepResult Snooze() => CallEngine("globalThis.__moveNowEngine.snooze()");
         public EngineStepResult HandleEscKey() => CallEngine("globalThis.__moveNowEngine.handleEscKey()");
-        public EngineStepResult StartBreakNow(bool isPreview) =>
-            CallEngine("globalThis.__moveNowEngine.startBreakNow({ isPreview: " + (isPreview ? "true" : "false") + " })");
+        public EngineStepResult StartBreakNow(bool isPreview, bool fromShortcut = false) =>
+            CallEngine("globalThis.__moveNowEngine.startBreakNow({ isPreview: " + (isPreview ? "true" : "false") + ", fromShortcut: " + (fromShortcut ? "true" : "false") + " })");
         public EngineStepResult ToggleDnd(bool? force = null) =>
             force.HasValue
                 ? CallEngine("globalThis.__moveNowEngine.toggleDnd(" + (force.Value ? "true" : "false") + ")")

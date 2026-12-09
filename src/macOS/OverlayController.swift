@@ -26,6 +26,7 @@ final class OverlayController {
     private var sealedLastMousePoint: NSPoint?
     private var sealedTravelPx: CGFloat = 0
     private var sealedLastMoveUptime: TimeInterval = 0
+    private var sealedDisplayQuietUntilUptime: TimeInterval = 0
     private var sealedWakeTriggered: Bool = false
     private var hideGeneration: Int = 0
 
@@ -37,7 +38,7 @@ final class OverlayController {
     private var worldSeed: UInt32 = UInt32.random(in: 1...(UInt32.max - 1))
     private var worldOriginMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     var onEscKey: (() -> Void)?
-    var onSealedWakeInput: (() -> Bool)?
+    var onSealedWakeInput: ((Bool) -> Bool)?
 
     init(bridgeDelegate: WebBridgeDelegate) {
         self.bridgeDelegate = bridgeDelegate
@@ -64,11 +65,35 @@ final class OverlayController {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                guard let self,
-                      let key = self.activePresentationKey,
+                guard let self else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                self.sealedDisplayQuietUntilUptime = now + 1.5
+                self.sealedLastMousePoint = NSEvent.mouseLocation
+                self.sealedLastMoveUptime = now
+                self.sealedTravelPx = 0
+                guard let key = self.activePresentationKey,
                       let snapJSON = self.lastSnapshotJSON else { return }
                 self.rebuildWindows(forKey: key, snapshotJSON: snapJSON, keepWorldClock: true)
             }
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.ensureProtectedOverlayVisible()
+            }
+        }
+    }
+
+    func ensureProtectedOverlayVisible() {
+        guard activePresentationKey == "break:fullscreen",
+              (lastPhase == "resting" || lastPhase == "sealed"),
+              !windows.isEmpty else { return }
+        for win in windows {
+            win.level = .screenSaver
+            win.orderFrontRegardless()
         }
     }
 
@@ -368,10 +393,11 @@ final class OverlayController {
             win.isOpaque = false
             win.backgroundColor = .clear
             win.hasShadow = false
+            win.hidesOnDeactivate = false
             win.isReleasedWhenClosed = false
             win.acceptsMouseMovedEvents = true
             win.level = .screenSaver
-            win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             win.setFrame(screen.frame, display: true)
 
             let vfx = WebViewHost.makeFrostedContainer(cornerRadius: 0, material: .fullScreenUI)
@@ -673,13 +699,24 @@ final class OverlayController {
     private func processSealedWakeEvent(_ event: NSEvent) {
         guard !sealedWakeTriggered else { return }
         switch event.type {
-        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown, .flagsChanged:
-            if onSealedWakeInput?() == true {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown:
+            if onSealedWakeInput?(false) == true {
+                sealedWakeTriggered = true
+            }
+        case .flagsChanged:
+            guard !event.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty else { return }
+            if onSealedWakeInput?(false) == true {
                 sealedWakeTriggered = true
             }
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             let now = ProcessInfo.processInfo.systemUptime
             let pt = NSEvent.mouseLocation
+            if now < sealedDisplayQuietUntilUptime {
+                sealedLastMousePoint = pt
+                sealedLastMoveUptime = now
+                sealedTravelPx = 0
+                return
+            }
             guard let prev = sealedLastMousePoint else {
                 sealedLastMousePoint = pt
                 sealedLastMoveUptime = now
@@ -694,7 +731,7 @@ final class OverlayController {
             guard step >= 1.0 else { return }
             sealedTravelPx += step
             if sealedTravelPx >= 8.0 {
-                if onSealedWakeInput?() == true {
+                if onSealedWakeInput?(true) == true {
                     sealedWakeTriggered = true
                 } else {
                     sealedTravelPx = 0

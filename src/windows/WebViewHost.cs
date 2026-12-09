@@ -88,6 +88,7 @@ namespace MoveNow.Windows
 
                 core.WebMessageReceived += OnWebMessageReceived;
                 core.NavigationCompleted += OnNavigationCompleted;
+                core.ProcessFailed += OnProcessFailed;
 
                 string url = "https://movenow.local/views/" + _pageName + ".html" + _queryString;
                 core.Navigate(url);
@@ -95,6 +96,29 @@ namespace MoveNow.Windows
             catch (Exception ex)
             {
                 Program.AppendLog("WebView2 init error (" + _pageName + "): " + ex.Message);
+            }
+        }
+
+        private void OnProcessFailed(object sender, CoreWebView2ProcessFailedEventArgs e)
+        {
+            if (_disposed || Control.IsDisposed) return;
+            _isReady = false;
+            try
+            {
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                {
+                    _sharedEnvTask = null;
+                    InitializeAsync();
+                }
+                else if (Control.CoreWebView2 != null)
+                {
+                    string url = "https://movenow.local/views/" + _pageName + ".html" + _queryString;
+                    Control.CoreWebView2.Navigate(url);
+                }
+            }
+            catch (Exception ex)
+            {
+                Program.AppendLog("WebView2 recovery error (" + _pageName + "): " + ex.Message);
             }
         }
 

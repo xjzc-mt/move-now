@@ -571,7 +571,8 @@
       if (state.phase === 'sealed') {
         const directInteractWindowSec = Math.max(dt + 1.5, 2.5);
         const hasDirectKeyOrClick = Math.min(keyIdle, clickIdle, scrollIdle) < directInteractWindowSec;
-        if (mouseDelta >= 1.0) {
+        const hasRecentPhysicalMouseMove = mouseIdle < directInteractWindowSec;
+        if (mouseDelta >= 1.0 && hasRecentPhysicalMouseMove) {
           state.sealedWakeTravelPx += mouseDelta;
           state.sealedIdleSinceMoveSec = 0;
         } else {

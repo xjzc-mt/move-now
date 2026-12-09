@@ -84,6 +84,7 @@ namespace MoveNow.Windows
         private double _lastMouseMoveSec = -9999;
         private double _lastClickSec = -9999;
         private double _lastDragSec = -9999;
+        private double _displayChangeQuietUntilSec = -10.0;
 
         private bool _cachedMicActive;
         private bool _cachedCamActive;
@@ -113,6 +114,7 @@ namespace MoveNow.Windows
                 {
                     SystemEvents.SessionSwitch += OnSessionSwitch;
                     SystemEvents.PowerModeChanged += OnPowerModeChanged;
+                    SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
                     _eventsAttached = true;
                 }
                 catch
@@ -148,6 +150,11 @@ namespace MoveNow.Windows
             }
         }
 
+        private void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            _displayChangeQuietUntilSec = _clock.Elapsed.TotalSeconds + 1.5;
+        }
+
         public SensorReading Sample()
         {
             double now = _clock.Elapsed.TotalSeconds;
@@ -168,10 +175,12 @@ namespace MoveNow.Windows
             NativeMethods.GetCursorPos(out var curPt);
             double dx = curPt.X - _lastCursor.X;
             double dy = curPt.Y - _lastCursor.Y;
-            double mouseDelta = Math.Sqrt(dx * dx + dy * dy);
+            double rawMouseDelta = Math.Sqrt(dx * dx + dy * dy);
             _lastCursor = new Point(curPt.X, curPt.Y);
+            bool inDisplayQuietWindow = now < _displayChangeQuietUntilSec;
+            double mouseDelta = (inDisplayQuietWindow || osIdleSec >= 2.0) ? 0.0 : rawMouseDelta;
 
-            if (mouseDelta >= 1.5)
+            if (mouseDelta >= 1.5 && osIdleSec < 2.0)
             {
                 _lastMouseMoveSec = now;
             }
@@ -284,7 +293,13 @@ namespace MoveNow.Windows
 
         public bool HasGenuineSealedWakeInput()
         {
-            return QueryOsIdleSeconds() < 2.0;
+            double osIdle = QueryOsIdleSeconds();
+            if (osIdle >= 1.8) return false;
+            if (IsVkDown(0x01) || IsVkDown(0x02) || IsVkDown(0x04) || IsAnyModifierDown() || IsAnyKeyboardKeyDown())
+            {
+                return true;
+            }
+            return _clock.Elapsed.TotalSeconds >= _displayChangeQuietUntilSec;
         }
 
         private static double QueryOsIdleSeconds()
@@ -591,6 +606,7 @@ namespace MoveNow.Windows
                 {
                     SystemEvents.SessionSwitch -= OnSessionSwitch;
                     SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+                    SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
                 }
                 catch
                 {

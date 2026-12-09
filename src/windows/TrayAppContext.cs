@@ -216,12 +216,25 @@ namespace MoveNow.Windows
             _popoverForm.Controls.Add(_popoverHost.Control);
         }
 
+        private bool IsFullscreenOverlayProtected()
+        {
+            var snap = _engineHost.CurrentSnapshot().Dict;
+            string phase = snap.Value<string>("phase") ?? "working";
+            string mode = snap.Value<string>("presentationMode") ?? "fullscreen";
+            return phase == "sealed" || (phase == "resting" && mode == "fullscreen");
+        }
+
         private void TogglePopover()
         {
             EnsurePopoverInitialized();
             if (_popoverForm.Visible)
             {
                 _popoverForm.Hide();
+                return;
+            }
+            if (IsFullscreenOverlayProtected())
+            {
+                _overlayController.EnsureProtectedOverlayVisible();
                 return;
             }
             var snap = _engineHost.CurrentSnapshot();

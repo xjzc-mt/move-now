@@ -45,6 +45,8 @@ private final class HostWebView: WKWebView {
 final class WebViewHost: NSObject, WKNavigationDelegate {
     let webView: WKWebView
     weak var delegate: WebBridgeDelegate?
+    private let pageName: String
+    private let queryItems: [URLQueryItem]
     private var isReady: Bool = false
     private var pendingViewportJSON: String?
     private var pendingSnapshotJSON: String?
@@ -53,6 +55,8 @@ final class WebViewHost: NSObject, WKNavigationDelegate {
     private var pendingUpdateJSON: String?
 
     init(pageName: String, queryItems: [URLQueryItem] = [], delegate: WebBridgeDelegate? = nil) {
+        self.pageName = pageName
+        self.queryItems = queryItems
         self.delegate = delegate
 
         let config = WKWebViewConfiguration()
@@ -339,6 +343,12 @@ final class WebViewHost: NSObject, WKNavigationDelegate {
         if let upd = pendingUpdateJSON {
             evaluateUpdateState(upd)
         }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        NSLog("[MoveNow] WKWebView WebContent terminated (\(pageName)); reloading")
+        isReady = false
+        loadPage(pageName: pageName, queryItems: queryItems)
     }
 
     static func makeFrostedContainer(

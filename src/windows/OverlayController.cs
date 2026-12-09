@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
+using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -71,8 +73,12 @@ namespace MoveNow.Windows
         private WebViewHost _postcardHost;
 
         private IntPtr _previousForegroundHwnd = IntPtr.Zero;
+        private readonly SynchronizationContext _uiCtx;
         private string _activePresentationKey;
         private string _lastPhase = "working";
+        private string _lastSnapshotJson;
+        private DateTime _lastTopMostAssertUtc = DateTime.MinValue;
+        private bool _displayEventsAttached;
         private uint _worldSeed;
         private long _worldOriginMs;
 
@@ -81,12 +87,65 @@ namespace MoveNow.Windows
         public OverlayController(IWebBridgeDelegate bridgeDelegate)
         {
             _bridgeDelegate = bridgeDelegate;
+            _uiCtx = SynchronizationContext.Current;
             _worldSeed = (uint)_rng.Next(1, int.MaxValue);
             _worldOriginMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            try
+            {
+                SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+                _displayEventsAttached = true;
+            }
+            catch
+            {
+                _displayEventsAttached = false;
+            }
+        }
+
+        private void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            Action rebuild = () =>
+            {
+                if (_activePresentationKey != null && !string.IsNullOrEmpty(_lastSnapshotJson))
+                {
+                    RebuildWindows(_activePresentationKey, _lastSnapshotJson, keepWorldClock: true);
+                }
+            };
+            if (_uiCtx != null) _uiCtx.Post(_ => rebuild(), null);
+            else rebuild();
+        }
+
+        public void EnsureProtectedOverlayVisible()
+        {
+            if (_activePresentationKey != "break:fullscreen" || (_lastPhase != "resting" && _lastPhase != "sealed"))
+            {
+                return;
+            }
+            foreach (var w in _windows)
+            {
+                if (w == null || w.IsDisposed) continue;
+                if (w.WindowState == FormWindowState.Minimized)
+                {
+                    w.WindowState = FormWindowState.Normal;
+                }
+                if (!w.Visible)
+                {
+                    w.Show();
+                }
+                if (w.IsHandleCreated)
+                {
+                    NativeMethods.SetWindowPos(
+                        w.Handle,
+                        NativeMethods.HWND_TOPMOST,
+                        0, 0, 0, 0,
+                        NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW
+                    );
+                }
+            }
         }
 
         public void Update(JObject snapshot, string snapshotJson)
         {
+            _lastSnapshotJson = snapshotJson;
             string phase = snapshot.Value<string>("phase") ?? "working";
             string mode = snapshot.Value<string>("presentationMode") ?? "fullscreen";
             string toastMsg = snapshot.Value<string>("toastMessage");
@@ -131,6 +190,13 @@ namespace MoveNow.Windows
                     foreach (var h in _hosts) h.SyncWorldEpoch(_worldSeed, _worldOriginMs);
                 }
                 foreach (var h in _hosts) h.PushSnapshotJson(snapshotJson);
+                if (_activePresentationKey == "break:fullscreen" &&
+                    (phase == "resting" || phase == "sealed") &&
+                    (DateTime.UtcNow - _lastTopMostAssertUtc).TotalSeconds >= 2.0)
+                {
+                    _lastTopMostAssertUtc = DateTime.UtcNow;
+                    EnsureProtectedOverlayVisible();
+                }
             }
         }
 
@@ -459,6 +525,11 @@ namespace MoveNow.Windows
 
         public void Dispose()
         {
+            if (_displayEventsAttached)
+            {
+                try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch { }
+                _displayEventsAttached = false;
+            }
             HideAll(restoreFocus: false, peakEndFade: false, wakeSeal: false);
             HideToast();
             HideWeeklyPostcard(immediate: true);

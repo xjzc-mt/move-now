@@ -4,6 +4,8 @@ import CoreAudio
 import CoreMediaIO
 import IOKit
 import IOKit.ps
+import IOKit.pwr_mgt
+import notify
 
 struct SensorReading {
     let dtSec: Double
@@ -84,6 +86,10 @@ final class ActivityMonitor {
     private var screenLockedMarkedAt: TimeInterval = 0
     private var isSystemAsleep: Bool = false
     private var sleepMarkedAt: TimeInterval = 0
+    private var displayChangeQuietUntilUptime: TimeInterval = 0
+    private var ucNotifyToken: Int32 = -1
+    private var lastUcAssertionID: Int = 0
+    private var lastUcNewTouchUptime: TimeInterval = -9999
     private let dayFormatter: DateFormatter
 
     private let presentationBundleIDs: Set<String> = [
@@ -105,7 +111,18 @@ final class ActivityMonitor {
         fmt.calendar = Calendar(identifier: .gregorian)
         fmt.dateFormat = "yyyy-MM-dd"
         self.dayFormatter = fmt
+        let ucName = "user.uid.\(getuid()).com.apple.universalcontrol.inputstate"
+        var tok: Int32 = -1
+        if notify_register_check(ucName, &tok) == NOTIFY_STATUS_OK {
+            self.ucNotifyToken = tok
+        }
         setupObservers()
+    }
+
+    deinit {
+        if ucNotifyToken != -1 {
+            notify_cancel(ucNotifyToken)
+        }
     }
 
     private func setupObservers() {
@@ -152,6 +169,18 @@ final class ActivityMonitor {
                 self?.lastTickUptime = ProcessInfo.processInfo.systemUptime
             }
         }
+
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.displayChangeQuietUntilUptime = ProcessInfo.processInfo.systemUptime + 1.5
+                self.lastMousePoint = NSEvent.mouseLocation
+            }
+        }
     }
 
     func sample() -> SensorReading {
@@ -160,27 +189,54 @@ final class ActivityMonitor {
         let dt = max(0.05, min(300.0, now - lastTickUptime))
         lastTickUptime = now
 
-        let keyDownIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown)
-        let keyUpIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyUp)
-        let modIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .flagsChanged)
-        let mouseMoveIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .mouseMoved)
-        let leftClickIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)
-        let rightClickIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .rightMouseDown)
-        let otherClickIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .otherMouseDown)
-        let leftDragIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDragged)
-        let rightDragIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .rightMouseDragged)
-        let otherDragIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .otherMouseDragged)
-        let scrollIdle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel)
+        let keyDownIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .keyDown)
+        let modIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .flagsChanged)
+        let mouseMoveIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .mouseMoved)
+        let leftClickIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .leftMouseDown)
+        let rightClickIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .rightMouseDown)
+        let otherClickIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .otherMouseDown)
+        let leftDragIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .leftMouseDragged)
+        let rightDragIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .rightMouseDragged)
+        let otherDragIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .otherMouseDragged)
+        let scrollIdle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .scrollWheel)
         let clickIdle = min(leftClickIdle, min(rightClickIdle, otherClickIdle))
         let dragIdle = min(leftDragIdle, min(rightDragIdle, otherDragIdle))
-        let effectiveKeyIdle = min(keyDownIdle, min(keyUpIdle, modIdle))
-        let mouseIdle = min(mouseMoveIdle, min(clickIdle, min(dragIdle, scrollIdle)))
+        let activeModDown = !NSEvent.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty
+        let effectiveKeyIdle = activeModDown ? min(keyDownIdle, modIdle) : keyDownIdle
+        var mouseIdle = min(mouseMoveIdle, min(clickIdle, min(dragIdle, scrollIdle)))
 
         let currentMouse = NSEvent.mouseLocation
+        let inDisplayQuietWindow = now < displayChangeQuietUntilUptime
         let dx = currentMouse.x - lastMousePoint.x
         let dy = currentMouse.y - lastMousePoint.y
-        let mouseDelta = hypot(dx, dy)
+        let rawMouseDelta = hypot(dx, dy)
         lastMousePoint = currentMouse
+        let physicalPointerIdle = min(mouseMoveIdle, dragIdle)
+        var mouseDelta = (inDisplayQuietWindow || physicalPointerIdle > max(dt + 1.5, 2.5)) ? 0.0 : rawMouseDelta
+
+        // Universal Control (通用控制): when macOS redirects local trackpad/keyboard HID stream to an adjacent iPad/Mac,
+        // local CGEvent/NSEvent stays silent until the cursor crosses back over the screen border. Detect brand-new local
+        // physical touch via UniversalControl's userActivity assertion so sealed mode wakes on the very first swipe.
+        let ucMask = currentUniversalControlFilterMask()
+        if (ucMask & 0x3) != 0 {
+            let aid = queryUniversalControlActiveAssertionID()
+            if aid != 0 {
+                if aid != lastUcAssertionID {
+                    lastUcAssertionID = aid
+                    lastUcNewTouchUptime = now
+                }
+                if (now - lastUcNewTouchUptime) < 1.8 {
+                    mouseIdle = min(mouseIdle, 0.1)
+                    mouseDelta = max(mouseDelta, 12.0)
+                } else {
+                    mouseIdle = min(mouseIdle, 15.0)
+                }
+            } else {
+                lastUcAssertionID = 0
+            }
+        } else {
+            lastUcAssertionID = 0
+        }
 
         // Ground-truth live screen lock check:
         // If session is unlocked and past the 2s notification race window, clear isScreenLocked immediately
@@ -261,19 +317,66 @@ final class ActivityMonitor {
         )
     }
 
-    func hasGenuineSealedWakeInput() -> Bool {
-        let types: [CGEventType] = [
-            .keyDown, .keyUp, .flagsChanged,
+    func hasGenuineSealedWakeInput(allowPointerMove: Bool = true) -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        if (now - lastUcNewTouchUptime) < 2.0 {
+            return true
+        }
+        let directTypes: [CGEventType] = [
+            .keyDown,
             .leftMouseDown, .rightMouseDown, .otherMouseDown,
-            .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
-            .mouseMoved, .scrollWheel
+            .scrollWheel
         ]
-        for eventType in types {
-            if CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: eventType) < 2.0 {
+        for eventType in directTypes {
+            if CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: eventType) < 1.8 {
+                return true
+            }
+        }
+        if !NSEvent.modifierFlags.intersection([.shift, .control, .option, .command]).isEmpty,
+           CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: .flagsChanged) < 1.8 {
+            return true
+        }
+        guard allowPointerMove, now >= displayChangeQuietUntilUptime else {
+            return false
+        }
+        let moveTypes: [CGEventType] = [
+            .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged
+        ]
+        for eventType in moveTypes {
+            if CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: eventType) < 1.8 {
                 return true
             }
         }
         return false
+    }
+
+    private func currentUniversalControlFilterMask() -> UInt64 {
+        guard ucNotifyToken != -1 else { return 0 }
+        var state: UInt64 = 0
+        if notify_get_state(ucNotifyToken, &state) == NOTIFY_STATUS_OK {
+            return state
+        }
+        return 0
+    }
+
+    private func queryUniversalControlActiveAssertionID() -> Int {
+        var assertionsByPid: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&assertionsByPid) == kIOReturnSuccess,
+              let dict = assertionsByPid?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else {
+            return 0
+        }
+        for (_, list) in dict {
+            for item in list {
+                if let name = item[kIOPMAssertionNameKey as String] as? String,
+                   name == "com.apple.universalcontrol.userActivity" {
+                    if let aid = (item["AssertionID"] as? NSNumber)?.intValue, aid != 0 {
+                        return aid
+                    }
+                    return 1
+                }
+            }
+        }
+        return 0
     }
 
     private func refreshHardwareSignals() {

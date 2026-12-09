@@ -910,3 +910,50 @@ test('BUG-004: Orthogonal DND expiry/rollover, cycle actions, hotkey re-entry, a
   assert.equal(res.snapshot.isPreview, false, 'isPreview flag is cleared');
   assert.equal(res.snapshot.keepAwakeMode, 'none', 'Preview never acquires away keep-awake lock');
 });
+
+test('BUG-006: Synthetic OS cursor warps (display sleep/hotplug) without physical HID mouse activity never unseal screen', () => {
+  const eng = SM.createEngine(
+    {
+      hasCompletedOnboarding: true,
+      rhythmPreset: 'custom',
+      customBreakSeconds: 10,
+      autoSealOnAway: true,
+      preventSleepDuringSeal: true
+    },
+    { dayKey: '2026-12-09' }
+  );
+  eng.startBreakNow({ isPreview: false });
+  let res;
+  for (let i = 0; i < 10; i++) {
+    res = eng.tick(activeSensor(1.0, { secondsSinceLastKey: 25, secondsSinceLastMouse: 25, mouseDeltaPx: 0 }));
+  }
+  assert.equal(res.snapshot.phase, 'sealed');
+  assert.equal(res.snapshot.keepAwakeMode, 'display');
+
+  // External monitor sleeps/disconnects and OS warps cursor by 1480px while physical mouseIdle is still 600s -> MUST stay sealed!
+  res = eng.tick(activeSensor(0.5, {
+    secondsSinceLastKey: 600,
+    secondsSinceLastMouse: 600,
+    mouseDeltaPx: 1480
+  }));
+  assert.equal(res.snapshot.phase, 'sealed', 'Cursor warp without physical HID mouse movement must not unseal');
+  assert.equal(res.snapshot.keepAwakeMode, 'display');
+
+  // Even repeated synthetic cursor jumps while mouseIdle remains stale do not accumulate wake travel
+  res = eng.tick(activeSensor(0.5, {
+    secondsSinceLastKey: 600.5,
+    secondsSinceLastMouse: 600.5,
+    mouseDeltaPx: 320
+  }));
+  assert.equal(res.snapshot.phase, 'sealed');
+
+  // Genuine physical mouse movement (mouseIdle=0.1s, delta=9px >= 8px) wakes immediately
+  res = eng.tick(activeSensor(0.5, {
+    secondsSinceLastKey: 601,
+    secondsSinceLastMouse: 0.1,
+    mouseDeltaPx: 9
+  }));
+  assert.equal(res.snapshot.phase, 'working');
+  assert.equal(res.snapshot.keepAwakeMode, 'none');
+  assert.ok(res.events.some((e) => e.type === 'hide_overlay' && e.wakeSeal));
+});

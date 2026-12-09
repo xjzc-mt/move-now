@@ -83,10 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         overlayController.onEscKey = { [weak self] in
             self?.handleEscAction()
         }
-        overlayController.onSealedWakeInput = { [weak self] in
+        overlayController.onSealedWakeInput = { [weak self] allowPointerMove in
             guard let self else { return false }
             let phase = self.engineHost.currentSnapshot().dict["phase"] as? String ?? ""
-            guard phase == "sealed", self.activityMonitor.hasGenuineSealedWakeInput() else { return false }
+            guard phase == "sealed", self.activityMonitor.hasGenuineSealedWakeInput(allowPointerMove: allowPointerMove) else { return false }
             let res = self.engineHost.wakeFromReturn()
             self.processEngineResult(res)
             return true
@@ -119,7 +119,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         releaseSleepAssertion()
     }
 
+    private func isFullscreenOverlayProtected() -> Bool {
+        let snap = engineHost?.currentSnapshot().dict ?? [:]
+        let phase = snap["phase"] as? String ?? "working"
+        let mode = snap["presentationMode"] as? String ?? "fullscreen"
+        return phase == "sealed" || (phase == "resting" && mode == "fullscreen")
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if isFullscreenOverlayProtected() {
+            overlayController?.ensureProtectedOverlayVisible()
+            return true
+        }
         if let welcome = welcomeWindow, welcome.isVisible {
             welcome.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -179,6 +190,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         if pop.isShown {
             pop.performClose(sender)
         } else {
+            if isFullscreenOverlayProtected() {
+                overlayController?.ensureProtectedOverlayVisible()
+                return
+            }
             let snap = engine.currentSnapshot()
             let updateJSON = updateManager.currentStateJSON()
             let showPopover: @MainActor (Double?) -> Void = { [weak self] h in

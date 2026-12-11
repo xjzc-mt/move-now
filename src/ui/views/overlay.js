@@ -164,7 +164,6 @@
   const fsSeconds = document.getElementById('fsSeconds');
   const fsRingFg = document.getElementById('fsRingFg');
   const fsEscapeNote = document.getElementById('fsEscapeNote');
-  const fsSnoozeBtn = document.getElementById('fsSnoozeBtn');
 
   const sealedStageRoot = document.getElementById('sealedStage');
   const sealedClockEl = document.getElementById('sealedClock');
@@ -346,8 +345,6 @@
   };
 
   window.__moveNowStartThaw = function () {
-    surfaces.fullscreen.classList.add('fading-out');
-    surfaces.secondary.classList.add('fading-out');
     if (roamingEngine && currentPhase === 'sealed') {
       roamingEngine.wakeReaction();
     }
@@ -544,7 +541,6 @@
       if (!isPrimaryScreen) {
         fsStageEl.hidden = true;
         fsNatureBreath.hidden = true;
-        fsSnoozeBtn.hidden = true;
         if (currentTheme === 'geometric' || currentTheme === 'sketch') {
           const rEng = ensureRoamingEngine();
           if (rEng && sealedRoamingCanvas) {
@@ -590,7 +586,6 @@
         });
       }
 
-      fsSnoozeBtn.hidden = false;
       setSmoothText(
         fsMessage,
         activeCopy,
@@ -642,6 +637,8 @@
       const hint = snapshot.handsOffHint || snapshot.escHint || '';
       cornerHint.textContent = hint;
       cornerHint.hidden = !hint;
+      const canDefer = !snapshot.isPreview && snapshot.breakTriggerSource !== 'manual';
+      cornerSnoozeBtn.hidden = !canDefer;
       cornerSkipBtn.hidden = snapshot.settings.exitStrictness === 'strict' && !snapshot.isPreview;
       return;
     }
@@ -652,6 +649,8 @@
       const hint = snapshot.handsOffHint || snapshot.escHint || '';
       edgeHint.textContent = hint;
       edgeHint.hidden = !hint;
+      const canDefer = !snapshot.isPreview && snapshot.breakTriggerSource !== 'manual';
+      edgeSnoozeBtn.hidden = !canDefer;
     }
   }
 
@@ -674,7 +673,6 @@
     window.MoveNowBridge.send('snooze');
   });
 
-  bindSnoozeHover(fsSnoozeBtn);
   bindSnoozeHover(cornerSnoozeBtn);
   bindSnoozeHover(edgeSnoozeBtn);
 

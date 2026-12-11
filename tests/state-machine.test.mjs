@@ -1066,3 +1066,143 @@ test('FEAT-001: 4-min hands-off during "先忙完这阵" enters 6s slow gentle s
   assert.equal(res.snapshot.workElapsedSec, 0);
   assert.equal(res.snapshot.nextBreakRemainingSec, 45 * 60);
 });
+
+test('FEAT-001 Scheme B & BUG-007: fullscreen resting removes #fsSnoozeBtn, __moveNowStartThaw avoids double-layer .fading-out, and pre_alert dismissals use fastDismiss', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const overlayHtml = fs.readFileSync(path.join(process.cwd(), 'src/ui/views/overlay.html'), 'utf8');
+  const overlayJs = fs.readFileSync(path.join(process.cwd(), 'src/ui/views/overlay.js'), 'utf8');
+
+  assert.equal(overlayHtml.includes('id="fsSnoozeBtn"'), false, 'Scheme B: fullscreen resting must not render #fsSnoozeBtn');
+  assert.equal(overlayHtml.includes('id="preSnoozeBtn"'), true, '15s pre-alert capsule retains 先忙完这阵');
+  assert.equal(overlayHtml.includes('id="cornerSnoozeBtn"'), true, 'Corner light card retains 先忙完这阵');
+  assert.equal(overlayHtml.includes('id="edgeSnoozeBtn"'), true, 'Edge glow pill retains 先忙完这阵');
+
+  const thawBlock = overlayJs.split('window.__moveNowStartThaw')[1].split('};')[0];
+  assert.equal(thawBlock.includes('fading-out'), false, 'Thaw must not strip inner CSS opacity while outer window fades');
+
+  // Pre-alert active -> DND / +15m / reset all emit fastDismiss: true
+  for (const action of ['dnd', 'extend', 'reset']) {
+    const eng = SM.createEngine(
+      { hasCompletedOnboarding: true, rhythmPreset: 'custom', customWorkMinutes: 1 },
+      { dayKey: '2026-12-11' }
+    );
+    for (let i = 0; i < 60; i++) {
+      eng.tick(activeSensor(1.0, { secondsSinceLastKey: 4 }));
+    }
+    assert.equal(eng.getSnapshot().phase, 'pre_alert');
+    const out = action === 'dnd'
+      ? eng.toggleDnd(true)
+      : (action === 'extend' ? eng.extendCurrentCycle(15) : eng.resetCurrentCycle());
+    assert.ok(
+      out.events.some((e) => e.type === 'hide_overlay' && e.fastDismiss === true && e.peakEndFade === false),
+      `${action} should fastDismiss active pre_alert`
+    );
+  }
+});
+
+test('FEAT-001 & BUG-005: manual break ESC restores phase=working (not waiting_activity), emits break_skipped(manual), and prevents 0.5s instant re-pop at >=threshold', () => {
+  const eng = SM.createEngine(
+    { hasCompletedOnboarding: true, rhythmPreset: 'golden', exitStrictness: 'relaxed' },
+    { dayKey: '2026-12-11' }
+  );
+
+  // 1. Mid-cycle (20m worked) manual break + ESC -> returns directly to 'working' with 20m preserved
+  for (let i = 0; i < 20; i++) {
+    eng.tick(activeSensor(60.0, { secondsSinceLastKey: 3 }));
+  }
+  eng.startBreakNow({ isPreview: false });
+  assert.equal(eng.getSnapshot().breakTriggerSource, 'manual');
+  eng.tick(activeSensor(2.5, { secondsSinceLastKey: 5, secondsSinceLastMouse: 5, mouseDeltaPx: 0 }));
+  let escRes = eng.handleEscKey();
+  assert.equal(escRes.snapshot.phase, 'working', 'Manual break ESC must return to working, never waiting_activity');
+  assert.equal(escRes.snapshot.workElapsedSec, 20 * 60);
+  assert.ok(escRes.events.some((e) => e.type === 'break_skipped' && e.breakTriggerSource === 'manual'));
+
+  // 2. Over-threshold (45m worked during meeting) -> meeting ends, user starts manual break and presses ESC:
+  // moving mouse 0.5s later must NOT immediately re-pop a scheduled pre_alert!
+  for (let i = 0; i < 26; i++) {
+    eng.tick(activeSensor(60.0, { isMeetingActive: true }));
+  }
+  assert.equal(eng.getSnapshot().workElapsedSec, 45 * 60);
+  eng.startBreakNow({ isPreview: false });
+  eng.tick(activeSensor(2.5, { secondsSinceLastKey: 5, secondsSinceLastMouse: 5, mouseDeltaPx: 0 }));
+  escRes = eng.handleEscKey();
+  assert.equal(escRes.snapshot.phase, 'working');
+  assert.equal(escRes.snapshot.snoozeRemainingSec, 20 * 60);
+
+  const nextTick = eng.tick(activeSensor(0.5, { secondsSinceLastKey: 3, secondsSinceLastMouse: 0.1, mouseDeltaPx: 12 }));
+  assert.equal(nextTick.snapshot.phase, 'working', 'Must not immediately re-pop break 0.5s after manual ESC');
+});
+
+test('FEAT-001: createEngine restores snoozeRemainingSec & consecutiveSnoozes across app restarts without re-popping 10s after launch', () => {
+  const restored = SM.createEngine(
+    { hasCompletedOnboarding: true, rhythmPreset: 'golden' },
+    {
+      dayKey: '2026-12-11',
+      todayBreakCount: 2,
+      workElapsedSec: 50 * 60,
+      snoozeRemainingSec: 14 * 60,
+      consecutiveSnoozes: 1
+    }
+  );
+  const snap0 = restored.getSnapshot();
+  assert.equal(snap0.workElapsedSec, 50 * 60);
+  assert.equal(snap0.busyDeferActive, true);
+  assert.equal(snap0.snoozeRemainingSec, 14 * 60);
+  assert.equal(snap0.consecutiveSnoozes, 1);
+
+  // Ticking 30s after app relaunch stays calmly in working (does NOT clamp to 45m-10s and ambush user!)
+  for (let i = 0; i < 30; i++) {
+    restored.tick(activeSensor(1.0, { dayKey: '2026-12-11', secondsSinceLastKey: 3 }));
+  }
+  assert.equal(restored.getSnapshot().phase, 'working');
+  assert.equal(restored.getSnapshot().snoozeRemainingSec, 14 * 60 - 30);
+
+  // After remaining 13m30s expires, 2nd deferral transitions to 1h auto-DND (remembering strike 1!)
+  for (let i = 0; i < 14 * 60 - 30; i++) {
+    restored.tick(activeSensor(1.0, { dayKey: '2026-12-11', secondsSinceLastKey: 4 }));
+  }
+  assert.equal(restored.getSnapshot().phase, 'pre_alert');
+  const secondDefer = restored.snooze();
+  assert.equal(secondDefer.snapshot.dndActive, true);
+  assert.equal(secondDefer.snapshot.dndRemainingSec, 60 * 60);
+});
+
+test('FEAT-001: dual-rhythm 20m eye_rest deferral neither consumes full-break strikes nor blocks the 60m full break', () => {
+  const dual = SM.createEngine(
+    { hasCompletedOnboarding: true, rhythmPreset: 'dual' },
+    { dayKey: '2026-12-11' }
+  );
+
+  // 1. Reach 20m eye_rest corner card & defer twice at 20m and 40m -> consecutiveSnoozes stays 0, DND stays false!
+  for (let i = 0; i < 20; i++) {
+    dual.tick(activeSensor(60.0, { secondsSinceLastKey: 4 }));
+  }
+  assert.equal(dual.getSnapshot().phase, 'resting');
+  assert.equal(dual.getSnapshot().breakKind, 'eye_rest');
+  let r1 = dual.snooze();
+  assert.equal(r1.snapshot.phase, 'working');
+  assert.equal(r1.snapshot.consecutiveSnoozes, 0);
+  assert.equal(r1.snapshot.dndActive, false);
+
+  for (let i = 0; i < 20; i++) {
+    dual.tick(activeSensor(60.0, { secondsSinceLastKey: 4 }));
+  }
+  assert.equal(dual.getSnapshot().phase, 'resting');
+  assert.equal(dual.getSnapshot().breakKind, 'eye_rest');
+  let r2 = dual.snooze();
+  assert.equal(r2.snapshot.consecutiveSnoozes, 0, 'Deferring two 20m eye rests must never trigger 1h auto-DND');
+  assert.equal(r2.snapshot.dndActive, false);
+
+  // 2. Suppose another eye_rest was deferred at 55m (e.g. after a mid-cycle eye reset): 60m full break STILL triggers at 60m!
+  for (let i = 0; i < 15; i++) {
+    dual.tick(activeSensor(60.0, { secondsSinceLastKey: 4 }));
+  }
+  // Force eyeWorkElapsedSec to 20m at t=55m to test overlap with 60m full break
+  for (let i = 0; i < 5; i++) {
+    dual.tick(activeSensor(60.0, { secondsSinceLastKey: 4 }));
+  }
+  assert.equal(dual.getSnapshot().phase, 'pre_alert', '60m full break triggers right on schedule at 60m');
+  assert.equal(dual.getSnapshot().pendingBreakKind, 'full');
+});

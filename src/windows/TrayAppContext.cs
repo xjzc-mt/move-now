@@ -105,6 +105,7 @@ namespace MoveNow.Windows
         private WebViewHost _welcomeHost;
         private UtilityForm _prefsForm;
         private WebViewHost _prefsHost;
+        private bool _restorePrefsAfterPreview;
         private UtilityForm _insightsForm;
         private WebViewHost _insightsHost;
 
@@ -205,8 +206,7 @@ namespace MoveNow.Windows
             menu.Items.Add("健康节律洞察", null, (_, __) => ShowInsightsWindow());
             menu.Items.Add("免打扰 1 小时", null, (_, __) =>
             {
-                var res = _engineHost.SetDndDuration("60");
-                ProcessEngineResult(res);
+                RunEngineAction(() => _engineHost.SetDndDuration("60"));
             });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("偏好设置", null, (_, __) => ShowPreferencesWindow());
@@ -335,7 +335,7 @@ namespace MoveNow.Windows
             _prefsForm = new UtilityForm(520, 664, hideOnDeactivate: false);
             _prefsForm.VisibleChanged += (_, __) =>
             {
-                if (_prefsForm != null && !_prefsForm.IsDisposed && !_prefsForm.Visible)
+                if (_prefsForm != null && !_prefsForm.IsDisposed && !_prefsForm.Visible && !_restorePrefsAfterPreview)
                 {
                     _prefsHost?.ResetPreferencesView();
                 }
@@ -351,6 +351,7 @@ namespace MoveNow.Windows
 
         private void ShowInsightsWindow()
         {
+            _restorePrefsAfterPreview = false;
             HidePopover();
             _overlayController.HideWeeklyPostcard(immediate: true);
             var snap = _engineHost.CurrentSnapshot();
@@ -456,6 +457,24 @@ namespace MoveNow.Windows
 
             _overlayController.Update(res.Snapshot, res.SnapshotJson);
 
+            if (_restorePrefsAfterPreview)
+            {
+                string phase = res.Snapshot.Value<string>("phase") ?? "working";
+                bool isPrev = res.Snapshot.Value<bool?>("isPreview") ?? false;
+                if (phase != "resting" || !isPrev)
+                {
+                    _restorePrefsAfterPreview = false;
+                    if (_prefsForm != null && !_prefsForm.IsDisposed && !IsFullscreenOverlayProtected())
+                    {
+                        _prefsHost?.PushSnapshotJson(res.SnapshotJson);
+                        _prefsHost?.PushUpdateStateJson(_updateManager.CurrentStateJson());
+                        _prefsForm.Opacity = 1.0;
+                        _prefsForm.Show();
+                        _prefsForm.Activate();
+                    }
+                }
+            }
+
             if (_popoverForm != null && _popoverForm.Visible)
             {
                 _popoverHost?.PushSnapshotJson(res.SnapshotJson);
@@ -525,7 +544,9 @@ namespace MoveNow.Windows
                 }
                 case "completeOnboarding":
                 {
+                    var prevSnap = _engineHost.CurrentSnapshot().Dict;
                     var res = _engineHost.CompleteOnboarding(payload);
+                    _telemetryRecorder.RecordActionTransition(_lastSensor, prevSnap, res.Snapshot, res.Events);
                     if (_welcomeForm != null && !_welcomeForm.IsDisposed)
                     {
                         _welcomeForm.Hide();
@@ -540,8 +561,7 @@ namespace MoveNow.Windows
                 }
                 case "updateSettings":
                 {
-                    var res = _engineHost.UpdateSettings(payload);
-                    ProcessEngineResult(res);
+                    var res = RunEngineAction(() => _engineHost.UpdateSettings(payload));
                     if (payload.TryGetValue("autoCheckUpdates", out var autoTok))
                     {
                         _updateManager.SetAutoCheckEnabled(autoTok.Value<bool>());
@@ -554,31 +574,40 @@ namespace MoveNow.Windows
                     break;
                 }
                 case "startBreakNow":
+                    _restorePrefsAfterPreview = false;
                     HidePopover();
-                    ProcessEngineResult(_engineHost.StartBreakNow(false));
+                    RunEngineAction(() => _engineHost.StartBreakNow(false));
                     break;
                 case "startPreview":
+                {
+                    bool wasPrefsVisible = _prefsForm != null && !_prefsForm.IsDisposed && _prefsForm.Visible;
+                    _restorePrefsAfterPreview = wasPrefsVisible;
                     _prefsForm?.Hide();
                     HidePopover();
-                    ProcessEngineResult(_engineHost.StartBreakNow(true));
+                    var prevSnap = _engineHost.CurrentSnapshot().Dict;
+                    var res = _engineHost.StartBreakNow(true);
+                    _telemetryRecorder.RecordActionTransition(_lastSensor, prevSnap, res.Snapshot, res.Events);
+                    _restorePrefsAfterPreview = wasPrefsVisible && (res.Snapshot.Value<bool?>("isPreview") ?? false);
+                    ProcessEngineResult(res);
                     break;
+                }
                 case "snooze":
-                    ProcessEngineResult(_engineHost.Snooze());
+                    RunEngineAction(() => _engineHost.Snooze());
                     break;
                 case "toggleDnd":
                 {
                     bool? force = payload.TryGetValue("active", out var tok) ? tok.Value<bool>() : (bool?)null;
-                    ProcessEngineResult(_engineHost.ToggleDnd(force));
+                    RunEngineAction(() => _engineHost.ToggleDnd(force));
                     break;
                 }
                 case "setDndDuration":
-                    ProcessEngineResult(_engineHost.SetDndDuration(payload.Value<string>("preset") ?? "60"));
+                    RunEngineAction(() => _engineHost.SetDndDuration(payload.Value<string>("preset") ?? "60"));
                     break;
                 case "extendCycle":
-                    ProcessEngineResult(_engineHost.ExtendCurrentCycle(payload.Value<int?>("minutes") ?? 15));
+                    RunEngineAction(() => _engineHost.ExtendCurrentCycle(payload.Value<int?>("minutes") ?? 15));
                     break;
                 case "resetCycle":
-                    ProcessEngineResult(_engineHost.ResetCurrentCycle());
+                    RunEngineAction(() => _engineHost.ResetCurrentCycle());
                     break;
                 case "resizePopover":
                 {
@@ -596,7 +625,7 @@ namespace MoveNow.Windows
                     break;
                 case "wakeFromReturn":
                     if (!_activityMonitor.HasGenuineSealedWakeInput()) break;
-                    ProcessEngineResult(_engineHost.WakeFromReturn());
+                    RunEngineAction(() => _engineHost.WakeFromReturn());
                     break;
                 case "hoverSnooze":
                     _engineHost.SetHoveringSnooze(payload.Value<bool?>("hovering") ?? false);
@@ -662,15 +691,25 @@ namespace MoveNow.Windows
             return null;
         }
 
+        private EngineStepResult RunEngineAction(Func<EngineStepResult> action)
+        {
+            var prevSnap = _engineHost.CurrentSnapshot().Dict;
+            var res = action();
+            _telemetryRecorder.RecordActionTransition(_lastSensor, prevSnap, res.Snapshot, res.Events);
+            ProcessEngineResult(res);
+            return res;
+        }
+
         private void HandleEscAction()
         {
-            ProcessEngineResult(_engineHost.HandleEscKey());
+            RunEngineAction(() => _engineHost.HandleEscKey());
         }
 
         private void TriggerRestShortcut()
         {
+            _restorePrefsAfterPreview = false;
             HidePopover();
-            ProcessEngineResult(_engineHost.StartBreakNow(false, fromShortcut: true));
+            RunEngineAction(() => _engineHost.StartBreakNow(false, fromShortcut: true));
         }
 
         private void UpdateTrayIcon(JObject snapshot)

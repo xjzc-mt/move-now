@@ -187,7 +187,7 @@ namespace MoveNow.Windows
             {
                 if (_activePresentationKey != null)
                 {
-                    HideAll(restoreFocus: true, peakEndFade: true, wakeSeal: false);
+                    HideAll(restoreFocus: true, peakEndFade: false, wakeSeal: false, fastDismiss: true);
                 }
                 return;
             }
@@ -267,12 +267,11 @@ namespace MoveNow.Windows
 
             if (peakEndFade || wakeSeal)
             {
-                foreach (var h in curHosts)
+                if (wakeSeal)
                 {
-                    if (wakeSeal) h.StartThaw();
-                    else h.PrepareFadeOut();
+                    foreach (var h in curHosts) h.StartThaw();
                 }
-                FadeOutAndDispose(curWindows, curHosts);
+                FadeOutAndDispose(curWindows, curHosts, fastCancel: true);
             }
             else
             {

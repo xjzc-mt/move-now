@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
     private var prefsWindow: NSWindow?
     private var prefsHost: WebViewHost?
+    private var restorePrefsAfterPreview: Bool = false
 
     private var insightsWindow: NSWindow?
     private var insightsHost: WebViewHost?
@@ -87,8 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             guard let self else { return false }
             let phase = self.engineHost.currentSnapshot().dict["phase"] as? String ?? ""
             guard phase == "sealed", self.activityMonitor.hasGenuineSealedWakeInput(allowPointerMove: allowPointerMove) else { return false }
-            let res = self.engineHost.wakeFromReturn()
-            self.processEngineResult(res)
+            self.runEngineAction { self.engineHost.wakeFromReturn() }
             return true
         }
 
@@ -345,6 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
     }
 
     private func showInsightsWindow() {
+        restorePrefsAfterPreview = false
         popover.performClose(nil)
         overlayController.hideWeeklyPostcard(immediate: true)
         let snap = engineHost.currentSnapshot()
@@ -536,6 +537,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
 
         overlayController.update(snapshot: result.snapshot, snapshotJSON: result.snapshotJSON)
 
+        if restorePrefsAfterPreview {
+            let phase = result.snapshot["phase"] as? String ?? "working"
+            let isPrev = result.snapshot["isPreview"] as? Bool ?? false
+            if phase != "resting" || !isPrev {
+                restorePrefsAfterPreview = false
+                if let win = prefsWindow, !isFullscreenOverlayProtected() {
+                    prefsHost?.pushSnapshotJSON(result.snapshotJSON)
+                    prefsHost?.pushUpdateStateJSON(updateManager.currentStateJSON())
+                    win.alphaValue = 1.0
+                    win.makeKeyAndOrderFront(nil)
+                    if #available(macOS 14.0, *) {
+                        NSApp.activate()
+                    } else {
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
+                }
+            }
+        }
+
         if popover.isShown {
             popoverHost?.pushSnapshotJSON(result.snapshotJSON)
         }
@@ -575,7 +595,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             }
 
         case "completeOnboarding":
+            let prevSnap = engineHost.currentSnapshot().dict
             let res = engineHost.completeOnboarding(payload)
+            telemetryRecorder.recordActionTransition(sensor: lastSensorReading, prevSnapshot: prevSnap, nextSnapshot: res.snapshot, events: res.events)
             welcomeWindow?.orderOut(nil)
             welcomeWindow = nil
             welcomeHost = nil
@@ -585,49 +607,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             }
 
         case "updateSettings":
-            let res = engineHost.updateSettings(payload)
+            let res = runEngineAction { engineHost.updateSettings(payload) }
             if let autoCheck = payload["autoCheckUpdates"] as? Bool {
                 updateManager.setAutoCheckEnabled(autoCheck)
             }
-            processEngineResult(res)
             if insightsWindow?.isVisible == true {
                 insightsHost?.pushSnapshotJSON(res.snapshotJSON)
                 insightsHost?.pushInsightsJSON(currentInsightsJSON(snapshot: res.snapshot))
             }
 
         case "startBreakNow":
+            restorePrefsAfterPreview = false
             popover.performClose(nil)
-            let res = engineHost.startBreakNow(isPreview: false)
-            processEngineResult(res)
+            runEngineAction { engineHost.startBreakNow(isPreview: false) }
 
         case "startPreview":
+            let wasPrefsVisible = (prefsWindow?.isVisible == true)
             prefsWindow?.orderOut(nil)
             popover.performClose(nil)
+            let prevSnap = engineHost.currentSnapshot().dict
             let res = engineHost.startBreakNow(isPreview: true)
+            telemetryRecorder.recordActionTransition(sensor: lastSensorReading, prevSnapshot: prevSnap, nextSnapshot: res.snapshot, events: res.events)
+            restorePrefsAfterPreview = wasPrefsVisible && ((res.snapshot["isPreview"] as? Bool) == true)
             processEngineResult(res)
 
         case "snooze":
-            let res = engineHost.snooze()
-            processEngineResult(res)
+            runEngineAction { engineHost.snooze() }
 
         case "toggleDnd":
             let force = payload["active"] as? Bool
-            let res = engineHost.toggleDnd(force)
-            processEngineResult(res)
+            runEngineAction { engineHost.toggleDnd(force) }
 
         case "setDndDuration":
             let preset = payload["preset"] as? String ?? "60"
-            let res = engineHost.setDndDuration(preset)
-            processEngineResult(res)
+            runEngineAction { engineHost.setDndDuration(preset) }
 
         case "extendCycle":
             let mins = (payload["minutes"] as? NSNumber)?.intValue ?? 15
-            let res = engineHost.extendCurrentCycle(minutes: mins)
-            processEngineResult(res)
+            runEngineAction { engineHost.extendCurrentCycle(minutes: mins) }
 
         case "resetCycle":
-            let res = engineHost.resetCurrentCycle()
-            processEngineResult(res)
+            runEngineAction { engineHost.resetCurrentCycle() }
 
         case "resizePopover":
             if let h = (payload["height"] as? NSNumber)?.doubleValue, h >= 240, h <= 540 {
@@ -644,8 +664,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
                 appendLog("wakeFromReturn=ignored(synthetic)")
                 return
             }
-            let res = engineHost.wakeFromReturn()
-            processEngineResult(res)
+            runEngineAction { engineHost.wakeFromReturn() }
 
         case "hoverSnooze":
             let hovering = payload["hovering"] as? Bool ?? false
@@ -727,15 +746,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         }
     }
 
-    private func handleEscAction() {
-        let res = engineHost.handleEscKey()
+    @discardableResult
+    private func runEngineAction(_ action: () -> EngineStepResult) -> EngineStepResult {
+        let prevSnap = engineHost.currentSnapshot().dict
+        let res = action()
+        telemetryRecorder.recordActionTransition(
+            sensor: lastSensorReading,
+            prevSnapshot: prevSnap,
+            nextSnapshot: res.snapshot,
+            events: res.events
+        )
         processEngineResult(res)
+        return res
+    }
+
+    private func handleEscAction() {
+        runEngineAction { engineHost.handleEscKey() }
     }
 
     func triggerRestShortcut() {
+        restorePrefsAfterPreview = false
         popover.performClose(nil)
-        let res = engineHost.startBreakNow(isPreview: false, fromShortcut: true)
-        processEngineResult(res)
+        runEngineAction { engineHost.startBreakNow(isPreview: false, fromShortcut: true) }
     }
 
     // MARK: - Global Hotkey (Option + Command + R)

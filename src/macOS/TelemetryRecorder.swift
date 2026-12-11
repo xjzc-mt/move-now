@@ -212,6 +212,7 @@ final class TelemetryRecorder {
     // Episode 2: Live Break quality & settle tracker
     private var trackingBreak: Bool = false
     private var breakKind: String = "full"
+    private var breakTriggerSource: String = "scheduled"
     private var breakTotalSec: Double = 0
     private var breakHandsOffSec: Double = 0
     private var breakSettleDelaySec: Double = 0
@@ -253,6 +254,7 @@ final class TelemetryRecorder {
     private var prevModIdle: Double = 999
     private var prevClickIdle: Double = 999
     private var lastObservedFrontBundle: String = ""
+    private var lastObservedFrontName: String = ""
     private var lastObservedScreenId: String = ""
     private var lastObservedDayKey: String = ""
     private var appIconCache: [String: String] = [:]
@@ -736,6 +738,203 @@ final class TelemetryRecorder {
         slouchFrontApp = ""
     }
 
+    // MARK: - Break Transition Helpers & Non-Tick Action Ingestion
+
+    private func beginTrackedBreak(
+        prevSnapshot: [String: Any],
+        nextSnapshot: [String: Any],
+        frontBundleId: String,
+        frontAppName: String
+    ) {
+        trackingBreak = true
+        breakKind = nextSnapshot["breakKind"] as? String ?? "full"
+        breakTriggerSource = nextSnapshot["breakTriggerSource"] as? String ?? "scheduled"
+        breakTotalSec = 0
+        breakHandsOffSec = 0
+        breakSettleDelaySec = 0
+        breakHasSettled = false
+        let prevWorked = (prevSnapshot["workElapsedSec"] as? Double)
+            ?? (nextSnapshot["workElapsedSec"] as? Double)
+            ?? 0
+        breakWorkedMinBefore = max(1, Int(round(prevWorked / 60.0)))
+        breakSittingMinBefore = max(breakWorkedMinBefore, Int(round(currentSittingStreakSec / 60.0)))
+        let validFront = !frontBundleId.isEmpty && !Self.ignoredBundleIds.contains(frontBundleId)
+        breakFrontBundle = validFront ? frontBundleId : lastObservedFrontBundle
+        breakFrontName = validFront ? frontAppName : lastObservedFrontName
+    }
+
+    private func recordPreAlertSnooze(
+        _ rec: inout DailyRecord,
+        now: Date,
+        nowTs: Int64,
+        hour: Int,
+        prevSnapshot: [String: Any],
+        events: [EngineEvent],
+        frontBundleId: String,
+        frontAppName: String
+    ) {
+        let snoozeEv = events.first { $0.type == "snoozed" }
+        let kind = (snoozeEv?.payload["breakKind"] as? String)
+            ?? (prevSnapshot["pendingBreakKind"] as? String)
+            ?? "full"
+        let prevWorked = (prevSnapshot["workElapsedSec"] as? Double) ?? 0
+        let workedMin = max(1, Int(round(prevWorked / 60.0)))
+        let sitMin = max(workedMin, Int(round(currentSittingStreakSec / 60.0)))
+        let validFront = !frontBundleId.isEmpty && !Self.ignoredBundleIds.contains(frontBundleId)
+        let effBundle = validFront ? frontBundleId : lastObservedFrontBundle
+        let effName = validFront ? frontAppName : lastObservedFrontName
+
+        sitEpSnoozes += 1
+        if !effBundle.isEmpty {
+            var st = rec.apps[effBundle] ?? AppStat(bundleId: effBundle, name: effName)
+            st.snoozeCount += 1
+            rec.apps[effBundle] = st
+        }
+        let appSuffix = effName.isEmpty ? "" : "（\(effName)）"
+        appendTimeline(&rec, now: now, kind: "snooze", detail: "先忙完这阵\(appSuffix)")
+        rec.breaks.append(BreakRecord(
+            ts: nowTs,
+            hour: hour,
+            kind: kind,
+            quality: "snoozed",
+            durationSec: 0,
+            handsOffRatio: 0,
+            workedMinBefore: workedMin,
+            frontAppBundleId: effBundle,
+            frontAppName: effName,
+            sittingMinBefore: sitMin,
+            settleDelaySec: 0
+        ))
+        if rec.breaks.count > 80 {
+            rec.breaks.removeFirst(rec.breaks.count - 80)
+        }
+    }
+
+    private func finalizeTrackedBreak(
+        _ rec: inout DailyRecord,
+        now: Date,
+        nowTs: Int64,
+        hour: Int,
+        prevSnapshot: [String: Any],
+        nextSnapshot: [String: Any],
+        events: [EngineEvent]
+    ) {
+        guard trackingBreak else { return }
+        trackingBreak = false
+        let phase = nextSnapshot["phase"] as? String ?? "working"
+        let quietPending = (nextSnapshot["quietSealPending"] as? Bool) ?? false
+        let enteredSeal = events.contains { $0.type == "enter_sealed_mode" } || (phase == "sealed" && !quietPending)
+        let wasSnoozed = events.contains { $0.type == "snoozed" }
+        let prevBreakRem = (prevSnapshot["breakRemainingSec"] as? Double) ?? 0
+        let wasSkipped = events.contains { $0.type == "break_skipped" } || (breakTotalSec < 8.0 && prevBreakRem > 5.0)
+
+        // Exempt early-cancelled user-initiated manual breaks from negative snooze/skip penalties
+        if breakTriggerSource == "manual" && !enteredSeal && (wasSnoozed || wasSkipped) {
+            if breakTotalSec < 10.0 {
+                rec.hourly[hour].restSec = max(0, rec.hourly[hour].restSec - breakTotalSec)
+            }
+            return
+        }
+
+        let ratio = breakTotalSec > 0 ? min(1.0, breakHandsOffSec / breakTotalSec) : 1.0
+        let quality: String
+        if enteredSeal {
+            quality = "away_seal"
+            activeSealBreakStartTs = nowTs - Int64(round(breakTotalSec))
+            resetSittingEpisode(&rec, now: now, nowTs: nowTs, reason: "away_seal")
+        } else if wasSnoozed {
+            quality = "snoozed"
+            sitEpSnoozes += 1
+        } else if wasSkipped {
+            quality = "skipped"
+            sitEpSnoozes += 1
+        } else if ratio >= 0.72 {
+            quality = "hands_off"
+            sitEpInPlaceBreaks += 1
+        } else {
+            quality = "restless"
+            sitEpInPlaceBreaks += 1
+        }
+
+        if quality == "snoozed" || quality == "skipped" {
+            if !breakFrontBundle.isEmpty {
+                var st = rec.apps[breakFrontBundle] ?? AppStat(bundleId: breakFrontBundle, name: breakFrontName)
+                if quality == "snoozed" { st.snoozeCount += 1 } else { st.skipCount += 1 }
+                rec.apps[breakFrontBundle] = st
+            }
+            let appSuffix = breakFrontName.isEmpty ? "" : "（\(breakFrontName)）"
+            appendTimeline(&rec, now: now, kind: "snooze", detail: quality == "snoozed" ? "先忙完这阵\(appSuffix)" : "跳过本轮休息\(appSuffix)")
+        } else {
+            let qText: String
+            if enteredSeal {
+                qText = "离座封存回血"
+            } else if quality == "hands_off" {
+                qText = "完成原位松手放松"
+            } else {
+                qText = "半松手轻度小憩"
+            }
+            appendTimeline(&rec, now: now, kind: "break_done", detail: "\(qText) \(Int(round(breakTotalSec)))s")
+        }
+
+        rec.breaks.append(BreakRecord(
+            ts: nowTs,
+            hour: hour,
+            kind: breakKind,
+            quality: quality,
+            durationSec: Int(round(breakTotalSec)),
+            handsOffRatio: (ratio * 100).rounded() / 100,
+            workedMinBefore: breakWorkedMinBefore,
+            frontAppBundleId: breakFrontBundle,
+            frontAppName: breakFrontName,
+            sittingMinBefore: breakSittingMinBefore,
+            settleDelaySec: Int(round(breakSettleDelaySec))
+        ))
+        if rec.breaks.count > 80 {
+            rec.breaks.removeFirst(rec.breaks.count - 80)
+        }
+    }
+
+    func recordActionTransition(
+        sensor: SensorReading?,
+        prevSnapshot: [String: Any],
+        nextSnapshot: [String: Any],
+        events: [EngineEvent]
+    ) {
+        let now = Date()
+        let cal = Calendar.current
+        let hour = max(0, min(23, cal.component(.hour, from: now)))
+        let nowTs = Int64(now.timeIntervalSince1970)
+        let dayKey = (nextSnapshot["dayKey"] as? String) ?? sensor?.dayKey ?? dayKeyFormatter.string(from: now)
+        let prevPhase = prevSnapshot["phase"] as? String ?? "working"
+        let nextPhase = nextSnapshot["phase"] as? String ?? "working"
+        let prevIsPreview = (prevSnapshot["isPreview"] as? Bool) ?? false
+        let nextIsPreview = (nextSnapshot["isPreview"] as? Bool) ?? false
+        let frontBundle = sensor?.frontAppBundleId ?? lastObservedFrontBundle
+        let frontName = sensor?.frontAppName ?? lastObservedFrontName
+
+        withDay(dayKey) { rec in
+            if trackingBreak && (nextPhase != "resting" || nextIsPreview || events.contains(where: { $0.type == "show_break" })) {
+                finalizeTrackedBreak(&rec, now: now, nowTs: nowTs, hour: hour, prevSnapshot: prevSnapshot, nextSnapshot: nextSnapshot, events: events)
+            } else if prevPhase == "pre_alert" && !prevIsPreview && events.contains(where: { $0.type == "snoozed" }) {
+                recordPreAlertSnooze(&rec, now: now, nowTs: nowTs, hour: hour, prevSnapshot: prevSnapshot, events: events, frontBundleId: frontBundle, frontAppName: frontName)
+            }
+
+            if nextPhase == "resting" && !nextIsPreview && !trackingBreak {
+                beginTrackedBreak(prevSnapshot: prevSnapshot, nextSnapshot: nextSnapshot, frontBundleId: frontBundle, frontAppName: frontName)
+            }
+
+            if prevPhase == "sealed" && nextPhase != "sealed" && activeSealBreakStartTs > 0 {
+                if let lastIdx = rec.breaks.indices.last, rec.breaks[lastIdx].quality == "away_seal" {
+                    let fullAway = Int(max(Int64(rec.breaks[lastIdx].durationSec), nowTs - activeSealBreakStartTs))
+                    if fullAway <= 4 * 3600 {
+                        rec.breaks[lastIdx].awaySec = fullAway
+                    }
+                }
+                activeSealBreakStartTs = 0
+            }
+        }
+    }
+
     // MARK: - Main Tick Ingestion
 
     func recordTick(
@@ -798,6 +997,7 @@ final class TelemetryRecorder {
                     cogWinSwitches += 1
                 }
                 lastObservedFrontBundle = sensor.frontAppBundleId
+                lastObservedFrontName = sensor.frontAppName
                 currentAppSittingSec = 0
                 currentAppBundleId = sensor.frontAppBundleId
             }
@@ -853,24 +1053,20 @@ final class TelemetryRecorder {
                 }
             }
 
-            // 3. Break / Sealed Recovery vs Active Sitting
+            // 3. Break / Sealed Recovery vs Active Sitting (Quick Preview is excluded from real health telemetry)
             let quietSealPending = (nextSnapshot["quietSealPending"] as? Bool) ?? false
-            if (phase == "resting" || phase == "sealed") && !quietSealPending {
+            let isPreview = (nextSnapshot["isPreview"] as? Bool) ?? false
+            if (phase == "resting" || phase == "sealed") && !quietSealPending && !isPreview {
                 rec.hourly[hour].restSec += dt
                 resetWristBurst(&rec, now: now, nowTs: nowTs)
                 if phase == "resting" {
                     if !trackingBreak {
-                        trackingBreak = true
-                        breakKind = nextSnapshot["breakKind"] as? String ?? "full"
-                        breakTotalSec = 0
-                        breakHandsOffSec = 0
-                        breakSettleDelaySec = 0
-                        breakHasSettled = false
-                        let prevWorked = (prevSnapshot["workElapsedSec"] as? Double) ?? 0
-                        breakWorkedMinBefore = max(1, Int(round(prevWorked / 60.0)))
-                        breakSittingMinBefore = max(breakWorkedMinBefore, Int(round(currentSittingStreakSec / 60.0)))
-                        breakFrontBundle = sensor.frontAppBundleId
-                        breakFrontName = sensor.frontAppName
+                        beginTrackedBreak(
+                            prevSnapshot: prevSnapshot,
+                            nextSnapshot: nextSnapshot,
+                            frontBundleId: sensor.frontAppBundleId,
+                            frontAppName: sensor.frontAppName
+                        )
                     }
                     breakTotalSec += dt
                     let handsOffPaused = nextSnapshot["handsOffPaused"] as? Bool ?? false
@@ -947,77 +1143,23 @@ final class TelemetryRecorder {
             }
 
             // Finalize Break Quality when leaving 'resting'
-            if prevPhase == "resting" && phase != "resting" && trackingBreak {
-                trackingBreak = false
-                let enteredSeal = events.contains { $0.type == "enter_sealed_mode" } || phase == "sealed"
-                let ratio = breakTotalSec > 0 ? min(1.0, breakHandsOffSec / breakTotalSec) : 1.0
-                let quality: String
-                if enteredSeal {
-                    quality = "away_seal"
-                    activeSealBreakStartTs = nowTs - Int64(round(breakTotalSec))
-                    resetSittingEpisode(&rec, now: now, nowTs: nowTs, reason: "away_seal")
-                } else if events.contains(where: { $0.type == "snoozed" }) || (nextSnapshot["snoozeRemainingSec"] as? Double ?? 0) > 0 {
-                    quality = "snoozed"
-                    sitEpSnoozes += 1
-                } else if breakTotalSec < 8.0 && (prevSnapshot["breakRemainingSec"] as? Double ?? 0) > 5.0 {
-                    quality = "skipped"
-                    sitEpSnoozes += 1
-                } else if ratio >= 0.72 {
-                    quality = "hands_off"
-                    sitEpInPlaceBreaks += 1
-                } else {
-                    quality = "restless"
-                    sitEpInPlaceBreaks += 1
-                }
-
-                if quality == "snoozed" || quality == "skipped" {
-                    if !breakFrontBundle.isEmpty {
-                        var st = rec.apps[breakFrontBundle] ?? AppStat(bundleId: breakFrontBundle, name: breakFrontName)
-                        if quality == "snoozed" { st.snoozeCount += 1 } else { st.skipCount += 1 }
-                        rec.apps[breakFrontBundle] = st
-                    }
-                    appendTimeline(&rec, now: now, kind: "snooze", detail: quality == "snoozed" ? "先忙完这阵（\(breakFrontName)）" : "跳过本轮休息（\(breakFrontName)）")
-                } else {
-                    let qText: String
-                    if enteredSeal {
-                        qText = "离座封存回血"
-                    } else if quality == "hands_off" {
-                        qText = "完成原位松手放松"
-                    } else {
-                        qText = "半松手轻度小憩"
-                    }
-                    appendTimeline(&rec, now: now, kind: "break_done", detail: "\(qText) \(Int(round(breakTotalSec)))s")
-                }
-
-                rec.breaks.append(BreakRecord(
-                    ts: nowTs,
-                    hour: hour,
-                    kind: breakKind,
-                    quality: quality,
-                    durationSec: Int(round(breakTotalSec)),
-                    handsOffRatio: (ratio * 100).rounded() / 100,
-                    workedMinBefore: breakWorkedMinBefore,
-                    frontAppBundleId: breakFrontBundle,
-                    frontAppName: breakFrontName,
-                    sittingMinBefore: breakSittingMinBefore,
-                    settleDelaySec: Int(round(breakSettleDelaySec))
-                ))
-                if rec.breaks.count > 80 {
-                    rec.breaks.removeFirst(rec.breaks.count - 80)
-                }
+            if prevPhase == "resting" && (phase != "resting" || isPreview) && trackingBreak {
+                finalizeTrackedBreak(&rec, now: now, nowTs: nowTs, hour: hour, prevSnapshot: prevSnapshot, nextSnapshot: nextSnapshot, events: events)
             }
 
-            // 4. Waiting Activity (>=15m idle away)
+            // 4. Waiting Activity (>=15m idle away; do not falsely split sitting episode right after an in-chair break when minIdle < 900s)
             if phase == "waiting_activity" && !sensor.isMeetingActive {
-                if !wasAwayWaiting && prevPhase == "working" {
-                    wasAwayWaiting = true
-                    appendTimeline(&rec, now: now, kind: "away_reset", detail: "离座超 15m · 自动清零重算")
+                if minIdle >= 900 {
+                    if !wasAwayWaiting && prevPhase == "working" {
+                        wasAwayWaiting = true
+                        appendTimeline(&rec, now: now, kind: "away_reset", detail: "离座超 15m · 自动清零重算")
+                    }
+                    flushCognitiveWindowIfReady(&rec, now: now, nowTs: nowTs, forceClose: true, walkedAway: true)
+                    resetWristBurst(&rec, now: now, nowTs: nowTs)
+                    resetNeckSlouch(&rec, now: now, nowTs: nowTs)
+                    resetSittingEpisode(&rec, now: now, nowTs: nowTs, reason: "idle_15m")
+                    rec.hourly[hour].awayLockedSec += dt
                 }
-                flushCognitiveWindowIfReady(&rec, now: now, nowTs: nowTs, forceClose: true, walkedAway: true)
-                resetWristBurst(&rec, now: now, nowTs: nowTs)
-                resetNeckSlouch(&rec, now: now, nowTs: nowTs)
-                resetSittingEpisode(&rec, now: now, nowTs: nowTs, reason: "idle_15m")
-                rec.hourly[hour].awayLockedSec += dt
                 return
             }
             wasAwayWaiting = false

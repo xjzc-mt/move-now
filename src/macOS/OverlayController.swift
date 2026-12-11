@@ -129,7 +129,7 @@ final class OverlayController {
         if desiredKey == nil {
             removeSealedWakeMonitor()
             if activePresentationKey != nil {
-                hideAll(restoreFocus: true, peakEndFade: true, thawFrost: false)
+                hideAll(restoreFocus: true, peakEndFade: false, thawFrost: false, fastDismiss: true)
             }
             return
         }
@@ -228,13 +228,14 @@ final class OverlayController {
         }
 
         if peakEndFade || thawFrost {
+            // Single-layer composited window fade (no inner CSS .fading-out stripping):
+            // keeps warm backdrop and NSVisualEffectView locked together so naked gray frosted glass never flashes!
             hideGeneration += 1
             if thawFrost {
                 currentHosts.forEach { $0.startThaw() }
-            } else {
-                currentHosts.forEach { $0.prepareFadeOut() }
             }
             currentWindows.forEach { $0.ignoresMouseEvents = true }
+            let dur: TimeInterval = thawFrost ? 0.36 : 0.42
             var finished = false
             var retainedHosts: [WebViewHost]? = currentHosts
             let finalizeHide: @MainActor () -> Void = {
@@ -248,7 +249,7 @@ final class OverlayController {
                 _ = retainedHosts
             }
             NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.85
+                ctx.duration = dur
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 currentWindows.forEach { $0.animator().alphaValue = 0.0 }
             }, completionHandler: {
@@ -256,7 +257,7 @@ final class OverlayController {
                     finalizeHide()
                 }
             })
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + dur + 0.12) {
                 Task { @MainActor in
                     finalizeHide()
                 }
@@ -506,7 +507,11 @@ final class OverlayController {
             } else {
                 win.orderFrontRegardless()
                 if isPrimary {
-                    NSApp.activate(ignoringOtherApps: true)
+                    if #available(macOS 14.0, *) {
+                        NSApp.activate()
+                    } else {
+                        NSApp.activate(ignoringOtherApps: true)
+                    }
                     win.makeKeyAndOrderFront(nil)
                 }
                 NSAnimationContext.runAnimationGroup { ctx in
@@ -618,7 +623,7 @@ final class OverlayController {
         )
         configureFloatingPanel(panel, cornerRadius: 23, material: .hudWindow)
         panel.ignoresMouseEvents = true
-        panel.level = .statusBar
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
         panel.setFrame(frame, display: true)
         let host = attachWebView(to: panel, role: "toast", snapshotJSON: snapshotJSON)
         toastWindows.append(panel)

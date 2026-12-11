@@ -40,6 +40,8 @@ namespace MoveNow.Windows
             public int StatsCount { get; set; }
             public double WorkElapsedSec { get; set; }
             public double EyeWorkElapsedSec { get; set; }
+            public double SnoozeRemainingSec { get; set; }
+            public int ConsecutiveSnoozes { get; set; }
             public long LastSavedEpoch { get; set; }
         }
 
@@ -75,10 +77,18 @@ namespace MoveNow.Windows
             long nowEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             double restoredWorkSec = 0;
             double restoredEyeSec = 0;
-            if (sameDay && _persisted.LastSavedEpoch > 0 && (nowEpoch - _persisted.LastSavedEpoch) >= 0 && (nowEpoch - _persisted.LastSavedEpoch) < 900)
+            double restoredSnoozeSec = 0;
+            int restoredSnoozes = 0;
+            double elapsedOffSec = Math.Max(0, nowEpoch - _persisted.LastSavedEpoch);
+            if (sameDay && _persisted.LastSavedEpoch > 0 && (nowEpoch - _persisted.LastSavedEpoch) >= 0 && elapsedOffSec < 900)
             {
                 restoredWorkSec = Math.Max(0, _persisted.WorkElapsedSec);
                 restoredEyeSec = Math.Max(0, _persisted.EyeWorkElapsedSec);
+                if (_persisted.SnoozeRemainingSec > elapsedOffSec)
+                {
+                    restoredSnoozeSec = Math.Max(15, _persisted.SnoozeRemainingSec - elapsedOffSec);
+                    restoredSnoozes = Math.Max(1, _persisted.ConsecutiveSnoozes);
+                }
             }
             else if (fallbackWorkElapsedSec > 0)
             {
@@ -86,7 +96,7 @@ namespace MoveNow.Windows
             }
 
             string initScript =
-                "(function(){ var eng = MoveNowStateMachine.createEngine(" + settingsJson + ", { dayKey: '" + todayKey + "', todayBreakCount: " + restoredCount + ", workElapsedSec: " + restoredWorkSec.ToString(CultureInfo.InvariantCulture) + ", eyeWorkElapsedSec: " + restoredEyeSec.ToString(CultureInfo.InvariantCulture) + " }); globalThis.__moveNowEngine = eng; })();";
+                "(function(){ var eng = MoveNowStateMachine.createEngine(" + settingsJson + ", { dayKey: '" + todayKey + "', todayBreakCount: " + restoredCount + ", workElapsedSec: " + restoredWorkSec.ToString(CultureInfo.InvariantCulture) + ", eyeWorkElapsedSec: " + restoredEyeSec.ToString(CultureInfo.InvariantCulture) + ", snoozeRemainingSec: " + restoredSnoozeSec.ToString(CultureInfo.InvariantCulture) + ", consecutiveSnoozes: " + restoredSnoozes + " }); globalThis.__moveNowEngine = eng; })();";
             _js.Execute(initScript);
         }
 
@@ -179,6 +189,8 @@ namespace MoveNow.Windows
                 int? breakCount = snapshot["todayBreakCount"]?.Value<int?>();
                 double workSec = snapshot.Value<double?>("workElapsedSec") ?? 0;
                 double eyeSec = snapshot.Value<double?>("eyeWorkElapsedSec") ?? 0;
+                double snoozeRem = snapshot.Value<double?>("snoozeRemainingSec") ?? 0;
+                int consecSnoozes = snapshot.Value<int?>("consecutiveSnoozes") ?? 0;
                 string phase = snapshot.Value<string>("phase") ?? "working";
 
                 bool changedDayOrCount = !string.IsNullOrEmpty(dayKey) && breakCount.HasValue &&
@@ -191,6 +203,8 @@ namespace MoveNow.Windows
                     if (breakCount.HasValue) _persisted.StatsCount = breakCount.Value;
                     _persisted.WorkElapsedSec = workSec;
                     _persisted.EyeWorkElapsedSec = eyeSec;
+                    _persisted.SnoozeRemainingSec = snoozeRem;
+                    _persisted.ConsecutiveSnoozes = consecSnoozes;
                     if (!(phase == "waiting_activity" && workSec == 0))
                     {
                         _persisted.LastSavedEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -216,10 +230,14 @@ namespace MoveNow.Windows
                 int? breakCount = snap["todayBreakCount"]?.Value<int?>();
                 double workSec = snap.Value<double?>("workElapsedSec") ?? 0;
                 double eyeSec = snap.Value<double?>("eyeWorkElapsedSec") ?? 0;
+                double snoozeRem = snap.Value<double?>("snoozeRemainingSec") ?? 0;
+                int consecSnoozes = snap.Value<int?>("consecutiveSnoozes") ?? 0;
                 if (!string.IsNullOrEmpty(dayKey)) _persisted.StatsDay = dayKey;
                 if (breakCount.HasValue) _persisted.StatsCount = breakCount.Value;
                 _persisted.WorkElapsedSec = workSec;
                 _persisted.EyeWorkElapsedSec = eyeSec;
+                _persisted.SnoozeRemainingSec = snoozeRem;
+                _persisted.ConsecutiveSnoozes = consecSnoozes;
                 _persisted.LastSavedEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 SavePersisted();
             }

@@ -207,6 +207,7 @@ namespace MoveNow.Windows
 
         private bool _trackingBreak;
         private string _breakKind = "full";
+        private string _breakTriggerSource = "scheduled";
         private double _breakTotalSec;
         private double _breakHandsOffSec;
         private double _breakSettleDelaySec;
@@ -237,6 +238,7 @@ namespace MoveNow.Windows
         private double _prevModIdle = 999;
         private double _prevClickIdle = 999;
         private string _lastObservedFrontBundle = "";
+        private string _lastObservedFrontName = "";
         private string _lastObservedScreenId = "";
         private string _lastObservedDayKey = "";
         private readonly Dictionary<string, string> _appIconCache = new Dictionary<string, string>();
@@ -366,6 +368,185 @@ namespace MoveNow.Windows
             }
         }
 
+        private void BeginTrackedBreak(JObject prevSnapshot, JObject nextSnapshot, string frontBundleId, string frontAppName)
+        {
+            _trackingBreak = true;
+            _breakKind = nextSnapshot.Value<string>("breakKind") ?? "full";
+            _breakTriggerSource = nextSnapshot.Value<string>("breakTriggerSource") ?? "scheduled";
+            _breakTotalSec = 0;
+            _breakHandsOffSec = 0;
+            _breakSettleDelaySec = 0;
+            _breakHasSettled = false;
+            double prevWorked = prevSnapshot.Value<double?>("workElapsedSec")
+                ?? nextSnapshot.Value<double?>("workElapsedSec")
+                ?? 0;
+            _breakWorkedMinBefore = Math.Max(1, (int)Math.Round(prevWorked / 60.0));
+            _breakSittingMinBefore = Math.Max(_breakWorkedMinBefore, (int)Math.Round(_currentSittingStreakSec / 60.0));
+            bool validFront = !string.IsNullOrEmpty(frontBundleId) && !IgnoredIds.Contains(frontBundleId);
+            _breakFrontBundle = validFront ? frontBundleId : _lastObservedFrontBundle;
+            _breakFrontName = validFront ? frontAppName : _lastObservedFrontName;
+        }
+
+        private void RecordPreAlertSnooze(DailyRecord rec, DateTime now, long nowTs, int hour, JObject prevSnapshot, List<EngineEvent> events, string frontBundleId, string frontAppName)
+        {
+            var snoozeEv = events.FirstOrDefault(e => e.Type == "snoozed");
+            string kind = snoozeEv?.Payload?.Value<string>("breakKind")
+                ?? prevSnapshot.Value<string>("pendingBreakKind")
+                ?? "full";
+            double prevWorked = prevSnapshot.Value<double?>("workElapsedSec") ?? 0;
+            int workedMin = Math.Max(1, (int)Math.Round(prevWorked / 60.0));
+            int sitMin = Math.Max(workedMin, (int)Math.Round(_currentSittingStreakSec / 60.0));
+            bool validFront = !string.IsNullOrEmpty(frontBundleId) && !IgnoredIds.Contains(frontBundleId);
+            string effBundle = validFront ? frontBundleId : _lastObservedFrontBundle;
+            string effName = validFront ? frontAppName : _lastObservedFrontName;
+
+            _sitEpSnoozes += 1;
+            if (!string.IsNullOrEmpty(effBundle))
+            {
+                var st = GetOrCreateApp(rec, effBundle, effName, "");
+                st.SnoozeCount += 1;
+            }
+            string appSuffix = string.IsNullOrEmpty(effName) ? "" : $"（{effName}）";
+            AppendTimeline(rec, now, "snooze", $"先忙完这阵{appSuffix}");
+            rec.Breaks.Add(new BreakRecord
+            {
+                Ts = nowTs,
+                Hour = hour,
+                Kind = kind,
+                Quality = "snoozed",
+                DurationSec = 0,
+                HandsOffRatio = 0,
+                WorkedMinBefore = workedMin,
+                FrontAppBundleId = effBundle,
+                FrontAppName = effName,
+                SittingMinBefore = sitMin,
+                SettleDelaySec = 0
+            });
+            if (rec.Breaks.Count > 80) rec.Breaks.RemoveRange(0, rec.Breaks.Count - 80);
+        }
+
+        private void FinalizeTrackedBreak(DailyRecord rec, DateTime now, long nowTs, int hour, JObject prevSnapshot, JObject nextSnapshot, List<EngineEvent> events)
+        {
+            if (!_trackingBreak) return;
+            _trackingBreak = false;
+            string phase = nextSnapshot.Value<string>("phase") ?? "working";
+            bool quietPending = nextSnapshot.Value<bool?>("quietSealPending") ?? false;
+            bool enteredSeal = events.Any(e => e.Type == "enter_sealed_mode") || (phase == "sealed" && !quietPending);
+            bool wasSnoozed = events.Any(e => e.Type == "snoozed");
+            double prevBreakRem = prevSnapshot.Value<double?>("breakRemainingSec") ?? 0;
+            bool wasSkipped = events.Any(e => e.Type == "break_skipped") || (_breakTotalSec < 8.0 && prevBreakRem > 5.0);
+
+            if (_breakTriggerSource == "manual" && !enteredSeal && (wasSnoozed || wasSkipped))
+            {
+                if (_breakTotalSec < 10.0)
+                {
+                    rec.Hourly[hour].RestSec = Math.Max(0, rec.Hourly[hour].RestSec - _breakTotalSec);
+                }
+                return;
+            }
+
+            double ratio = _breakTotalSec > 0 ? Math.Min(1.0, _breakHandsOffSec / _breakTotalSec) : 1.0;
+            string quality;
+            if (enteredSeal)
+            {
+                quality = "away_seal";
+                _activeSealBreakStartTs = nowTs - (long)Math.Round(_breakTotalSec);
+                ResetSittingEpisode(rec, now, nowTs, "away_seal");
+            }
+            else if (wasSnoozed)
+            {
+                quality = "snoozed";
+                _sitEpSnoozes += 1;
+            }
+            else if (wasSkipped)
+            {
+                quality = "skipped";
+                _sitEpSnoozes += 1;
+            }
+            else if (ratio >= 0.72)
+            {
+                quality = "hands_off";
+                _sitEpInPlaceBreaks += 1;
+            }
+            else
+            {
+                quality = "restless";
+                _sitEpInPlaceBreaks += 1;
+            }
+
+            if (quality == "snoozed" || quality == "skipped")
+            {
+                if (!string.IsNullOrEmpty(_breakFrontBundle))
+                {
+                    var st = GetOrCreateApp(rec, _breakFrontBundle, _breakFrontName, "");
+                    if (quality == "snoozed") st.SnoozeCount += 1;
+                    else st.SkipCount += 1;
+                }
+                string appSuffix = string.IsNullOrEmpty(_breakFrontName) ? "" : $"（{_breakFrontName}）";
+                AppendTimeline(rec, now, "snooze", quality == "snoozed" ? $"先忙完这阵{appSuffix}" : $"跳过本轮休息{appSuffix}");
+            }
+            else
+            {
+                string qText = enteredSeal ? "离座封存回血" : (quality == "hands_off" ? "完成原位松手放松" : "半松手轻度小憩");
+                AppendTimeline(rec, now, "break_done", $"{qText} {(int)Math.Round(_breakTotalSec)}s");
+            }
+
+            rec.Breaks.Add(new BreakRecord
+            {
+                Ts = nowTs,
+                Hour = hour,
+                Kind = _breakKind,
+                Quality = quality,
+                DurationSec = (int)Math.Round(_breakTotalSec),
+                HandsOffRatio = Math.Round(ratio * 100.0) / 100.0,
+                WorkedMinBefore = _breakWorkedMinBefore,
+                FrontAppBundleId = _breakFrontBundle,
+                FrontAppName = _breakFrontName,
+                SittingMinBefore = _breakSittingMinBefore,
+                SettleDelaySec = (int)Math.Round(_breakSettleDelaySec)
+            });
+            if (rec.Breaks.Count > 80) rec.Breaks.RemoveRange(0, rec.Breaks.Count - 80);
+        }
+
+        public void RecordActionTransition(SensorReading sensor, JObject prevSnapshot, JObject nextSnapshot, List<EngineEvent> events)
+        {
+            DateTime now = DateTime.Now;
+            int hour = Math.Max(0, Math.Min(23, now.Hour));
+            long nowTs = new DateTimeOffset(now).ToUnixTimeSeconds();
+            string dayKey = nextSnapshot.Value<string>("dayKey") ?? sensor?.DayKey ?? now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            string prevPhase = prevSnapshot.Value<string>("phase") ?? "working";
+            string nextPhase = nextSnapshot.Value<string>("phase") ?? "working";
+            bool prevIsPreview = prevSnapshot.Value<bool?>("isPreview") ?? false;
+            bool nextIsPreview = nextSnapshot.Value<bool?>("isPreview") ?? false;
+            string frontBundle = sensor?.FrontAppBundleId ?? _lastObservedFrontBundle;
+            string frontName = sensor?.FrontAppName ?? _lastObservedFrontName;
+
+            var rec = GetOrCreateDay(dayKey);
+            if (_trackingBreak && (nextPhase != "resting" || nextIsPreview || events.Any(e => e.Type == "show_break")))
+            {
+                FinalizeTrackedBreak(rec, now, nowTs, hour, prevSnapshot, nextSnapshot, events);
+            }
+            else if (prevPhase == "pre_alert" && !prevIsPreview && events.Any(e => e.Type == "snoozed"))
+            {
+                RecordPreAlertSnooze(rec, now, nowTs, hour, prevSnapshot, events, frontBundle, frontName);
+            }
+
+            if (nextPhase == "resting" && !nextIsPreview && !_trackingBreak)
+            {
+                BeginTrackedBreak(prevSnapshot, nextSnapshot, frontBundle, frontName);
+            }
+
+            if (prevPhase == "sealed" && nextPhase != "sealed" && _activeSealBreakStartTs > 0)
+            {
+                if (rec.Breaks.Count > 0 && rec.Breaks[rec.Breaks.Count - 1].Quality == "away_seal")
+                {
+                    int fullAway = (int)Math.Max(rec.Breaks[rec.Breaks.Count - 1].DurationSec, nowTs - _activeSealBreakStartTs);
+                    if (fullAway <= 4 * 3600) rec.Breaks[rec.Breaks.Count - 1].AwaySec = fullAway;
+                }
+                _activeSealBreakStartTs = 0;
+            }
+        }
+
         public void RecordTick(SensorReading sensor, JObject prevSnapshot, JObject nextSnapshot, List<EngineEvent> events)
         {
             double dt = Math.Max(0.05, Math.Min(10.0, sensor.DtSec));
@@ -406,6 +587,7 @@ namespace MoveNow.Windows
                     _cogWinSwitches += 1;
                 }
                 _lastObservedFrontBundle = sensor.FrontAppBundleId;
+                _lastObservedFrontName = sensor.FrontAppName;
                 _currentAppSittingSec = 0;
             }
 
@@ -453,7 +635,8 @@ namespace MoveNow.Windows
             }
 
             bool quietSealPending = nextSnapshot.Value<bool?>("quietSealPending") ?? false;
-            if ((phase == "resting" || phase == "sealed") && !quietSealPending)
+            bool isPreview = nextSnapshot.Value<bool?>("isPreview") ?? false;
+            if ((phase == "resting" || phase == "sealed") && !quietSealPending && !isPreview)
             {
                 rec.Hourly[hour].RestSec += dt;
                 ResetWristBurst(rec, now, nowTs);
@@ -461,17 +644,7 @@ namespace MoveNow.Windows
                 {
                     if (!_trackingBreak)
                     {
-                        _trackingBreak = true;
-                        _breakKind = nextSnapshot.Value<string>("breakKind") ?? "full";
-                        _breakTotalSec = 0;
-                        _breakHandsOffSec = 0;
-                        _breakSettleDelaySec = 0;
-                        _breakHasSettled = false;
-                        double prevWorked = prevSnapshot.Value<double?>("workElapsedSec") ?? 0;
-                        _breakWorkedMinBefore = Math.Max(1, (int)Math.Round(prevWorked / 60.0));
-                        _breakSittingMinBefore = Math.Max(_breakWorkedMinBefore, (int)Math.Round(_currentSittingStreakSec / 60.0));
-                        _breakFrontBundle = sensor.FrontAppBundleId;
-                        _breakFrontName = sensor.FrontAppName;
+                        BeginTrackedBreak(prevSnapshot, nextSnapshot, sensor.FrontAppBundleId, sensor.FrontAppName);
                     }
                     _breakTotalSec += dt;
                     bool handsOffPaused = nextSnapshot.Value<bool?>("handsOffPaused") ?? false;
@@ -542,85 +715,25 @@ namespace MoveNow.Windows
                 if (rec.Breaks.Count > 80) rec.Breaks.RemoveRange(0, rec.Breaks.Count - 80);
             }
 
-            if (prevPhase == "resting" && phase != "resting" && _trackingBreak)
+            if (prevPhase == "resting" && (phase != "resting" || isPreview) && _trackingBreak)
             {
-                _trackingBreak = false;
-                bool enteredSeal = events.Any(e => e.Type == "enter_sealed_mode") || phase == "sealed";
-                double ratio = _breakTotalSec > 0 ? Math.Min(1.0, _breakHandsOffSec / _breakTotalSec) : 1.0;
-                double snoozeRem = nextSnapshot.Value<double?>("snoozeRemainingSec") ?? 0;
-                double prevBreakRem = prevSnapshot.Value<double?>("breakRemainingSec") ?? 0;
-                string quality;
-                if (enteredSeal)
-                {
-                    quality = "away_seal";
-                    _activeSealBreakStartTs = nowTs - (long)Math.Round(_breakTotalSec);
-                    ResetSittingEpisode(rec, now, nowTs, "away_seal");
-                }
-                else if (events.Any(e => e.Type == "snoozed") || snoozeRem > 0)
-                {
-                    quality = "snoozed";
-                    _sitEpSnoozes += 1;
-                }
-                else if (_breakTotalSec < 8.0 && prevBreakRem > 5.0)
-                {
-                    quality = "skipped";
-                    _sitEpSnoozes += 1;
-                }
-                else if (ratio >= 0.72)
-                {
-                    quality = "hands_off";
-                    _sitEpInPlaceBreaks += 1;
-                }
-                else
-                {
-                    quality = "restless";
-                    _sitEpInPlaceBreaks += 1;
-                }
-
-                if (quality == "snoozed" || quality == "skipped")
-                {
-                    if (!string.IsNullOrEmpty(_breakFrontBundle))
-                    {
-                        var st = GetOrCreateApp(rec, _breakFrontBundle, _breakFrontName, "");
-                        if (quality == "snoozed") st.SnoozeCount += 1;
-                        else st.SkipCount += 1;
-                    }
-                    AppendTimeline(rec, now, "snooze", quality == "snoozed" ? $"先忙完这阵（{_breakFrontName}）" : $"跳过本轮休息（{_breakFrontName}）");
-                }
-                else
-                {
-                    string qText = enteredSeal ? "离座封存回血" : (quality == "hands_off" ? "完成原位松手放松" : "半松手轻度小憩");
-                    AppendTimeline(rec, now, "break_done", $"{qText} {(int)Math.Round(_breakTotalSec)}s");
-                }
-
-                rec.Breaks.Add(new BreakRecord
-                {
-                    Ts = nowTs,
-                    Hour = hour,
-                    Kind = _breakKind,
-                    Quality = quality,
-                    DurationSec = (int)Math.Round(_breakTotalSec),
-                    HandsOffRatio = Math.Round(ratio * 100.0) / 100.0,
-                    WorkedMinBefore = _breakWorkedMinBefore,
-                    FrontAppBundleId = _breakFrontBundle,
-                    FrontAppName = _breakFrontName,
-                    SittingMinBefore = _breakSittingMinBefore,
-                    SettleDelaySec = (int)Math.Round(_breakSettleDelaySec)
-                });
-                if (rec.Breaks.Count > 80) rec.Breaks.RemoveRange(0, rec.Breaks.Count - 80);
+                FinalizeTrackedBreak(rec, now, nowTs, hour, prevSnapshot, nextSnapshot, events);
             }
 
             if (phase == "waiting_activity" && !sensor.IsMeetingActive)
             {
-                if (!_wasAwayWaiting && prevPhase == "working")
+                if (minIdle >= 900)
                 {
-                    _wasAwayWaiting = true;
-                    AppendTimeline(rec, now, "away_reset", "离座超 15m · 自动清零重算");
+                    if (!_wasAwayWaiting && prevPhase == "working")
+                    {
+                        _wasAwayWaiting = true;
+                        AppendTimeline(rec, now, "away_reset", "离座超 15m · 自动清零重算");
+                    }
+                    FlushCognitiveWindow(rec, now, nowTs, true, true);
+                    ResetWristBurst(rec, now, nowTs);
+                    ResetSittingEpisode(rec, now, nowTs, "idle_15m");
+                    rec.Hourly[hour].AwayLockedSec += dt;
                 }
-                FlushCognitiveWindow(rec, now, nowTs, true, true);
-                ResetWristBurst(rec, now, nowTs);
-                ResetSittingEpisode(rec, now, nowTs, "idle_15m");
-                rec.Hourly[hour].AwayLockedSec += dt;
                 return;
             }
             _wasAwayWaiting = false;

@@ -145,21 +145,29 @@
       : (settings.rhythmPreset === 'custom' ? settings.customWorkMinutes * 60 : CONSTANTS.GOLDEN_WORK_SEC);
     const rawInitWorkSec = Math.max(0, Number(opts.workElapsedSec) || 0);
     const rawInitEyeSec = Math.max(0, Number(opts.eyeWorkElapsedSec) || 0);
+    const rawInitSnoozeSec = Math.max(0, Number(opts.snoozeRemainingSec) || 0);
+    const initSnoozeSec = rawInitSnoozeSec > 0 ? Math.min(rawInitSnoozeSec, 120 * 60) : 0;
+    const initConsecutiveSnoozes = initSnoozeSec > 0
+      ? Math.max(1, Math.min(CONSTANTS.MAX_CONSECUTIVE_SNOOZES - 1, Math.round(Number(opts.consecutiveSnoozes) || 1)))
+      : 0;
 
     const state = {
       phase: 'working', // 'working' | 'typing_deferral' | 'pre_alert' | 'resting' | 'waiting_return' | 'waiting_activity'
       dayKey: opts.dayKey || currentDayKey(),
       todayBreakCount: Math.max(0, Math.round(Number(opts.todayBreakCount) || 0)),
-      consecutiveSnoozes: 0,
-      mood: 'calm', // 'calm' | 'refreshed' | 'tired'
+      consecutiveSnoozes: initConsecutiveSnoozes,
+      mood: initConsecutiveSnoozes > 0 ? 'tired' : 'calm', // 'calm' | 'refreshed' | 'tired'
       refreshedUntilSec: 0,
 
       // Work timers
-      workElapsedSec: rawInitWorkSec > 0 ? Math.min(rawInitWorkSec, Math.max(0, initTargetWorkSec - 10)) : 0,
+      workElapsedSec: rawInitWorkSec > 0
+        ? (initSnoozeSec > 0 ? rawInitWorkSec : Math.min(rawInitWorkSec, Math.max(0, initTargetWorkSec - 10)))
+        : 0,
       eyeWorkElapsedSec: rawInitEyeSec > 0 ? Math.min(rawInitEyeSec, CONSTANTS.DUAL_EYE_WORK_SEC - 10) : 0,
       workExtensionSec: 0,
       eyeExtensionSec: 0,
-      snoozeRemainingSec: 0, // >0 during 20-min "先忙完这阵" focus deferral window
+      snoozeRemainingSec: initSnoozeSec, // >0 during 20-min "先忙完这阵" focus deferral window (full break)
+      eyeSnoozeRemainingSec: 0,          // >0 during 20-min deferral of dual-rhythm 20m eye_rest card
       dndRemainingSec: 0,    // >0 during timed Do Not Disturb
       dndUntilTomorrow: false,
       dndSelectedPreset: '60', // '30' | '60' | '120' | 'today'
@@ -258,6 +266,7 @@
       state.workExtensionSec = 0;
       state.eyeExtensionSec = 0;
       state.snoozeRemainingSec = 0;
+      state.eyeSnoozeRemainingSec = 0;
       state.typingDeferralElapsedSec = 0;
     }
 
@@ -398,7 +407,7 @@
           // Eye rest resets only the 20m eye timer, preserves main 60m work progress
           state.eyeWorkElapsedSec = 0;
           state.eyeExtensionSec = 0;
-          state.snoozeRemainingSec = 0;
+          state.eyeSnoozeRemainingSec = 0;
         }
       }
 
@@ -774,7 +783,8 @@
       // "先忙完这阵" (20-min zero-nag focus deferral):
       // If user stops all input for >= 4 minutes (and is not in meeting/avoiding), gently fade into sealed away mode!
       const fullInputIdle = Math.min(keyIdle, mouseIdle, clickIdle, scrollIdle);
-      if (state.snoozeRemainingSec > 0 && !state.avoiding && fullInputIdle >= CONSTANTS.BUSY_AWAY_SEAL_IDLE_SEC) {
+      const anyBusyDeferActive = state.snoozeRemainingSec > 0 || state.eyeSnoozeRemainingSec > 0;
+      if (anyBusyDeferActive && !state.avoiding && fullInputIdle >= CONSTANTS.BUSY_AWAY_SEAL_IDLE_SEC) {
         state.idlePaused = false;
         if (settings.autoSealOnAway) {
           enterQuietGentleSeal(events);
@@ -797,7 +807,7 @@
       // 1) Genuine away (>= 15m idle): user left desk long enough -> reset work timer
       if (minIdle >= CONSTANTS.IDLE_RESET_THRESHOLD_SEC) {
         state.idlePaused = false;
-        if (state.workElapsedSec > 0 || state.eyeWorkElapsedSec > 0 || state.snoozeRemainingSec > 0) {
+        if (state.workElapsedSec > 0 || state.eyeWorkElapsedSec > 0 || state.snoozeRemainingSec > 0 || state.eyeSnoozeRemainingSec > 0) {
           resetWorkTimers();
           state.consecutiveSnoozes = 0;
           state.phase = 'waiting_activity';
@@ -825,9 +835,12 @@
       // "先忙完这阵" focus window progression (up to 20 min uninterrupted while working)
       if (state.snoozeRemainingSec > 0) {
         state.workElapsedSec += dt;
+        if (state.eyeSnoozeRemainingSec > 0) {
+          state.eyeSnoozeRemainingSec = Math.max(0, state.eyeSnoozeRemainingSec - dt);
+        }
         state.snoozeRemainingSec = Math.max(0, state.snoozeRemainingSec - dt);
         if (state.snoozeRemainingSec === 0) {
-          triggerBreakOrDefer(state.pendingBreakKind || 'full', keyIdle, events);
+          triggerBreakOrDefer('full', keyIdle, events);
         }
         state.mood = computeMood();
         return getSnapshotWithEvents(events);
@@ -836,6 +849,9 @@
       // Regular work timer advance
       state.workElapsedSec += dt;
       if (settings.rhythmPreset === 'dual') {
+        if (state.eyeSnoozeRemainingSec > 0) {
+          state.eyeSnoozeRemainingSec = Math.max(0, state.eyeSnoozeRemainingSec - dt);
+        }
         state.eyeWorkElapsedSec += dt;
       }
 
@@ -885,8 +901,27 @@
         return getSnapshotWithEvents(events);
       }
 
+      const activeKind = state.phase === 'pre_alert' ? (state.pendingBreakKind || 'full') : (state.breakKind || 'full');
+      if (activeKind === 'eye_rest') {
+        // Deferring a 20m dual-rhythm eye_rest card resets the 20m eye timer without burning full-break strikes or blocking the 60m full break
+        events.push({ type: 'snoozed', breakKind: 'eye_rest' });
+        events.push({
+          type: 'hide_overlay',
+          restoreFocus: true,
+          peakEndFade: false,
+          fastDismiss: true
+        });
+        state.eyeWorkElapsedSec = 0;
+        state.eyeExtensionSec = 0;
+        state.eyeSnoozeRemainingSec = CONSTANTS.BUSY_DEFER_MAX_SEC;
+        state.phase = 'working';
+        state.mood = computeMood();
+        events.push({ type: 'state_changed' });
+        return getSnapshotWithEvents(events);
+      }
+
       state.consecutiveSnoozes += 1;
-      events.push({ type: 'snoozed' });
+      events.push({ type: 'snoozed', breakKind: 'full' });
       events.push({
         type: 'hide_overlay',
         restoreFocus: true,
@@ -967,17 +1002,30 @@
     }
 
     function skipCurrentBreak(events) {
-      if (state.breakTriggerSource !== 'manual') {
+      const wasManual = state.breakTriggerSource === 'manual';
+      events.push({
+        type: 'break_skipped',
+        breakTriggerSource: state.breakTriggerSource
+      });
+      if (!wasManual) {
         if (state.breakKind === 'full') {
           resetWorkTimers();
         } else {
           state.eyeWorkElapsedSec = 0;
           state.eyeExtensionSec = 0;
-          state.snoozeRemainingSec = 0;
+          state.eyeSnoozeRemainingSec = 0;
         }
         state.consecutiveSnoozes = 0;
+      } else {
+        const targetWorkSec = getTargetWorkSec() + state.workExtensionSec;
+        if (!isDndActive() && state.workElapsedSec >= targetWorkSec && state.snoozeRemainingSec <= 0) {
+          state.snoozeRemainingSec = CONSTANTS.BUSY_DEFER_MAX_SEC;
+        }
       }
       finishOverlayAndWaitForActivity(events, false, false, true);
+      if (wasManual && state.workElapsedSec > 0) {
+        state.phase = 'working';
+      }
       events.push({ type: 'state_changed' });
     }
 
@@ -1037,7 +1085,7 @@
       }
       if (state.phase === 'pre_alert' || state.phase === 'typing_deferral') {
         state.phase = 'working';
-        events.push({ type: 'hide_overlay', restoreFocus: true, peakEndFade: true });
+        events.push({ type: 'hide_overlay', restoreFocus: true, peakEndFade: false, fastDismiss: true });
       }
     }
 
@@ -1058,7 +1106,7 @@
       if (state.phase === 'pre_alert' || state.phase === 'typing_deferral') {
         state.phase = 'working';
         state.typingDeferralElapsedSec = 0;
-        events.push({ type: 'hide_overlay', restoreFocus: true, peakEndFade: true });
+        events.push({ type: 'hide_overlay', restoreFocus: true, peakEndFade: false, fastDismiss: true });
       }
       if (state.snoozeRemainingSec > 0) {
         state.snoozeRemainingSec = Math.min(state.snoozeRemainingSec + extraSec, 120 * 60);
@@ -1076,7 +1124,7 @@
     function resetCurrentCycle() {
       const events = [];
       if (state.phase === 'pre_alert' || state.phase === 'typing_deferral') {
-        events.push({ type: 'hide_overlay', restoreFocus: true, peakEndFade: true });
+        events.push({ type: 'hide_overlay', restoreFocus: true, peakEndFade: false, fastDismiss: true });
       }
       if (!isProtectedOverlayPhase()) {
         state.phase = 'working';
@@ -1207,6 +1255,8 @@
         preAlertRemainingSec: state.preAlertRemainingSec,
         preAlertMessage: Actions.getPreAlertCopy(settings.theme, state.preAlertRemainingSec, state.preAlertVariant),
         breakKind: state.breakKind,
+        pendingBreakKind: state.pendingBreakKind,
+        breakTriggerSource: state.breakTriggerSource,
         presentationMode: state.presentationMode,
         activeNatureStyle: resolvedNatureStyle,
         breakDurationSec: state.breakDurationSec,

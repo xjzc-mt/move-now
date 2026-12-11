@@ -643,26 +643,14 @@ body.is-secondary-screen .sealed-roaming-canvas {
 }
 
 .fs-footer {
-  margin-top: 12px;
+  margin-top: 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-}
-
-.fs-snooze {
-  height: 36px;
-  padding: 0 18px;
-  font-size: 13px;
-  background: var(--surface);
-  border: 1px solid var(--surface-border);
-}
-
-.fs-snooze:hover {
-  background: var(--surface-hover);
 }
 
 .fs-escape-note {
+  min-height: 18px;
   font-size: 12px;
   color: var(--ink-faint);
   transition: color 0.25s ease;

@@ -28,6 +28,10 @@ private final class WeakScriptHandler: NSObject, WKScriptMessageHandler {
 private final class HostWebView: WKWebView {
     var dragTopBarHeight: CGFloat = 0
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        return true
+    }
+
     override func mouseDown(with event: NSEvent) {
         if dragTopBarHeight > 0, let win = self.window {
             let pt = convert(event.locationInWindow, from: nil)

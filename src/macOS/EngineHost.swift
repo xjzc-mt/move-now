@@ -24,6 +24,8 @@ final class EngineHost {
     private let statsCountKey = "MoveNow.stats.count"
     private let statsWorkElapsedKey = "MoveNow.stats.workElapsedSec"
     private let statsEyeElapsedKey = "MoveNow.stats.eyeElapsedSec"
+    private let statsSnoozeRemainingKey = "MoveNow.stats.snoozeRemainingSec"
+    private let statsConsecutiveSnoozesKey = "MoveNow.stats.consecutiveSnoozes"
     private let statsSavedEpochKey = "MoveNow.stats.savedEpoch"
     private var lastPersistUptime: TimeInterval = 0
 
@@ -64,9 +66,17 @@ final class EngineHost {
         let savedEpoch = defaults.double(forKey: statsSavedEpochKey)
         var restoredWorkSec: Double = 0
         var restoredEyeSec: Double = 0
-        if sameDay && savedEpoch > 0 && (nowEpoch - savedEpoch) >= 0 && (nowEpoch - savedEpoch) < 900 {
+        var restoredSnoozeSec: Double = 0
+        var restoredSnoozes: Int = 0
+        let elapsedOffSec = max(0, nowEpoch - savedEpoch)
+        if sameDay && savedEpoch > 0 && (nowEpoch - savedEpoch) >= 0 && elapsedOffSec < 900 {
             restoredWorkSec = max(0, defaults.double(forKey: statsWorkElapsedKey))
             restoredEyeSec = max(0, defaults.double(forKey: statsEyeElapsedKey))
+            let savedSnooze = defaults.double(forKey: statsSnoozeRemainingKey)
+            if savedSnooze > elapsedOffSec {
+                restoredSnoozeSec = max(15, savedSnooze - elapsedOffSec)
+                restoredSnoozes = max(1, defaults.integer(forKey: statsConsecutiveSnoozesKey))
+            }
         } else if fallbackWorkElapsedSec > 0 {
             restoredWorkSec = fallbackWorkElapsedSec
         }
@@ -77,7 +87,9 @@ final class EngineHost {
                 dayKey: '\(todayKey)',
                 todayBreakCount: \(restoredCount),
                 workElapsedSec: \(restoredWorkSec),
-                eyeWorkElapsedSec: \(restoredEyeSec)
+                eyeWorkElapsedSec: \(restoredEyeSec),
+                snoozeRemainingSec: \(restoredSnoozeSec),
+                consecutiveSnoozes: \(restoredSnoozes)
             });
             globalThis.__moveNowEngine = engine;
             return engine;
@@ -172,8 +184,12 @@ final class EngineHost {
         }
         let workSec = (snapshot["workElapsedSec"] as? Double) ?? 0
         let eyeSec = (snapshot["eyeWorkElapsedSec"] as? Double) ?? 0
+        let snoozeRem = (snapshot["snoozeRemainingSec"] as? Double) ?? 0
+        let consecSnoozes = (snapshot["consecutiveSnoozes"] as? Int) ?? 0
         defaults.set(workSec, forKey: statsWorkElapsedKey)
         defaults.set(eyeSec, forKey: statsEyeElapsedKey)
+        defaults.set(snoozeRem, forKey: statsSnoozeRemainingKey)
+        defaults.set(consecSnoozes, forKey: statsConsecutiveSnoozesKey)
         let locked = (snapshot["phase"] as? String) == "waiting_activity" && workSec == 0
         if !locked {
             defaults.set(Date().timeIntervalSince1970, forKey: statsSavedEpochKey)

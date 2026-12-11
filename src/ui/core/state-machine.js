@@ -174,6 +174,7 @@
 
       // Active break & Stage-2 Sealed Mode
       breakKind: 'full',
+      breakTriggerSource: 'scheduled', // 'scheduled' | 'manual' | 'preview'
       presentationMode: 'fullscreen', // 'fullscreen' | 'corner_card' | 'edge_glow'
       activeNatureStyle: 'sunlight',  // 'sunlight' | 'mist' | 'frost'
       natureAutoIndex: 0,
@@ -282,6 +283,7 @@
         settings.reminderMode === 'fullscreen_preview';
 
       if (shouldPreAlert) {
+        state.breakTriggerSource = triggerSource || 'scheduled';
         state.phase = 'pre_alert';
         state.preAlertRemainingSec = settings.preAlertSeconds || CONSTANTS.PRE_ALERT_SEC;
         state.preAlertVariant = Math.floor(randomFn() * 10);
@@ -291,7 +293,7 @@
           message: Actions.getPreAlertCopy(settings.theme, state.preAlertRemainingSec, state.preAlertVariant)
         });
       } else {
-        enterResting(kind, false, events);
+        enterResting(kind, false, events, triggerSource || 'scheduled');
       }
     }
 
@@ -339,7 +341,7 @@
       state.lastKeepAwakeMode = nextMode;
     }
 
-    function enterResting(kind, isPreview, events) {
+    function enterResting(kind, isPreview, events, triggerSource) {
       state.awaySessionActive = false;
       state.awayElapsedSec = 0;
       state.quietSealPending = false;
@@ -347,6 +349,7 @@
       syncKeepAwakeTransition(events);
       state.breakKind = kind;
       state.isPreview = Boolean(isPreview);
+      state.breakTriggerSource = isPreview ? 'preview' : (triggerSource || 'scheduled');
       state.presentationMode = isPreview
         ? getPresentationForBreak('full')
         : getPresentationForBreak(kind);
@@ -427,7 +430,7 @@
       finishOverlayAndWaitForActivity(events, true, false);
     }
 
-    function finishOverlayAndWaitForActivity(events, peakEndFade, wakeSeal) {
+    function finishOverlayAndWaitForActivity(events, peakEndFade, wakeSeal, fastDismiss) {
       state.isPreview = false;
       state.quietSealPending = false;
       state.handsOffPaused = false;
@@ -446,7 +449,8 @@
       events.push({
         type: 'hide_overlay',
         restoreFocus: true,
-        peakEndFade: Boolean(peakEndFade),
+        peakEndFade: Boolean(peakEndFade) && !fastDismiss,
+        fastDismiss: Boolean(fastDismiss),
         wakeSeal: Boolean(wakeSeal),
         thawFrost: Boolean(wakeSeal)
       });
@@ -706,7 +710,7 @@
         } else {
           state.preAlertRemainingSec = Math.max(0, state.preAlertRemainingSec - dt);
           if (state.preAlertRemainingSec <= 0) {
-            enterResting(state.pendingBreakKind, false, events);
+            enterResting(state.pendingBreakKind, false, events, state.breakTriggerSource || 'scheduled');
           } else {
             events.push({ type: 'update_overlay' });
           }
@@ -867,16 +871,28 @@
         return getSnapshotWithEvents(events);
       }
 
-      // Preview snooze or manual break during active DND simply closes cleanly without counting snooze strikes
-      if (state.isPreview || isDndActive()) {
-        finishOverlayAndWaitForActivity(events, true);
+      // Preview, active DND, or a user-initiated manual break:
+      // clicking "先忙完这阵" simply dismisses the overlay crisply back to work without counting strikes or forcing 1h DND!
+      if (state.isPreview || isDndActive() || state.breakTriggerSource === 'manual') {
+        const targetWorkSec = getTargetWorkSec() + state.workExtensionSec;
+        if (!state.isPreview && !isDndActive() && state.workElapsedSec >= targetWorkSec && state.snoozeRemainingSec <= 0) {
+          state.snoozeRemainingSec = CONSTANTS.BUSY_DEFER_MAX_SEC;
+        }
+        finishOverlayAndWaitForActivity(events, false, false, true);
         state.phase = 'working';
+        state.mood = computeMood();
+        events.push({ type: 'state_changed' });
         return getSnapshotWithEvents(events);
       }
 
       state.consecutiveSnoozes += 1;
       events.push({ type: 'snoozed' });
-      events.push({ type: 'hide_overlay', restoreFocus: true, peakEndFade: true });
+      events.push({
+        type: 'hide_overlay',
+        restoreFocus: true,
+        peakEndFade: false,
+        fastDismiss: true
+      });
 
       if (state.consecutiveSnoozes >= CONSTANTS.MAX_CONSECUTIVE_SNOOZES) {
         // Fogg Model graceful retreat: 2nd "先忙完这阵" auto-enables 1h DND without nagging a 3rd time
@@ -919,7 +935,7 @@
         return getSnapshotWithEvents(events);
       }
       if (state.isPreview) {
-        finishOverlayAndWaitForActivity(events, true);
+        finishOverlayAndWaitForActivity(events, false, false, true);
         state.phase = 'working';
         return getSnapshotWithEvents(events);
       }
@@ -951,15 +967,17 @@
     }
 
     function skipCurrentBreak(events) {
-      if (state.breakKind === 'full') {
-        resetWorkTimers();
-      } else {
-        state.eyeWorkElapsedSec = 0;
-        state.eyeExtensionSec = 0;
-        state.snoozeRemainingSec = 0;
+      if (state.breakTriggerSource !== 'manual') {
+        if (state.breakKind === 'full') {
+          resetWorkTimers();
+        } else {
+          state.eyeWorkElapsedSec = 0;
+          state.eyeExtensionSec = 0;
+          state.snoozeRemainingSec = 0;
+        }
+        state.consecutiveSnoozes = 0;
       }
-      state.consecutiveSnoozes = 0;
-      finishOverlayAndWaitForActivity(events, true);
+      finishOverlayAndWaitForActivity(events, false, false, true);
       events.push({ type: 'state_changed' });
     }
 
@@ -976,9 +994,9 @@
         }
       }
       if (!isPreview && state.phase === 'pre_alert') {
-        enterResting(state.pendingBreakKind || 'full', false, events);
+        enterResting(state.pendingBreakKind || 'full', false, events, state.breakTriggerSource || 'scheduled');
       } else {
-        enterResting('full', isPreview, events);
+        enterResting('full', isPreview, events, isPreview ? 'preview' : 'manual');
       }
       state.mood = computeMood();
       events.push({ type: 'state_changed' });

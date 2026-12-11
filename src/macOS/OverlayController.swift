@@ -163,7 +163,13 @@ final class OverlayController {
         }
     }
 
-    func hideAll(restoreFocus: Bool, peakEndFade: Bool, thawFrost: Bool = false, cancelGentleSeal: Bool = false) {
+    func hideAll(
+        restoreFocus: Bool,
+        peakEndFade: Bool,
+        thawFrost: Bool = false,
+        cancelGentleSeal: Bool = false,
+        fastDismiss: Bool = false
+    ) {
         activePresentationKey = nil
         lastQuietSealPending = false
         removeEscMonitor()
@@ -186,12 +192,15 @@ final class OverlayController {
             restorePreviousAppFocus(appToRestore)
         }
 
-        if cancelGentleSeal {
+        if fastDismiss || cancelGentleSeal {
+            // Crisp single-layer composited window dismiss (140ms) without calling prepareFadeOut():
+            // keeps WebView content and NSVisualEffectView backdrop locked together so zero naked frosted-glass afterimage lingers!
             hideGeneration += 1
             currentWindows.forEach { $0.ignoresMouseEvents = true }
+            let dur: TimeInterval = fastDismiss ? 0.14 : 0.22
             var finished = false
             var retainedHosts: [WebViewHost]? = currentHosts
-            let finalizeCancel: @MainActor () -> Void = {
+            let finalizeFast: @MainActor () -> Void = {
                 guard !finished else { return }
                 finished = true
                 currentWindows.forEach {
@@ -202,17 +211,17 @@ final class OverlayController {
                 _ = retainedHosts
             }
             NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.24
+                ctx.duration = dur
                 ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 currentWindows.forEach { $0.animator().alphaValue = 0.0 }
             }, completionHandler: {
                 Task { @MainActor in
-                    finalizeCancel()
+                    finalizeFast()
                 }
             })
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + dur + 0.08) {
                 Task { @MainActor in
-                    finalizeCancel()
+                    finalizeFast()
                 }
             }
             return

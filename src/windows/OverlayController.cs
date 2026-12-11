@@ -224,7 +224,13 @@ namespace MoveNow.Windows
             }
         }
 
-        public void HideAll(bool restoreFocus, bool peakEndFade, bool wakeSeal, bool cancelGentleSeal = false)
+        public void HideAll(
+            bool restoreFocus,
+            bool peakEndFade,
+            bool wakeSeal,
+            bool cancelGentleSeal = false,
+            bool fastDismiss = false
+        )
         {
             _activePresentationKey = null;
             _lastQuietSealPending = false;
@@ -245,6 +251,12 @@ namespace MoveNow.Windows
             if (restoreFocus && hwndRestore != IntPtr.Zero && NativeMethods.IsWindow(hwndRestore))
             {
                 NativeMethods.SetForegroundWindow(hwndRestore);
+            }
+
+            if (fastDismiss)
+            {
+                DisposeFormsAndHosts(curWindows, curHosts);
+                return;
             }
 
             if (cancelGentleSeal)

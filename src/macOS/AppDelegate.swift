@@ -506,11 +506,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
                 let fade = event.payload["peakEndFade"] as? Bool ?? true
                 let wakeSeal = (event.payload["wakeSeal"] as? Bool) ?? (event.payload["thawFrost"] as? Bool) ?? false
                 let cancelGentle = event.payload["cancelGentleSeal"] as? Bool ?? false
+                let fastDismiss = event.payload["fastDismiss"] as? Bool ?? false
                 overlayController.hideAll(
                     restoreFocus: restore,
                     peakEndFade: fade,
                     thawFrost: wakeSeal,
-                    cancelGentleSeal: cancelGentle
+                    cancelGentleSeal: cancelGentle,
+                    fastDismiss: fastDismiss
                 )
             case "play_gentle_chime":
                 playGentleChime()

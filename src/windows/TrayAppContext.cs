@@ -441,7 +441,8 @@ namespace MoveNow.Windows
                     bool fade = ev.Payload.Value<bool?>("peakEndFade") ?? true;
                     bool wakeSeal = (ev.Payload.Value<bool?>("wakeSeal") ?? ev.Payload.Value<bool?>("thawFrost")) ?? false;
                     bool cancelGentle = ev.Payload.Value<bool?>("cancelGentleSeal") ?? false;
-                    _overlayController.HideAll(restore, fade, wakeSeal, cancelGentle);
+                    bool fastDismiss = ev.Payload.Value<bool?>("fastDismiss") ?? false;
+                    _overlayController.HideAll(restore, fade, wakeSeal, cancelGentle, fastDismiss);
                 }
                 else if (ev.Type == "play_gentle_chime")
                 {

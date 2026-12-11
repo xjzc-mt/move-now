@@ -84,13 +84,34 @@ test('Typing deferral enforces 20s max fallback even if continuous typing never 
   assert.equal(engine.getSnapshot().phase, 'pre_alert');
 });
 
-test('Fogg Model ("先忙完这阵"): 20m zero-nag focus window + 2nd deferral gracefully enables 1-hour DND', () => {
+test('Fogg Model ("先忙完这阵"): 20m zero-nag focus window on scheduled breaks, manual breaks never trigger auto-DND, and 2nd scheduled deferral enables 1-hour DND', () => {
   const engine = SM.createEngine(
     { hasCompletedOnboarding: true, rhythmPreset: 'custom', customWorkMinutes: 1 },
     { dayKey: '2026-11-18' }
   );
 
-  engine.startBreakNow({ isPreview: false });
+  // 0. User-initiated manual breaks before threshold: clicking "先忙完这阵" repeatedly NEVER counts strikes or forces 1h DND!
+  for (let i = 0; i < 20; i++) {
+    engine.tick(activeSensor(1.0, { secondsSinceLastKey: 4 }));
+  }
+  assert.equal(engine.getSnapshot().workElapsedSec, 20);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    engine.startBreakNow({ isPreview: false });
+    const manualDismiss = engine.snooze();
+    assert.equal(manualDismiss.snapshot.phase, 'working');
+    assert.equal(manualDismiss.snapshot.consecutiveSnoozes, 0, 'Manual break cancel must never count snooze strikes');
+    assert.equal(manualDismiss.snapshot.dndActive, false, 'Manual break cancel must never trigger 1h auto-DND');
+    assert.equal(manualDismiss.snapshot.busyDeferActive, false, 'Unfinished work cycle keeps its original schedule');
+    assert.equal(manualDismiss.snapshot.workElapsedSec, 20, 'Original work progress is preserved');
+    assert.ok(manualDismiss.events.some((e) => e.type === 'hide_overlay' && e.fastDismiss === true && e.peakEndFade === false));
+  }
+
+  // 1. Reach scheduled break at 60s
+  for (let i = 0; i < 40; i++) {
+    engine.tick(activeSensor(1.0, { secondsSinceLastKey: 4 }));
+  }
+  assert.equal(engine.getSnapshot().phase, 'pre_alert');
+
   let res = engine.snooze();
   assert.equal(res.snapshot.consecutiveSnoozes, 1);
   assert.equal(res.snapshot.dndActive, false);
@@ -98,6 +119,7 @@ test('Fogg Model ("先忙完这阵"): 20m zero-nag focus window + 2nd deferral g
   assert.equal(res.snapshot.snoozeRemainingSec, 20 * 60);
   assert.equal(res.snapshot.cycleProgress, 1, 'Calm full progress bar without reverse countdown anxiety');
   assert.equal(res.snapshot.popoverCopy.statusLine, '等你忙完这阵');
+  assert.ok(res.events.some((e) => e.type === 'hide_overlay' && e.fastDismiss === true));
 
   // Thinking pauses of 90s ~ 3m inside the 20m focus window NEVER trigger premature popups
   res = engine.tick(activeSensor(90.0, { secondsSinceLastKey: 90, secondsSinceLastMouse: 90, mouseDeltaPx: 0 }));
@@ -970,9 +992,10 @@ test('FEAT-001: 4-min hands-off during "先忙完这阵" enters 6s slow gentle s
     { dayKey: '2026-12-11', workElapsedSec: 45 * 60 }
   );
 
-  // Trigger break & click "先忙完这阵"
-  eng.startBreakNow({ isPreview: false });
-  let res = eng.snooze();
+  // Reach scheduled 45m break naturally & click "先忙完这阵"
+  let res = eng.tick(activeSensor(15.0, { secondsSinceLastKey: 4, secondsSinceLastMouse: 4 }));
+  assert.equal(res.snapshot.phase, 'pre_alert');
+  res = eng.snooze();
   assert.equal(res.snapshot.busyDeferActive, true);
   assert.equal(res.snapshot.snoozeRemainingSec, 20 * 60);
 

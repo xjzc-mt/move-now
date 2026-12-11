@@ -145,15 +145,27 @@ namespace MoveNow.Windows
             _trayIcon = new NotifyIcon
             {
                 Icon = _currentIcon,
-                Text = "MoveNow · 动一下",
+                Text = "MoveNow · 双击立即放松",
                 Visible = true,
                 ContextMenuStrip = _trayMenu
             };
             _trayIcon.MouseClick += (_, e) =>
             {
-                if (e.Button == MouseButtons.Left)
+                if (e.Button == MouseButtons.Middle ||
+                    (e.Button == MouseButtons.Left && (Control.ModifierKeys & Keys.Alt) == Keys.Alt))
+                {
+                    TriggerRestShortcut();
+                }
+                else if (e.Button == MouseButtons.Left)
                 {
                     TogglePopover();
+                }
+            };
+            _trayIcon.MouseDoubleClick += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    TriggerRestShortcut();
                 }
             };
 
@@ -428,7 +440,8 @@ namespace MoveNow.Windows
                     bool restore = ev.Payload.Value<bool?>("restoreFocus") ?? true;
                     bool fade = ev.Payload.Value<bool?>("peakEndFade") ?? true;
                     bool wakeSeal = (ev.Payload.Value<bool?>("wakeSeal") ?? ev.Payload.Value<bool?>("thawFrost")) ?? false;
-                    _overlayController.HideAll(restore, fade, wakeSeal);
+                    bool cancelGentle = ev.Payload.Value<bool?>("cancelGentleSeal") ?? false;
+                    _overlayController.HideAll(restore, fade, wakeSeal, cancelGentle);
                 }
                 else if (ev.Type == "play_gentle_chime")
                 {
@@ -695,7 +708,7 @@ namespace MoveNow.Windows
             }
             else
             {
-                baseTip = "MoveNow · 动一下";
+                baseTip = "MoveNow · 双击立即放松";
             }
 
             string fullTip = (hasUpdate && !string.IsNullOrEmpty(updateVer))

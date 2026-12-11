@@ -13,7 +13,7 @@ namespace MoveNow.Windows
     internal sealed class OverlayForm : Form
     {
         private readonly bool _nonActivating;
-        private readonly bool _clickThrough;
+        private bool _clickThrough;
         public Action OnEscapePressed { get; set; }
 
         public OverlayForm(bool nonActivating, bool clickThrough, bool roundedCorners)
@@ -48,6 +48,19 @@ namespace MoveNow.Windows
             }
         }
 
+        public void SetClickThrough(bool enabled)
+        {
+            if (_clickThrough == enabled) return;
+            _clickThrough = enabled;
+            if (IsHandleCreated)
+            {
+                int ex = NativeMethods.GetWindowLong(Handle, NativeMethods.GWL_EXSTYLE);
+                if (enabled) ex |= (NativeMethods.WS_EX_TRANSPARENT | NativeMethods.WS_EX_LAYERED);
+                else ex &= ~NativeMethods.WS_EX_TRANSPARENT;
+                NativeMethods.SetWindowLong(Handle, NativeMethods.GWL_EXSTYLE, ex);
+            }
+        }
+
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (keyData == Keys.Escape && OnEscapePressed != null)
@@ -76,6 +89,7 @@ namespace MoveNow.Windows
         private readonly SynchronizationContext _uiCtx;
         private string _activePresentationKey;
         private string _lastPhase = "working";
+        private bool _lastQuietSealPending;
         private string _lastSnapshotJson;
         private DateTime _lastTopMostAssertUtc = DateTime.MinValue;
         private bool _displayEventsAttached;
@@ -148,9 +162,12 @@ namespace MoveNow.Windows
             _lastSnapshotJson = snapshotJson;
             string phase = snapshot.Value<string>("phase") ?? "working";
             string mode = snapshot.Value<string>("presentationMode") ?? "fullscreen";
+            bool quietPending = snapshot.Value<bool?>("quietSealPending") ?? false;
             string toastMsg = snapshot.Value<string>("toastMessage");
             string prevPhase = _lastPhase;
+            bool prevQuietPending = _lastQuietSealPending;
             _lastPhase = phase;
+            _lastQuietSealPending = quietPending;
 
             if (!string.IsNullOrEmpty(toastMsg))
             {
@@ -179,7 +196,7 @@ namespace MoveNow.Windows
 
             if (desiredKey != _activePresentationKey)
             {
-                RebuildWindows(desiredKey, snapshotJson, keepWorldClock: false);
+                RebuildWindows(desiredKey, snapshotJson, keepWorldClock: false, gentleSealFade: quietPending);
             }
             else
             {
@@ -188,6 +205,13 @@ namespace MoveNow.Windows
                     _worldSeed = (uint)_rng.Next(1, int.MaxValue);
                     _worldOriginMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                     foreach (var h in _hosts) h.SyncWorldEpoch(_worldSeed, _worldOriginMs);
+                }
+                if (prevQuietPending && !quietPending && phase == "sealed")
+                {
+                    foreach (var w in _windows)
+                    {
+                        if (w != null && !w.IsDisposed) w.SetClickThrough(false);
+                    }
                 }
                 foreach (var h in _hosts) h.PushSnapshotJson(snapshotJson);
                 if (_activePresentationKey == "break:fullscreen" &&
@@ -200,9 +224,10 @@ namespace MoveNow.Windows
             }
         }
 
-        public void HideAll(bool restoreFocus, bool peakEndFade, bool wakeSeal)
+        public void HideAll(bool restoreFocus, bool peakEndFade, bool wakeSeal, bool cancelGentleSeal = false)
         {
             _activePresentationKey = null;
+            _lastQuietSealPending = false;
             var curWindows = _windows.ToList();
             var curHosts = _hosts.ToList();
             IntPtr hwndRestore = _previousForegroundHwnd;
@@ -212,9 +237,20 @@ namespace MoveNow.Windows
             _hosts.Clear();
             if (curWindows.Count == 0) return;
 
+            foreach (var w in curWindows)
+            {
+                if (w != null) w.Tag = "hiding";
+            }
+
             if (restoreFocus && hwndRestore != IntPtr.Zero && NativeMethods.IsWindow(hwndRestore))
             {
                 NativeMethods.SetForegroundWindow(hwndRestore);
+            }
+
+            if (cancelGentleSeal)
+            {
+                FadeOutAndDispose(curWindows, curHosts, fastCancel: true);
+                return;
             }
 
             if (peakEndFade || wakeSeal)
@@ -232,7 +268,7 @@ namespace MoveNow.Windows
             }
         }
 
-        private void RebuildWindows(string key, string snapshotJson, bool keepWorldClock)
+        private void RebuildWindows(string key, string snapshotJson, bool keepWorldClock, bool gentleSealFade = false)
         {
             DisposeFormsAndHosts(_windows.ToList(), _hosts.ToList());
             _windows.Clear();
@@ -341,7 +377,7 @@ namespace MoveNow.Windows
                 int vw = Math.Max(1, sc.Bounds.Width);
                 int vh = Math.Max(1, sc.Bounds.Height);
 
-                var form = new OverlayForm(nonActivating: !isPrimary, clickThrough: false, roundedCorners: false)
+                var form = new OverlayForm(nonActivating: gentleSealFade || !isPrimary, clickThrough: gentleSealFade, roundedCorners: false)
                 {
                     Bounds = sc.Bounds,
                     OnEscapePressed = () => OnEscKey?.Invoke()
@@ -369,8 +405,8 @@ namespace MoveNow.Windows
 
                 form.Opacity = 0;
                 form.Show();
-                if (isPrimary) form.Activate();
-                FadeIn(form);
+                if (isPrimary && !gentleSealFade) form.Activate();
+                FadeIn(form, gentleSlow: gentleSealFade);
             }
         }
 
@@ -452,15 +488,42 @@ namespace MoveNow.Windows
             }
         }
 
-        private static void FadeIn(Form form)
+        private static void FadeIn(Form form, bool gentleSlow = false)
         {
             form.Opacity = 0.0;
             if (!form.Visible) form.Show();
-            var timer = new Timer { Interval = 16 };
+            if (gentleSlow)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var slowTimer = new System.Windows.Forms.Timer { Interval = 32 };
+                slowTimer.Tick += (_, __) =>
+                {
+                    if (form.IsDisposed || (form.Tag as string) == "hiding")
+                    {
+                        slowTimer.Stop();
+                        slowTimer.Dispose();
+                        return;
+                    }
+                    double u = Math.Min(1.0, sw.Elapsed.TotalSeconds / 6.0);
+                    if (u >= 1.0)
+                    {
+                        form.Opacity = 1.0;
+                        slowTimer.Stop();
+                        slowTimer.Dispose();
+                    }
+                    else
+                    {
+                        form.Opacity = u * u;
+                    }
+                };
+                slowTimer.Start();
+                return;
+            }
+            var timer = new System.Windows.Forms.Timer { Interval = 16 };
             double step = 0;
             timer.Tick += (_, __) =>
             {
-                if (form.IsDisposed)
+                if (form.IsDisposed || (form.Tag as string) == "hiding")
                 {
                     timer.Stop();
                     timer.Dispose();
@@ -481,13 +544,19 @@ namespace MoveNow.Windows
             timer.Start();
         }
 
-        private static void FadeOutAndDispose(List<OverlayForm> wins, List<WebViewHost> hosts)
+        private static void FadeOutAndDispose(List<OverlayForm> wins, List<WebViewHost> hosts, bool fastCancel = false)
         {
-            var timer = new Timer { Interval = 16 };
-            double opacity = 1.0;
+            var timer = new System.Windows.Forms.Timer { Interval = 16 };
+            double startMax = 0.0;
+            foreach (var w in wins)
+            {
+                if (w != null && !w.IsDisposed && w.Opacity > startMax) startMax = w.Opacity;
+            }
+            double opacity = startMax > 0.02 ? startMax : 1.0;
+            double delta = fastCancel ? Math.Max(0.05, opacity / 12.0) : 0.04;
             timer.Tick += (_, __) =>
             {
-                opacity -= 0.04;
+                opacity -= delta;
                 if (opacity <= 0.02)
                 {
                     timer.Stop();
@@ -497,7 +566,7 @@ namespace MoveNow.Windows
                 }
                 foreach (var w in wins)
                 {
-                    if (!w.IsDisposed) w.Opacity = opacity;
+                    if (!w.IsDisposed) w.Opacity = Math.Min(w.Opacity, opacity);
                 }
             };
             timer.Start();

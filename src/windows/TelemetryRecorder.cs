@@ -452,7 +452,8 @@ namespace MoveNow.Windows
                 else if (awayMins >= 2) AppendTimeline(rec, now, "unlock", $"锁屏离座 {awayMins}m 归来 · 新一轮起算");
             }
 
-            if (phase == "resting" || phase == "sealed")
+            bool quietSealPending = nextSnapshot.Value<bool?>("quietSealPending") ?? false;
+            if ((phase == "resting" || phase == "sealed") && !quietSealPending)
             {
                 rec.Hourly[hour].RestSec += dt;
                 ResetWristBurst(rec, now, nowTs);
@@ -489,6 +490,56 @@ namespace MoveNow.Windows
                     FlushCognitiveWindow(rec, now, nowTs, true, true);
                     ResetSittingEpisode(rec, now, nowTs, "away_seal");
                 }
+            }
+
+            var quietConfirmEv = events.FirstOrDefault(e => e.Type == "quiet_seal_confirmed");
+            if (quietConfirmEv != null)
+            {
+                double rawRollback = quietConfirmEv.Payload.Value<double?>("rollbackSec") ?? 240.0;
+                double pendingLeadSec = 7.0;
+                double prevWorked = prevSnapshot.Value<double?>("workElapsedSec") ?? 0;
+                int workedMin = Math.Max(1, (int)Math.Round(Math.Max(0, prevWorked - rawRollback) / 60.0));
+                int sitMin = Math.Max(workedMin, (int)Math.Round(Math.Max(0, _currentSittingStreakSec - _unconfirmedIdleSec) / 60.0));
+
+                double remToDeduct = rawRollback;
+                double gazeDeduct = Math.Min(rec.Hourly[hour].PassiveGazeSec, Math.Min(60.0, remToDeduct));
+                rec.Hourly[hour].PassiveGazeSec -= gazeDeduct;
+                remToDeduct -= gazeDeduct;
+                double activeDeduct = Math.Min(rec.Hourly[hour].ActiveInputSec, remToDeduct);
+                rec.Hourly[hour].ActiveInputSec -= activeDeduct;
+                rec.Hourly[hour].RestSec += (rawRollback + pendingLeadSec);
+
+                if (isValidApp && rec.Apps != null && rec.Apps.TryGetValue(sensor.FrontAppBundleId, out var appSt))
+                {
+                    double appGazeDeduct = Math.Min(appSt.GazeSec, 60.0);
+                    appSt.GazeSec -= appGazeDeduct;
+                    double appActDeduct = Math.Min(appSt.ActiveSec, Math.Max(0, rawRollback - appGazeDeduct));
+                    appSt.ActiveSec -= appActDeduct;
+                }
+
+                int totalAwaySoFar = (int)Math.Round(rawRollback + pendingLeadSec);
+                _activeSealBreakStartTs = nowTs - totalAwaySoFar;
+                FlushCognitiveWindow(rec, now, nowTs, true, true);
+                ResetWristBurst(rec, now, nowTs);
+                ResetSittingEpisode(rec, now, nowTs, "away_seal");
+                AppendTimeline(rec, now, "break_done", "忙完离座自动封存回血");
+
+                rec.Breaks.Add(new BreakRecord
+                {
+                    Ts = nowTs - (long)Math.Round(rawRollback),
+                    Hour = hour,
+                    Kind = "full",
+                    Quality = "away_seal",
+                    DurationSec = (int)Math.Round(rawRollback),
+                    HandsOffRatio = 1.0,
+                    WorkedMinBefore = workedMin,
+                    FrontAppBundleId = sensor.FrontAppBundleId,
+                    FrontAppName = sensor.FrontAppName,
+                    SittingMinBefore = sitMin,
+                    SettleDelaySec = 0,
+                    AwaySec = totalAwaySoFar
+                });
+                if (rec.Breaks.Count > 80) rec.Breaks.RemoveRange(0, rec.Breaks.Count - 80);
             }
 
             if (prevPhase == "resting" && phase != "resting" && _trackingBreak)
@@ -534,7 +585,7 @@ namespace MoveNow.Windows
                         if (quality == "snoozed") st.SnoozeCount += 1;
                         else st.SkipCount += 1;
                     }
-                    AppendTimeline(rec, now, "snooze", quality == "snoozed" ? $"顺延休息 5m（{_breakFrontName}）" : $"跳过本轮休息（{_breakFrontName}）");
+                    AppendTimeline(rec, now, "snooze", quality == "snoozed" ? $"先忙完这阵（{_breakFrontName}）" : $"跳过本轮休息（{_breakFrontName}）");
                 }
                 else
                 {

@@ -854,7 +854,8 @@ final class TelemetryRecorder {
             }
 
             // 3. Break / Sealed Recovery vs Active Sitting
-            if phase == "resting" || phase == "sealed" {
+            let quietSealPending = (nextSnapshot["quietSealPending"] as? Bool) ?? false
+            if (phase == "resting" || phase == "sealed") && !quietSealPending {
                 rec.hourly[hour].restSec += dt
                 resetWristBurst(&rec, now: now, nowTs: nowTs)
                 if phase == "resting" {
@@ -895,6 +896,56 @@ final class TelemetryRecorder {
                 }
             }
 
+            if let confirmEv = events.first(where: { $0.type == "quiet_seal_confirmed" }) {
+                let rawRollback = (confirmEv.payload["rollbackSec"] as? Double) ?? 240.0
+                let pendingLeadSec = 7.0
+                let prevWorked = (prevSnapshot["workElapsedSec"] as? Double) ?? 0
+                let workedMin = max(1, Int(round(max(0, prevWorked - rawRollback) / 60.0)))
+                let sitMin = max(workedMin, Int(round(max(0, currentSittingStreakSec - unconfirmedIdleSec) / 60.0)))
+
+                var remToDeduct = rawRollback
+                let gazeDeduct = min(rec.hourly[hour].passiveGazeSec, min(60.0, remToDeduct))
+                rec.hourly[hour].passiveGazeSec -= gazeDeduct
+                remToDeduct -= gazeDeduct
+                let activeDeduct = min(rec.hourly[hour].activeInputSec, remToDeduct)
+                rec.hourly[hour].activeInputSec -= activeDeduct
+                rec.hourly[hour].restSec += (rawRollback + pendingLeadSec)
+
+                if isValidApp, var st = rec.apps[sensor.frontAppBundleId] {
+                    let appGazeDeduct = min(st.gazeSec, 60.0)
+                    st.gazeSec -= appGazeDeduct
+                    let appActDeduct = min(st.activeSec, max(0, rawRollback - appGazeDeduct))
+                    st.activeSec -= appActDeduct
+                    rec.apps[sensor.frontAppBundleId] = st
+                }
+
+                let totalAwaySoFar = Int(round(rawRollback + pendingLeadSec))
+                activeSealBreakStartTs = nowTs - Int64(totalAwaySoFar)
+                flushCognitiveWindowIfReady(&rec, now: now, nowTs: nowTs, forceClose: true, walkedAway: true)
+                resetWristBurst(&rec, now: now, nowTs: nowTs)
+                resetNeckSlouch(&rec, now: now, nowTs: nowTs)
+                resetSittingEpisode(&rec, now: now, nowTs: nowTs, reason: "away_seal")
+                appendTimeline(&rec, now: now, kind: "break_done", detail: "忙完离座自动封存回血")
+
+                rec.breaks.append(BreakRecord(
+                    ts: nowTs - Int64(round(rawRollback)),
+                    hour: hour,
+                    kind: "full",
+                    quality: "away_seal",
+                    durationSec: Int(round(rawRollback)),
+                    handsOffRatio: 1.0,
+                    workedMinBefore: workedMin,
+                    frontAppBundleId: sensor.frontAppBundleId,
+                    frontAppName: sensor.frontAppName,
+                    sittingMinBefore: sitMin,
+                    settleDelaySec: 0,
+                    awaySec: totalAwaySoFar
+                ))
+                if rec.breaks.count > 80 {
+                    rec.breaks.removeFirst(rec.breaks.count - 80)
+                }
+            }
+
             // Finalize Break Quality when leaving 'resting'
             if prevPhase == "resting" && phase != "resting" && trackingBreak {
                 trackingBreak = false
@@ -925,7 +976,7 @@ final class TelemetryRecorder {
                         if quality == "snoozed" { st.snoozeCount += 1 } else { st.skipCount += 1 }
                         rec.apps[breakFrontBundle] = st
                     }
-                    appendTimeline(&rec, now: now, kind: "snooze", detail: quality == "snoozed" ? "顺延休息 5m（\(breakFrontName)）" : "跳过本轮休息（\(breakFrontName)）")
+                    appendTimeline(&rec, now: now, kind: "snooze", detail: quality == "snoozed" ? "先忙完这阵（\(breakFrontName)）" : "跳过本轮休息（\(breakFrontName)）")
                 } else {
                     let qText: String
                     if enteredSeal {

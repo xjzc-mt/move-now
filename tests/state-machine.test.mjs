@@ -84,34 +84,34 @@ test('Typing deferral enforces 20s max fallback even if continuous typing never 
   assert.equal(engine.getSnapshot().phase, 'pre_alert');
 });
 
-test('Fogg Model: 3 consecutive snoozes automatically enable 1-hour DND with gentle toast', () => {
+test('Fogg Model ("先忙完这阵"): 20m zero-nag focus window + 2nd deferral gracefully enables 1-hour DND', () => {
   const engine = SM.createEngine(
     { hasCompletedOnboarding: true, rhythmPreset: 'custom', customWorkMinutes: 1 },
     { dayKey: '2026-11-18' }
   );
 
-  const reachBreak = () => {
-    engine.startBreakNow({ isPreview: false });
-  };
-
-  reachBreak();
+  engine.startBreakNow({ isPreview: false });
   let res = engine.snooze();
   assert.equal(res.snapshot.consecutiveSnoozes, 1);
   assert.equal(res.snapshot.dndActive, false);
-  assert.equal(res.snapshot.snoozeRemainingSec, 300);
+  assert.equal(res.snapshot.busyDeferActive, true);
+  assert.equal(res.snapshot.snoozeRemainingSec, 20 * 60);
+  assert.equal(res.snapshot.cycleProgress, 1, 'Calm full progress bar without reverse countdown anxiety');
+  assert.equal(res.snapshot.popoverCopy.statusLine, '等你忙完这阵');
 
-  // Advance 5 min snooze
-  for (let i = 0; i < 300; i++) {
+  // Thinking pauses of 90s ~ 3m inside the 20m focus window NEVER trigger premature popups
+  res = engine.tick(activeSensor(90.0, { secondsSinceLastKey: 90, secondsSinceLastMouse: 90, mouseDeltaPx: 0 }));
+  assert.equal(res.snapshot.phase, 'working');
+  res = engine.tick(activeSensor(90.0, { secondsSinceLastKey: 180, secondsSinceLastMouse: 180, mouseDeltaPx: 0 }));
+  assert.equal(res.snapshot.phase, 'working');
+
+  // User resumes typing and works through the rest of the 20m focus window (total 1200s) -> gentle pre_alert cues
+  for (let i = 0; i < 1020; i++) {
     engine.tick(activeSensor(1.0));
   }
   assert.equal(engine.getSnapshot().phase, 'pre_alert');
 
-  res = engine.snooze();
-  assert.equal(res.snapshot.consecutiveSnoozes, 2);
-  assert.equal(res.snapshot.dndActive, false);
-
-  // 3rd snooze -> 1h DND
-  reachBreak();
+  // 2nd "先忙完这阵" -> directly retreats into 1h DND without nagging a 3rd time
   res = engine.snooze();
   assert.equal(res.snapshot.consecutiveSnoozes, 0);
   assert.equal(res.snapshot.dndActive, true);
@@ -956,4 +956,90 @@ test('BUG-006: Synthetic OS cursor warps (display sleep/hotplug) without physica
   assert.equal(res.snapshot.phase, 'working');
   assert.equal(res.snapshot.keepAwakeMode, 'none');
   assert.ok(res.events.some((e) => e.type === 'hide_overlay' && e.wakeSeal));
+});
+
+test('FEAT-001: 4-min hands-off during "先忙完这阵" enters 6s slow gentle seal, cancels trace-free if nudged at desk, and confirms + rolls back when truly away', () => {
+  const eng = SM.createEngine(
+    {
+      hasCompletedOnboarding: true,
+      rhythmPreset: 'custom',
+      customWorkMinutes: 45,
+      autoSealOnAway: true,
+      preventSleepDuringSeal: true
+    },
+    { dayKey: '2026-12-11', workElapsedSec: 45 * 60 }
+  );
+
+  // Trigger break & click "先忙完这阵"
+  eng.startBreakNow({ isPreview: false });
+  let res = eng.snooze();
+  assert.equal(res.snapshot.busyDeferActive, true);
+  assert.equal(res.snapshot.snoozeRemainingSec, 20 * 60);
+
+  // Work 5 minutes actively (300s) -> remaining focus window = 900s, workElapsedSec advances to 45m + 5m = 3000s
+  for (let i = 0; i < 5; i++) {
+    res = eng.tick(activeSensor(60.0, { secondsSinceLastKey: 0.4, secondsSinceLastMouse: 0.4, mouseDeltaPx: 18 }));
+  }
+  assert.equal(res.snapshot.snoozeRemainingSec, 15 * 60);
+  const workBeforeThink = res.snapshot.workElapsedSec;
+
+  // 1. User sits deep in thought for 4 minutes (240s idle) -> enters slow gentle seal (quietSealPending = true)
+  for (let i = 0; i < 4; i++) {
+    res = eng.tick(activeSensor(60.0, {
+      secondsSinceLastKey: (i + 1) * 60,
+      secondsSinceLastMouse: (i + 1) * 60,
+      mouseDeltaPx: 0
+    }));
+  }
+  assert.equal(res.snapshot.phase, 'sealed');
+  assert.equal(res.snapshot.quietSealPending, true);
+  assert.equal(res.snapshot.todayBreakCount, 0, 'Break not counted yet while slow mist is fading in');
+  assert.equal(res.snapshot.keepAwakeMode, 'none', 'No display sleep assertion taken during 7s pending fade');
+  assert.ok(res.events.some((e) => e.type === 'enter_sealed_mode' && e.gentleFade === true));
+
+  // At 2.5s into the 6s slow mist fade-in, user nudges mouse 4px (still sitting at desk!) -> disperses trace-free!
+  eng.tick(activeSensor(2.0, { secondsSinceLastKey: 242, secondsSinceLastMouse: 242, mouseDeltaPx: 0 }));
+  res = eng.tick(activeSensor(0.5, { secondsSinceLastKey: 242.5, secondsSinceLastMouse: 0.1, mouseDeltaPx: 4 }));
+  assert.equal(res.snapshot.phase, 'working');
+  assert.equal(res.snapshot.quietSealPending, false);
+  assert.equal(res.snapshot.todayBreakCount, 0, 'No fake break recorded when nudged at desk');
+  assert.equal(res.snapshot.busyDeferActive, true, 'Remains in remaining 20m focus window');
+  assert.ok(res.snapshot.workElapsedSec >= workBeforeThink, 'Sitting progress preserved without false reset');
+  assert.ok(res.events.some((e) => e.type === 'hide_overlay' && e.cancelGentleSeal === true && e.restoreFocus === false));
+
+  // 2. User finishes task 2 minutes later and genuinely walks away -> 4m idle triggers gentle seal, +7s confirms away break!
+  for (let i = 0; i < 2; i++) {
+    eng.tick(activeSensor(60.0, { secondsSinceLastKey: 0.3, secondsSinceLastMouse: 0.3, mouseDeltaPx: 15 }));
+  }
+  for (let i = 0; i < 4; i++) {
+    res = eng.tick(activeSensor(60.0, {
+      secondsSinceLastKey: (i + 1) * 60,
+      secondsSinceLastMouse: (i + 1) * 60,
+      mouseDeltaPx: 0
+    }));
+  }
+  assert.equal(res.snapshot.phase, 'sealed');
+  assert.equal(res.snapshot.quietSealPending, true);
+
+  // 7s confirmation window passes untouched -> locks in sealed break, rolls back 240s, resets timers, acquires display keep-awake
+  let sawQuietConfirm = false;
+  for (let i = 0; i < 8; i++) {
+    res = eng.tick(activeSensor(1.0, { secondsSinceLastKey: 250 + i, secondsSinceLastMouse: 250 + i, mouseDeltaPx: 0 }));
+    if (res.events.some((e) => e.type === 'quiet_seal_confirmed' && e.rollbackSec === 240)) {
+      sawQuietConfirm = true;
+    }
+  }
+  assert.equal(sawQuietConfirm, true);
+  assert.equal(res.snapshot.phase, 'sealed');
+  assert.equal(res.snapshot.quietSealPending, false);
+  assert.equal(res.snapshot.todayBreakCount, 1);
+  assert.equal(res.snapshot.workElapsedSec, 0);
+  assert.equal(res.snapshot.busyDeferActive, false);
+  assert.equal(res.snapshot.keepAwakeMode, 'display');
+
+  // Returning from restroom/water 5 minutes later -> 8px touch wakes into a fresh 45m cycle!
+  res = eng.tick(activeSensor(0.5, { secondsSinceLastKey: 550, secondsSinceLastMouse: 0.1, mouseDeltaPx: 9 }));
+  assert.equal(res.snapshot.phase, 'working');
+  assert.equal(res.snapshot.workElapsedSec, 0);
+  assert.equal(res.snapshot.nextBreakRemainingSec, 45 * 60);
 });

@@ -20,13 +20,15 @@
   const openInsightsBtn = document.getElementById('openInsightsBtn');
   const openPrefsBtn = document.getElementById('openPrefsBtn');
   const updatePillBtn = document.getElementById('updatePillBtn');
+  const quickGestureHint = document.getElementById('quickGestureHint');
   const shortcutPillEl = restNowBtn ? restNowBtn.querySelector('.shortcut-pill') : null;
   const themeButtons = document.querySelectorAll('[data-theme-choice]');
   const natureSubBar = document.getElementById('natureSubBar');
   const naturePillButtons = document.querySelectorAll('[data-nature-style]');
 
-  if (shortcutPillEl && window.MoveNowBridge && window.MoveNowBridge.getPlatform && window.MoveNowBridge.getPlatform() === 'windows') {
-    shortcutPillEl.textContent = 'Ctrl+Alt+R';
+  if (window.MoveNowBridge && window.MoveNowBridge.getPlatform && window.MoveNowBridge.getPlatform() === 'windows') {
+    if (quickGestureHint) quickGestureHint.textContent = '双击托盘';
+    if (shortcutPillEl) shortcutPillEl.textContent = 'Ctrl+Alt+R';
   }
 
   const stage = window.MoveNowThemeStage.mount(stageEl, { showBreathLabel: false });
@@ -78,12 +80,15 @@
       }
     }
 
+    const inBusyDefer = Boolean(snapshot.busyDeferActive || snapshot.snoozeRemainingSec > 0);
     let companionSubNote = '安静陪伴中';
-    if (snapshot.consecutiveSnoozes >= 2) companionSubNote = '已连推两次，忙完记得喝水';
-    else if (snapshot.consecutiveSnoozes === 1) companionSubNote = '已顺延 5 分钟';
+    if (inBusyDefer) companionSubNote = settings.autoSealOnAway ? '离座满 4 分钟自动封存' : '离座满 4 分钟自动重算';
     else if (snapshot.mood === 'refreshed') companionSubNote = '刚放松过，状态正好';
     else if (snapshot.idlePaused) companionSubNote = '静看思考中';
     rhythmLabel.textContent = companionSubNote;
+    if (extendCycleBtn) {
+      extendCycleBtn.hidden = inBusyDefer;
+    }
 
     // Smooth minute-level progress bar (hide strip cleanly in DND / waiting_activity so zero dead 0% bar or 4x echo!)
     const hideRhythmStrip = Boolean(snapshot.dndActive || snapshot.phase === 'waiting_activity');

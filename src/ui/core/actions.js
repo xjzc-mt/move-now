@@ -1564,9 +1564,8 @@
     if (snapshot.phase === 'pre_alert') return '即将开始放松';
     if (snapshot.phase === 'resting') return '正在放松中';
     if (snapshot.phase === 'sealed') return '桌面已温柔封存 · 等你回来';
-    if (snapshot.snoozeRemainingSec > 0) {
-      if (snapshot.snoozeRemainingSec < 60) return '已顺延，即将再来提醒';
-      return '已顺延，约 ' + formatApproxMinutes(snapshot.snoozeRemainingSec) + '后再来';
+    if (snapshot.busyDeferActive || snapshot.snoozeRemainingSec > 0) {
+      return '等你忙完这阵';
     }
     const rem = snapshot.nextBreakRemainingSec || 0;
     if (snapshot.settings && snapshot.settings.rhythmPreset === 'dual' && typeof snapshot.nextEyeRemainingSec === 'number') {
@@ -1593,10 +1592,8 @@
         : (snapshot.avoidingReason === 'meeting' ? '检测到通话/会议中，散会再提醒' : '全屏演示中，正静默避让');
     } else if (snapshot.phase === 'waiting_activity') {
       statusLine = '等你回座后再重新计时';
-    } else if (snapshot.consecutiveSnoozes >= 2) {
-      statusLine = '已推迟两次，忙完记得喝水';
-    } else if (snapshot.consecutiveSnoozes === 1) {
-      statusLine = '已顺延 5 分钟，记得歇会儿';
+    } else if (snapshot.busyDeferActive || snapshot.snoozeRemainingSec > 0) {
+      statusLine = '等你忙完这阵';
     } else if (snapshot.mood === 'refreshed') {
       statusLine = '刚起身放松过，状态正好';
     } else if (count >= 4) {

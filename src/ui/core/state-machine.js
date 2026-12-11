@@ -33,8 +33,11 @@
     DUAL_FULL_WORK_SEC: 60 * 60,
     DUAL_FULL_BREAK_SEC: 120,
     PRE_ALERT_SEC: 15,
-    SNOOZE_SEC: 5 * 60,
-    MAX_CONSECUTIVE_SNOOZES: 3,
+    BUSY_DEFER_MAX_SEC: 20 * 60,            // 20m zero-nag focus window after clicking "先忙完这阵"
+    BUSY_AWAY_SEAL_IDLE_SEC: 4 * 60,        // 4m hands-off stillness during busy-defer triggers slow 6s mist seal
+    QUIET_SEAL_CONFIRM_SEC: 7.0,            // 6s non-activating slow fade + 1s settle; any touch inside cancels trace-free
+    QUIET_SEAL_CANCEL_TRAVEL_PX: 4.0,       // Effortless 4px touch disperses in-flight slow mist if user is still thinking at desk
+    MAX_CONSECUTIVE_SNOOZES: 2,             // 1st -> 20m busy-defer; 2nd -> graceful 1h auto-DND
     AUTO_DND_SEC: 60 * 60,
     TYPING_QUIET_THRESHOLD_SEC: 2.0,
     MAX_TYPING_DEFERRAL_SEC: 20.0,
@@ -156,7 +159,7 @@
       eyeWorkElapsedSec: rawInitEyeSec > 0 ? Math.min(rawInitEyeSec, CONSTANTS.DUAL_EYE_WORK_SEC - 10) : 0,
       workExtensionSec: 0,
       eyeExtensionSec: 0,
-      snoozeRemainingSec: 0, // >0 when snoozed for 5 min
+      snoozeRemainingSec: 0, // >0 during 20-min "先忙完这阵" focus deferral window
       dndRemainingSec: 0,    // >0 during timed Do Not Disturb
       dndUntilTomorrow: false,
       dndSelectedPreset: '60', // '30' | '60' | '120' | 'today'
@@ -182,6 +185,7 @@
       sealedSessionSeed: 1,
       sealedWakeTravelPx: 0,
       sealedIdleSinceMoveSec: 0,
+      quietSealPending: false,
       handsOffPaused: false,
       isPreview: false,
       activeAction: null,
@@ -305,7 +309,7 @@
     }
 
     function computeKeepAwakeMode() {
-      if (!settings.preventSleepDuringSeal || !state.awaySessionActive) {
+      if (!settings.preventSleepDuringSeal || !state.awaySessionActive || state.quietSealPending) {
         return 'none';
       }
       if (state.lowPowerMode || (state.onBattery && state.batteryPercent < CONSTANTS.LOW_BATTERY_THRESHOLD_PCT)) {
@@ -338,6 +342,7 @@
     function enterResting(kind, isPreview, events) {
       state.awaySessionActive = false;
       state.awayElapsedSec = 0;
+      state.quietSealPending = false;
       state.phase = 'resting';
       syncKeepAwakeTransition(events);
       state.breakKind = kind;
@@ -403,6 +408,7 @@
         // Stage 2: Theme-exclusive away sealed mode covering all displays
         state.phase = 'sealed';
         state.presentationMode = 'fullscreen';
+        state.quietSealPending = false;
         state.sealedElapsedSec = 0;
         state.sealedRotationIndex = 0;
         state.sealedSessionSeed = 1 + Math.floor(randomFn() * 999999);
@@ -423,6 +429,7 @@
 
     function finishOverlayAndWaitForActivity(events, peakEndFade, wakeSeal) {
       state.isPreview = false;
+      state.quietSealPending = false;
       state.handsOffPaused = false;
       state.hoveringSnooze = false;
       state.escHintActive = false;
@@ -443,6 +450,61 @@
         wakeSeal: Boolean(wakeSeal),
         thawFrost: Boolean(wakeSeal)
       });
+    }
+
+    function enterQuietGentleSeal(events) {
+      state.phase = 'sealed';
+      state.presentationMode = 'fullscreen';
+      state.quietSealPending = true;
+      state.sealedElapsedSec = 0;
+      state.sealedRotationIndex = 0;
+      state.sealedSessionSeed = 1 + Math.floor(randomFn() * 999999);
+      state.sealedWakeTravelPx = 0;
+      state.sealedIdleSinceMoveSec = 0;
+      state.awaySessionActive = true;
+      state.awayElapsedSec = 0;
+      state.handsOffPaused = false;
+      syncKeepAwakeTransition(events);
+      events.push({ type: 'enter_sealed_mode', gentleFade: true });
+      events.push({ type: 'update_overlay' });
+      events.push({ type: 'state_changed' });
+    }
+
+    function cancelPendingQuietSeal(events) {
+      state.quietSealPending = false;
+      state.sealedElapsedSec = 0;
+      state.sealedRotationIndex = 0;
+      state.sealedWakeTravelPx = 0;
+      state.sealedIdleSinceMoveSec = 0;
+      state.awaySessionActive = false;
+      state.awayElapsedSec = 0;
+      state.idlePaused = false;
+      state.phase = 'working';
+      syncKeepAwakeTransition(events);
+      events.push({
+        type: 'hide_overlay',
+        restoreFocus: false,
+        peakEndFade: false,
+        wakeSeal: false,
+        thawFrost: false,
+        cancelGentleSeal: true
+      });
+      events.push({ type: 'state_changed' });
+    }
+
+    function confirmPendingQuietSeal(events) {
+      state.quietSealPending = false;
+      state.todayBreakCount += 1;
+      state.consecutiveSnoozes = 0;
+      state.refreshedUntilSec = state.clockSec + 15 * 60;
+      resetWorkTimers();
+      syncKeepAwakeTransition(events);
+      events.push({
+        type: 'quiet_seal_confirmed',
+        rollbackSec: CONSTANTS.BUSY_AWAY_SEAL_IDLE_SEC
+      });
+      events.push({ type: 'update_overlay' });
+      events.push({ type: 'state_changed' });
     }
 
     /**
@@ -518,10 +580,12 @@
       if (s.isLockedOrAsleep) {
         if (!state.lockedOrAsleep) {
           state.lockedOrAsleep = true;
+          state.quietSealPending = false;
           if (state.phase === 'pre_alert' || state.phase === 'resting' || state.phase === 'sealed') {
             events.push({ type: 'hide_overlay', restoreFocus: false, peakEndFade: false, wakeSeal: false, thawFrost: false });
           }
           resetWorkTimers();
+          state.consecutiveSnoozes = 0;
           state.phase = 'waiting_activity';
         }
         if (state.dndRemainingSec > 0) {
@@ -581,15 +645,26 @@
             state.sealedWakeTravelPx = 0;
           }
         }
-        const hasIntentionalPointerWake = state.sealedWakeTravelPx >= CONSTANTS.SEALED_WAKE_MOUSE_TRAVEL_PX;
+        const wakeThresholdPx = state.quietSealPending
+          ? CONSTANTS.QUIET_SEAL_CANCEL_TRAVEL_PX
+          : CONSTANTS.SEALED_WAKE_MOUSE_TRAVEL_PX;
+        const hasIntentionalPointerWake = state.sealedWakeTravelPx >= wakeThresholdPx;
 
         if (hasDirectKeyOrClick || hasIntentionalPointerWake) {
-          finishOverlayAndWaitForActivity(events, true, true);
-          // User just returned and intentionally interacted -> start next work cycle cleanly
-          state.phase = 'working';
-          events.push({ type: 'state_changed' });
+          if (state.quietSealPending) {
+            // User was still sitting at desk thinking when 6s slow mist began -> disperse trace-free!
+            cancelPendingQuietSeal(events);
+          } else {
+            finishOverlayAndWaitForActivity(events, true, true);
+            // User just returned and intentionally interacted -> start next work cycle cleanly
+            state.phase = 'working';
+            events.push({ type: 'state_changed' });
+          }
         } else {
           state.sealedElapsedSec += dt;
+          if (state.quietSealPending && state.sealedElapsedSec >= CONSTANTS.QUIET_SEAL_CONFIRM_SEC) {
+            confirmPendingQuietSeal(events);
+          }
           const nextRot = Math.floor(state.sealedElapsedSec / CONSTANTS.SEALED_ROTATION_SEC);
           if (nextRot !== state.sealedRotationIndex) {
             state.sealedRotationIndex = nextRot;
@@ -692,6 +767,29 @@
         return getSnapshotWithEvents(events);
       }
 
+      // "先忙完这阵" (20-min zero-nag focus deferral):
+      // If user stops all input for >= 4 minutes (and is not in meeting/avoiding), gently fade into sealed away mode!
+      const fullInputIdle = Math.min(keyIdle, mouseIdle, clickIdle, scrollIdle);
+      if (state.snoozeRemainingSec > 0 && !state.avoiding && fullInputIdle >= CONSTANTS.BUSY_AWAY_SEAL_IDLE_SEC) {
+        state.idlePaused = false;
+        if (settings.autoSealOnAway) {
+          enterQuietGentleSeal(events);
+        } else {
+          state.todayBreakCount += 1;
+          state.consecutiveSnoozes = 0;
+          state.refreshedUntilSec = state.clockSec + 15 * 60;
+          resetWorkTimers();
+          state.phase = 'waiting_activity';
+          events.push({
+            type: 'quiet_seal_confirmed',
+            rollbackSec: CONSTANTS.BUSY_AWAY_SEAL_IDLE_SEC
+          });
+          events.push({ type: 'state_changed' });
+        }
+        state.mood = computeMood();
+        return getSnapshotWithEvents(events);
+      }
+
       // 1) Genuine away (>= 15m idle): user left desk long enough -> reset work timer
       if (minIdle >= CONSTANTS.IDLE_RESET_THRESHOLD_SEC) {
         state.idlePaused = false;
@@ -720,8 +818,9 @@
         return getSnapshotWithEvents(events);
       }
 
-      // Snoozed countdown (5 min)
+      // "先忙完这阵" focus window progression (up to 20 min uninterrupted while working)
       if (state.snoozeRemainingSec > 0) {
+        state.workElapsedSec += dt;
         state.snoozeRemainingSec = Math.max(0, state.snoozeRemainingSec - dt);
         if (state.snoozeRemainingSec === 0) {
           triggerBreakOrDefer(state.pendingBreakKind || 'full', keyIdle, events);
@@ -776,10 +875,11 @@
       }
 
       state.consecutiveSnoozes += 1;
+      events.push({ type: 'snoozed' });
       events.push({ type: 'hide_overlay', restoreFocus: true, peakEndFade: true });
 
       if (state.consecutiveSnoozes >= CONSTANTS.MAX_CONSECUTIVE_SNOOZES) {
-        // Fogg Model graceful retreat: auto-enable 1h DND without nagging
+        // Fogg Model graceful retreat: 2nd "先忙完这阵" auto-enables 1h DND without nagging a 3rd time
         state.consecutiveSnoozes = 0;
         resetWorkTimers();
         state.dndUntilTomorrow = false;
@@ -795,7 +895,7 @@
         });
       } else {
         state.phase = 'working';
-        state.snoozeRemainingSec = CONSTANTS.SNOOZE_SEC;
+        state.snoozeRemainingSec = CONSTANTS.BUSY_DEFER_MAX_SEC;
       }
 
       state.mood = computeMood();
@@ -806,6 +906,10 @@
     function handleEscKey() {
       const events = [];
       if (state.phase === 'sealed') {
+        if (state.quietSealPending) {
+          cancelPendingQuietSeal(events);
+          return getSnapshotWithEvents(events);
+        }
         finishOverlayAndWaitForActivity(events, true, true);
         state.phase = 'working';
         events.push({ type: 'state_changed' });
@@ -937,8 +1041,8 @@
         state.phase = 'working';
         state.typingDeferralElapsedSec = 0;
         events.push({ type: 'hide_overlay', restoreFocus: true, peakEndFade: true });
-        state.snoozeRemainingSec = extraSec;
-      } else if (state.snoozeRemainingSec > 0) {
+      }
+      if (state.snoozeRemainingSec > 0) {
         state.snoozeRemainingSec = Math.min(state.snoozeRemainingSec + extraSec, 120 * 60);
       } else {
         state.workExtensionSec = Math.min(state.workExtensionSec + extraSec, 120 * 60);
@@ -998,9 +1102,13 @@
     function wakeFromReturn() {
       const events = [];
       if (state.phase === 'sealed') {
-        finishOverlayAndWaitForActivity(events, true, true);
-        state.phase = 'working';
-        events.push({ type: 'state_changed' });
+        if (state.quietSealPending) {
+          cancelPendingQuietSeal(events);
+        } else {
+          finishOverlayAndWaitForActivity(events, true, true);
+          state.phase = 'working';
+          events.push({ type: 'state_changed' });
+        }
       }
       return getSnapshotWithEvents(events);
     }
@@ -1032,7 +1140,7 @@
 
       let cycleProgress = 0;
       if (state.snoozeRemainingSec > 0) {
-        cycleProgress = Math.max(0, Math.min(1, 1 - state.snoozeRemainingSec / CONSTANTS.SNOOZE_SEC));
+        cycleProgress = 1;
       } else if (targetWorkSec > 0) {
         cycleProgress = Math.max(0, Math.min(1, state.workElapsedSec / targetWorkSec));
       }
@@ -1076,6 +1184,8 @@
         nextEyeRemainingSec: nextEyeRemainingSec,
         cycleProgress: cycleProgress,
         snoozeRemainingSec: state.snoozeRemainingSec,
+        busyDeferActive: state.snoozeRemainingSec > 0,
+        quietSealPending: state.quietSealPending,
         preAlertRemainingSec: state.preAlertRemainingSec,
         preAlertMessage: Actions.getPreAlertCopy(settings.theme, state.preAlertRemainingSec, state.preAlertVariant),
         breakKind: state.breakKind,

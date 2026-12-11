@@ -34,6 +34,7 @@ final class OverlayController {
     private var lastExternalApp: NSRunningApplication?
     private var activePresentationKey: String?
     private var lastPhase: String = "working"
+    private var lastQuietSealPending: Bool = false
     private var lastSnapshotJSON: String?
     private var worldSeed: UInt32 = UInt32.random(in: 1...(UInt32.max - 1))
     private var worldOriginMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
@@ -101,9 +102,12 @@ final class OverlayController {
         lastSnapshotJSON = snapshotJSON
         let phase = snapshot["phase"] as? String ?? "working"
         let mode = snapshot["presentationMode"] as? String ?? "fullscreen"
+        let quietSealPending = snapshot["quietSealPending"] as? Bool ?? false
         let toastMsg = snapshot["toastMessage"] as? String
         let prevPhase = lastPhase
+        let prevQuietPending = lastQuietSealPending
         lastPhase = phase
+        lastQuietSealPending = quietSealPending
 
         if let msg = toastMsg, !msg.isEmpty {
             showToast(snapshotJSON: snapshotJSON)
@@ -134,12 +138,20 @@ final class OverlayController {
         hideWeeklyPostcard(immediate: true)
 
         if desiredKey != activePresentationKey {
-            rebuildWindows(forKey: desiredKey!, snapshotJSON: snapshotJSON, keepWorldClock: false)
+            rebuildWindows(
+                forKey: desiredKey!,
+                snapshotJSON: snapshotJSON,
+                keepWorldClock: false,
+                gentleSealFade: quietSealPending
+            )
         } else {
             if phase == "sealed" && prevPhase != "sealed" {
                 worldSeed = UInt32.random(in: 1...(UInt32.max - 1))
                 worldOriginMs = Int64(Date().timeIntervalSince1970 * 1000)
                 hosts.forEach { $0.syncWorldEpoch(seed: worldSeed, originMs: worldOriginMs) }
+            }
+            if prevQuietPending && !quietSealPending && phase == "sealed" {
+                windows.forEach { $0.ignoresMouseEvents = false }
             }
             hosts.forEach { $0.pushSnapshotJSON(snapshotJSON) }
         }
@@ -151,8 +163,9 @@ final class OverlayController {
         }
     }
 
-    func hideAll(restoreFocus: Bool, peakEndFade: Bool, thawFrost: Bool = false) {
+    func hideAll(restoreFocus: Bool, peakEndFade: Bool, thawFrost: Bool = false, cancelGentleSeal: Bool = false) {
         activePresentationKey = nil
+        lastQuietSealPending = false
         removeEscMonitor()
         removeSealedWakeMonitor()
 
@@ -171,6 +184,38 @@ final class OverlayController {
         // Restore focus immediately before/as the veil dissolves so user can resume typing seamlessly
         if restoreFocus {
             restorePreviousAppFocus(appToRestore)
+        }
+
+        if cancelGentleSeal {
+            hideGeneration += 1
+            currentWindows.forEach { $0.ignoresMouseEvents = true }
+            var finished = false
+            var retainedHosts: [WebViewHost]? = currentHosts
+            let finalizeCancel: @MainActor () -> Void = {
+                guard !finished else { return }
+                finished = true
+                currentWindows.forEach {
+                    $0.alphaValue = 0.0
+                    $0.orderOut(nil)
+                }
+                retainedHosts = nil
+                _ = retainedHosts
+            }
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.24
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                currentWindows.forEach { $0.animator().alphaValue = 0.0 }
+            }, completionHandler: {
+                Task { @MainActor in
+                    finalizeCancel()
+                }
+            })
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) {
+                Task { @MainActor in
+                    finalizeCancel()
+                }
+            }
+            return
         }
 
         if peakEndFade || thawFrost {
@@ -242,7 +287,12 @@ final class OverlayController {
         } ?? screens.first
     }
 
-    private func rebuildWindows(forKey key: String, snapshotJSON: String, keepWorldClock: Bool = false) {
+    private func rebuildWindows(
+        forKey key: String,
+        snapshotJSON: String,
+        keepWorldClock: Bool = false,
+        gentleSealFade: Bool = false
+    ) {
         // Tear down prior overlay windows cleanly
         windows.forEach { $0.orderOut(nil) }
         windows = []
@@ -434,15 +484,27 @@ final class OverlayController {
             host.pushSnapshotJSON(snapshotJSON)
 
             win.alphaValue = 0.0
-            win.orderFrontRegardless()
-            if isPrimary {
-                NSApp.activate(ignoringOtherApps: true)
-                win.makeKeyAndOrderFront(nil)
-            }
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.55
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                win.animator().alphaValue = 1.0
+            if gentleSealFade {
+                // Non-activating, click-through 6s slow breathing mist fade-in (~24% at 3s, 100% at 6s):
+                // preserves user's active IDE/editor keyboard focus and scroll/click stream if still thinking at desk!
+                win.ignoresMouseEvents = true
+                win.orderFrontRegardless()
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 6.0
+                    ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.55, 0.03, 0.45, 1.0)
+                    win.animator().alphaValue = 1.0
+                }
+            } else {
+                win.orderFrontRegardless()
+                if isPrimary {
+                    NSApp.activate(ignoringOtherApps: true)
+                    win.makeKeyAndOrderFront(nil)
+                }
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.55
+                    ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    win.animator().alphaValue = 1.0
+                }
             }
 
             windows.append(win)
@@ -730,7 +792,8 @@ final class OverlayController {
             sealedLastMoveUptime = now
             guard step >= 1.0 else { return }
             sealedTravelPx += step
-            if sealedTravelPx >= 8.0 {
+            let wakeThreshold: CGFloat = lastQuietSealPending ? 4.0 : 8.0
+            if sealedTravelPx >= wakeThreshold {
                 if onSealedWakeInput?(true) == true {
                     sealedWakeTriggered = true
                 } else {

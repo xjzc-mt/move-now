@@ -158,10 +158,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
             button.target = self
-            button.action = #selector(togglePopover(_:))
-            button.toolTip = "MoveNow · 动一下"
+            button.action = #selector(handleStatusItemClick(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.toolTip = "MoveNow · 右键立即放松"
             button.image = drawStatusIcon(dnd: false, avoiding: false)
         }
+    }
+
+    @objc func handleStatusItemClick(_ sender: Any?) {
+        let event = NSApp.currentEvent
+        let isRightClick = (event?.type == .rightMouseUp || event?.type == .rightMouseDown)
+        let isOptionClick = event?.modifierFlags.contains(.option) == true
+        if isRightClick || isOptionClick {
+            triggerRestShortcut()
+            return
+        }
+        togglePopover(sender)
     }
 
     private func setupPopover() {
@@ -493,7 +505,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
                 let restore = event.payload["restoreFocus"] as? Bool ?? true
                 let fade = event.payload["peakEndFade"] as? Bool ?? true
                 let wakeSeal = (event.payload["wakeSeal"] as? Bool) ?? (event.payload["thawFrost"] as? Bool) ?? false
-                overlayController.hideAll(restoreFocus: restore, peakEndFade: fade, thawFrost: wakeSeal)
+                let cancelGentle = event.payload["cancelGentleSeal"] as? Bool ?? false
+                overlayController.hideAll(
+                    restoreFocus: restore,
+                    peakEndFade: fade,
+                    thawFrost: wakeSeal,
+                    cancelGentleSeal: cancelGentle
+                )
             case "play_gentle_chime":
                 playGentleChime()
             case "stage1_display_handover":
@@ -844,7 +862,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
                 baseTip = "MoveNow · 全屏演示避让中"
             }
         } else {
-            baseTip = "MoveNow · 动一下"
+            baseTip = "MoveNow · 右键立即放松"
         }
         if hasUpdate && !updateVer.isEmpty {
             statusItem.button?.toolTip = "\(baseTip) · 新版本 v\(updateVer) 可更新"

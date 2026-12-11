@@ -1456,11 +1456,11 @@
         return {
           clock: hhmm,
           timeTitle: hhmm,
-          beadTag: isSnooze ? '顺延' : '跳过',
+          beadTag: isSnooze ? '先忙' : '跳过',
           beadTone: 'slate',
-          pillText: isSnooze ? '顺延推迟' : '跳过本轮',
+          pillText: isSnooze ? '先忙这阵' : '跳过本轮',
           pillTone: 'slate',
-          outcomeText: isSnooze ? '顺延 5 分钟' : '跳过休息',
+          outcomeText: isSnooze ? '先忙完这阵' : '跳过休息',
           outcomeCls: 'slate',
           busyApp: showApp ? nd.frontAppName : '',
           subText: '连坐 ' + sitMin + 'm 后' +

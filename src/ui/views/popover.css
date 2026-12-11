@@ -254,6 +254,10 @@ body {
   transform: scale(0.96);
 }
 
+.micro-pill[hidden] {
+  display: none !important;
+}
+
 /* 2. Rest Now Button */
 .primary-action {
   width: 100%;
@@ -278,6 +282,19 @@ body {
 
 .primary-action:active {
   transform: scale(0.985);
+}
+
+.primary-action-hints {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.quick-gesture-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-muted);
+  opacity: 0.88;
 }
 
 .shortcut-pill {

@@ -10,8 +10,23 @@ private func moveNowHotKeyHandler(
     theEvent: EventRef?,
     userData: UnsafeMutableRawPointer?
 ) -> OSStatus {
+    var hotKeyID = EventHotKeyID()
+    let status = GetEventParameter(
+        theEvent,
+        EventParamName(kEventParamDirectObject),
+        EventParamType(typeEventHotKeyID),
+        nil,
+        MemoryLayout<EventHotKeyID>.size,
+        nil,
+        &hotKeyID
+    )
+    let id = (status == noErr) ? hotKeyID.id : 1
     Task { @MainActor in
-        gHotKeyAppDelegate?.triggerRestShortcut()
+        if id == 2 {
+            gHotKeyAppDelegate?.handleEscFromOverlay()
+        } else {
+            gHotKeyAppDelegate?.triggerRestShortcut()
+        }
     }
     return noErr
 }
@@ -43,6 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
     private var lastLabSample: LabSample?
     private var tickTimer: DispatchSourceTimer?
     private var hotKeyRef: EventHotKeyRef?
+    private var escHotKeyRef: EventHotKeyRef?
+    private var lastEscActionUptime: TimeInterval = 0
     private var activityAssertion: NSObjectProtocol?
     private var sleepAssertionID: IOPMAssertionID?
     private var sleepAssertionMode: String = "none"
@@ -114,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         tickTimer?.cancel()
         tickTimer = nil
+        syncFullscreenEscCapture(active: false)
         engineHost?.flushPersistence()
         telemetryRecorder?.flushNow()
         releaseSleepAssertion()
@@ -535,6 +553,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             requestPoliteDisplaySleepIfUncontested()
         }
 
+        let curPhase = result.snapshot["phase"] as? String ?? "working"
+        let curMode = result.snapshot["presentationMode"] as? String ?? "fullscreen"
+        syncFullscreenEscCapture(active: curPhase == "resting" && curMode == "fullscreen")
+
         overlayController.update(snapshot: result.snapshot, snapshotJSON: result.snapshotJSON)
 
         if restorePrefsAfterPreview {
@@ -760,8 +782,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         return res
     }
 
+    func handleEscFromOverlay() {
+        handleEscAction()
+    }
+
     private func handleEscAction() {
+        let now = ProcessInfo.processInfo.systemUptime
+        if (now - lastEscActionUptime) < 0.055 {
+            return
+        }
+        lastEscActionUptime = now
         runEngineAction { engineHost.handleEscKey() }
+    }
+
+    private func syncFullscreenEscCapture(active: Bool) {
+        if active {
+            guard escHotKeyRef == nil else { return }
+            let escID = EventHotKeyID(signature: OSType(0x4D4E4F57), id: 2) // 'MNOW' #2: fullscreen resting ESC
+            var ref: EventHotKeyRef?
+            let status = RegisterEventHotKey(
+                UInt32(kVK_Escape),
+                0,
+                escID,
+                GetApplicationEventTarget(),
+                0,
+                &ref
+            )
+            if status == noErr {
+                escHotKeyRef = ref
+            }
+        } else if let ref = escHotKeyRef {
+            UnregisterEventHotKey(ref)
+            escHotKeyRef = nil
+        }
     }
 
     func triggerRestShortcut() {

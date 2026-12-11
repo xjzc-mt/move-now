@@ -507,11 +507,7 @@ final class OverlayController {
             } else {
                 win.orderFrontRegardless()
                 if isPrimary {
-                    if #available(macOS 14.0, *) {
-                        NSApp.activate()
-                    } else {
-                        NSApp.activate(ignoringOtherApps: true)
-                    }
+                    NSApp.activate(ignoringOtherApps: true)
                     win.makeKeyAndOrderFront(nil)
                 }
                 NSAnimationContext.runAnimationGroup { ctx in

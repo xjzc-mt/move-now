@@ -20,6 +20,7 @@ namespace MoveNow.Windows
         public const uint MOD_ALT = 0x0001;
         public const uint MOD_CONTROL = 0x0002;
         public const uint MOD_NOREPEAT = 0x4000;
+        public const uint VK_ESCAPE = 0x1B;
         public const uint VK_R = 0x52;
 
         public const uint ES_CONTINUOUS = 0x80000000;

@@ -200,6 +200,7 @@
       activeAction: null,
       lastActionId: null,
       lastEscTimestampSec: -999,
+      lastEscKeySeenSec: -999,
       escHintActive: false,
       escHintRemainingSec: 0,
 
@@ -370,6 +371,7 @@
       state.breakElapsedWallSec = 0;
       state.handsOffPaused = false;
       state.lastEscTimestampSec = -999;
+      state.lastEscKeySeenSec = -999;
       state.escHintActive = false;
       state.escHintRemainingSec = 0;
       state.hoveringSnooze = false;
@@ -692,7 +694,8 @@
       if (state.phase === 'resting') {
         state.breakElapsedWallSec += dt;
         const pastGuard = state.breakElapsedWallSec >= CONSTANTS.ANTI_ACCIDENTAL_GUARD_SEC;
-        const activelyTyping = keyIdle < CONSTANTS.HANDS_OFF_KEY_RECENT_SEC && !state.escHintActive;
+        const escRecentlyPressed = (state.clockSec - state.lastEscKeySeenSec) < (CONSTANTS.HANDS_OFF_KEY_RECENT_SEC + 0.6);
+        const activelyTyping = keyIdle < CONSTANTS.HANDS_OFF_KEY_RECENT_SEC && !state.escHintActive && !escRecentlyPressed;
         const largeMouseMove = mouseDelta >= CONSTANTS.HANDS_OFF_MOUSE_DELTA_PX && !state.hoveringSnooze;
 
         if (settings.handsOffToCount && pastGuard && (activelyTyping || largeMouseMove)) {
@@ -969,6 +972,9 @@
       if (state.phase !== 'resting') {
         return getSnapshotWithEvents(events);
       }
+      // Always mark ESC as seen so pressing ESC never triggers hands-off keyboard pause ("请先停手放松")
+      state.lastEscKeySeenSec = state.clockSec;
+      state.handsOffPaused = false;
       if (state.isPreview) {
         finishOverlayAndWaitForActivity(events, false, false, true);
         state.phase = 'working';

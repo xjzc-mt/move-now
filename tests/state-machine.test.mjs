@@ -1206,3 +1206,39 @@ test('FEAT-001: dual-rhythm 20m eye_rest deferral neither consumes full-break st
   assert.equal(dual.getSnapshot().phase, 'pre_alert', '60m full break triggers right on schedule at 60m');
   assert.equal(dual.getSnapshot().pendingBreakKind, 'full');
 });
+
+test('BUG-007: pressing ESC never triggers handsOffPaused keyboard lock under guard, expired hint, or strict mode', () => {
+  // 1. Pressing ESC inside 1.8s guard or in strict mode must NEVER trigger handsOffPaused ("请先停手放松")
+  const strictEng = SM.createEngine(
+    { hasCompletedOnboarding: true, handsOffToCount: true, exitStrictness: 'strict' },
+    { dayKey: '2026-12-11' }
+  );
+  strictEng.startBreakNow({ isPreview: false });
+  strictEng.tick(activeSensor(1.5, { dayKey: '2026-12-11', secondsSinceLastKey: 5, secondsSinceLastMouse: 5, mouseDeltaPx: 0 }));
+  strictEng.handleEscKey();
+  const afterGuardTick = strictEng.tick(activeSensor(0.5, {
+    dayKey: '2026-12-11',
+    secondsSinceLastKey: 0.1,
+    secondsSinceLastMouse: 5,
+    mouseDeltaPx: 0
+  }));
+  assert.equal(afterGuardTick.snapshot.handsOffPaused, false, 'ESC keystroke must never freeze countdown via handsOffPaused');
+
+  // 2. Standard mode: early ESC at 1.4s never freezes countdown at 2.0s, and double-ESC after 1.8s exits cleanly
+  const stdEng = SM.createEngine(
+    { hasCompletedOnboarding: true, handsOffToCount: true, exitStrictness: 'standard' },
+    { dayKey: '2026-12-11' }
+  );
+  stdEng.tick(activeSensor(30.0, { dayKey: '2026-12-11', secondsSinceLastKey: 3 }));
+  stdEng.startBreakNow({ isPreview: false });
+  stdEng.tick(activeSensor(1.4, { dayKey: '2026-12-11', secondsSinceLastKey: 4, secondsSinceLastMouse: 4, mouseDeltaPx: 0 }));
+  stdEng.handleEscKey();
+  const t2 = stdEng.tick(activeSensor(0.6, { dayKey: '2026-12-11', secondsSinceLastKey: 0.2, secondsSinceLastMouse: 4, mouseDeltaPx: 0 }));
+  assert.equal(t2.snapshot.handsOffPaused, false, 'Early ESC must not pause countdown as pastGuard turns true');
+
+  const firstEsc = stdEng.handleEscKey();
+  assert.equal(firstEsc.snapshot.phase, 'resting');
+  assert.ok(firstEsc.snapshot.escHint.includes('再按一次 ESC'));
+  const secondEsc = stdEng.handleEscKey();
+  assert.equal(secondEsc.snapshot.phase, 'working');
+});

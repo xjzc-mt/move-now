@@ -51,7 +51,9 @@ namespace MoveNow.Windows
     internal sealed class HotkeyNativeWindow : NativeWindow, IDisposable
     {
         public event Action HotkeyPressed;
+        public event Action EscapePressed;
         private bool _registered;
+        private bool _escRegistered;
 
         public HotkeyNativeWindow()
         {
@@ -64,17 +66,39 @@ namespace MoveNow.Windows
             );
         }
 
+        public void SetEscapeCapture(bool enabled)
+        {
+            if (Handle == IntPtr.Zero) return;
+            if (enabled && !_escRegistered)
+            {
+                _escRegistered = NativeMethods.RegisterHotKey(
+                    Handle,
+                    2,
+                    NativeMethods.MOD_NOREPEAT,
+                    NativeMethods.VK_ESCAPE
+                );
+            }
+            else if (!enabled && _escRegistered)
+            {
+                NativeMethods.UnregisterHotKey(Handle, 2);
+                _escRegistered = false;
+            }
+        }
+
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == NativeMethods.WM_HOTKEY && m.WParam.ToInt32() == 1)
+            if (m.Msg == NativeMethods.WM_HOTKEY)
             {
-                HotkeyPressed?.Invoke();
+                int id = m.WParam.ToInt32();
+                if (id == 1) HotkeyPressed?.Invoke();
+                else if (id == 2) EscapePressed?.Invoke();
             }
             base.WndProc(ref m);
         }
 
         public void Dispose()
         {
+            SetEscapeCapture(false);
             if (_registered && Handle != IntPtr.Zero)
             {
                 NativeMethods.UnregisterHotKey(Handle, 1);
@@ -117,6 +141,8 @@ namespace MoveNow.Windows
         private bool _lastHasUpdateBadge;
         private string _lastUpdateBadgeVer = "";
         private string _sleepAssertionMode = "none";
+        private readonly Stopwatch _escDebounceClock = Stopwatch.StartNew();
+        private double _lastEscActionSec = -999;
         private Icon _currentIcon;
 
         public TrayAppContext(EventWaitHandle wakeSignal)
@@ -172,6 +198,7 @@ namespace MoveNow.Windows
 
             _hotkeyWindow = new HotkeyNativeWindow();
             _hotkeyWindow.HotkeyPressed += TriggerRestShortcut;
+            _hotkeyWindow.EscapePressed += HandleEscAction;
 
             var syncCtx = SynchronizationContext.Current;
             _wakeReg = ThreadPool.RegisterWaitForSingleObject(_wakeSignal, (_, __) =>
@@ -455,6 +482,10 @@ namespace MoveNow.Windows
                 ?? ((res.Snapshot.Value<bool?>("keepAwakeActive") ?? false) ? "display" : "none");
             SyncSleepAssertion(mode);
 
+            string curPhase = res.Snapshot.Value<string>("phase") ?? "working";
+            string curMode = res.Snapshot.Value<string>("presentationMode") ?? "fullscreen";
+            _hotkeyWindow?.SetEscapeCapture(curPhase == "resting" && curMode == "fullscreen");
+
             _overlayController.Update(res.Snapshot, res.SnapshotJson);
 
             if (_restorePrefsAfterPreview)
@@ -702,6 +733,9 @@ namespace MoveNow.Windows
 
         private void HandleEscAction()
         {
+            double nowSec = _escDebounceClock.Elapsed.TotalSeconds;
+            if ((nowSec - _lastEscActionSec) < 0.055) return;
+            _lastEscActionSec = nowSec;
             RunEngineAction(() => _engineHost.HandleEscKey());
         }
 

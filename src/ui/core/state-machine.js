@@ -22,7 +22,8 @@
     preventSleepDuringSeal: false,   // Optional IOPMAssertion keep-awake during seal (default OFF per DESIGN.md)
     soundEnabled: false,             // Kano Red Line #3: silent by default
     launchAtLogin: false,
-    autoCheckUpdates: true
+    autoCheckUpdates: true,
+    autoInstallUpdates: true
   };
 
   const CONSTANTS = {
@@ -110,6 +111,7 @@
     s.soundEnabled = Boolean(s.soundEnabled);
     s.launchAtLogin = Boolean(s.launchAtLogin);
     s.autoCheckUpdates = input.autoCheckUpdates === undefined ? DEFAULT_SETTINGS.autoCheckUpdates : Boolean(input.autoCheckUpdates);
+    s.autoInstallUpdates = input.autoInstallUpdates === undefined ? DEFAULT_SETTINGS.autoInstallUpdates : Boolean(input.autoInstallUpdates);
     delete s.waitForReturnToReveal;
     delete s.autoFrostOnAway;
     return s;

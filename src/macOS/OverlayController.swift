@@ -41,6 +41,10 @@ final class OverlayController {
     var onEscKey: (() -> Void)?
     var onSealedWakeInput: ((Bool) -> Bool)?
 
+    var hasAnyVisibleWindow: Bool {
+        return !windows.isEmpty || !toastWindows.isEmpty || postcardWindow != nil
+    }
+
     init(bridgeDelegate: WebBridgeDelegate) {
         self.bridgeDelegate = bridgeDelegate
         if let front = NSWorkspace.shared.frontmostApplication,

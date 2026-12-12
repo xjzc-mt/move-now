@@ -166,6 +166,11 @@ namespace MoveNow.Windows
                     UpdateTrayIcon(_engineHost.CurrentSnapshot().Dict);
                 }
             };
+            _updateManager.OnPrepareForRestart = () =>
+            {
+                Program.AppendLog("update=prepareForRestart v" + _updateManager.LatestVersion);
+                ExitApplication();
+            };
 
             _trayMenu = BuildTrayMenu();
             _currentIcon = DrawTrayIcon(false, false, false);
@@ -219,7 +224,8 @@ namespace MoveNow.Windows
             }
 
             bool autoUpdateOn = settings?.Value<bool?>("autoCheckUpdates") ?? true;
-            _updateManager.StartAutoCheckIfEnabled(autoUpdateOn);
+            bool autoInstallOn = settings?.Value<bool?>("autoInstallUpdates") ?? true;
+            _updateManager.StartAutoCheckIfEnabled(autoUpdateOn, autoInstallOn);
 
             _tickTimer = new System.Windows.Forms.Timer { Interval = 500 };
             _tickTimer.Tick += (_, __) => PerformTick();
@@ -457,6 +463,31 @@ namespace MoveNow.Windows
                     _overlayController.ShowWeeklyPostcard(res.SnapshotJson, cardJson);
                 }
             }
+
+            MaybeAutoInstallStagedUpdate(sensor, res.Snapshot);
+        }
+
+        private void MaybeAutoInstallStagedUpdate(SensorReading sensor, JObject snapshot)
+        {
+            if (!_updateManager.IsReadyForIdleAutoInstall) return;
+            string phase = snapshot.Value<string>("phase") ?? "working";
+            if (phase != "working" && phase != "waiting_activity") return;
+            if ((snapshot.Value<bool?>("isPreview") ?? false) || (snapshot.Value<bool?>("quietSealPending") ?? false))
+            {
+                return;
+            }
+            if ((_popoverForm != null && _popoverForm.Visible) ||
+                (_prefsForm != null && _prefsForm.Visible) ||
+                (_insightsForm != null && _insightsForm.Visible) ||
+                (_welcomeForm != null && _welcomeForm.Visible) ||
+                _overlayController.HasAnyVisibleWindow)
+            {
+                return;
+            }
+            double idleSec = Math.Min(sensor.SecondsSinceLastKey, sensor.SecondsSinceLastMouse);
+            if (idleSec < 45.0) return;
+            Program.AppendLog($"autoUpdate=idleApply v{_updateManager.LatestVersion} idle={(int)idleSec}s");
+            _updateManager.ApplyStagedUpdateNow();
         }
 
         private void ProcessEngineResult(EngineStepResult res)
@@ -596,6 +627,10 @@ namespace MoveNow.Windows
                     if (payload.TryGetValue("autoCheckUpdates", out var autoTok))
                     {
                         _updateManager.SetAutoCheckEnabled(autoTok.Value<bool>());
+                    }
+                    if (payload.TryGetValue("autoInstallUpdates", out var autoInstTok))
+                    {
+                        _updateManager.SetAutoInstallEnabled(autoInstTok.Value<bool>());
                     }
                     if (_insightsForm != null && _insightsForm.Visible)
                     {

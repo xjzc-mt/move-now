@@ -6,7 +6,7 @@ import Foundation
 final class UpdateManager: NSObject, URLSessionDownloadDelegate {
     struct UpdateState {
         var currentVersion: String
-        var status: String              // "idle" | "checking" | "up_to_date" | "available" | "downloading" | "installing" | "error"
+        var status: String              // "idle" | "checking" | "up_to_date" | "available" | "downloading" | "ready" | "installing" | "error"
         var latestVersion: String
         var downloadProgress: Int
         var message: String
@@ -38,17 +38,23 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
 
     private var state: UpdateState
     private var autoCheckEnabled: Bool = true
+    private var autoInstallEnabled: Bool = true
     private var autoTimer: DispatchSourceTimer?
     private var availableDownloadURL: URL?
     private var availableSha256: String?
     private var downloadSession: URLSession?
     private var activeDownloadTask: URLSessionDownloadTask?
+    private var applyImmediatelyWhenReady: Bool = false
+    private var stagedAppURL: URL?
+    private var stagedRootDir: URL?
+    private var stagedVersion: String?
     private var isChecking: Bool = false
 
     var onStateChange: ((String) -> Void)?
+    var onPrepareForRestart: (() -> Void)?
 
     override init() {
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.3"
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.4"
         self.state = UpdateState(
             currentVersion: ver,
             status: "idle",
@@ -65,15 +71,20 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
     }
 
     var hasUpdateAvailable: Bool {
-        return state.status == "available" || state.status == "downloading" || state.status == "installing"
+        return state.status == "available" || state.status == "downloading" || state.status == "ready" || state.status == "installing"
+    }
+
+    var isReadyForIdleAutoInstall: Bool {
+        return autoCheckEnabled && autoInstallEnabled && state.status == "ready"
     }
 
     var availableVersion: String {
         return state.latestVersion
     }
 
-    func startAutoCheckIfEnabled(_ enabled: Bool) {
+    func startAutoCheckIfEnabled(_ enabled: Bool, autoInstall: Bool = true) {
         autoCheckEnabled = enabled
+        autoInstallEnabled = autoInstall
         scheduleTimerIfNeeded()
         guard enabled else { return }
         let last = UserDefaults.standard.double(forKey: lastCheckDefaultsKey)
@@ -94,10 +105,22 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
         autoCheckEnabled = enabled
         scheduleTimerIfNeeded()
         if enabled && !wasEnabled {
+            if state.status == "available" && autoInstallEnabled && canSilentAutoStage() {
+                beginDownload(applyImmediately: false)
+                return
+            }
             let last = UserDefaults.standard.double(forKey: lastCheckDefaultsKey)
             if Date().timeIntervalSince1970 - last >= checkIntervalSec {
                 checkForUpdates(manual: false)
             }
+        }
+    }
+
+    func setAutoInstallEnabled(_ enabled: Bool) {
+        let wasEnabled = autoInstallEnabled
+        autoInstallEnabled = enabled
+        if enabled && !wasEnabled && autoCheckEnabled && state.status == "available" && canSilentAutoStage() {
+            beginDownload(applyImmediately: false)
         }
     }
 
@@ -154,7 +177,31 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
     }
 
     func installAvailableUpdate() {
-        guard state.status == "available", let url = availableDownloadURL else {
+        if state.status == "ready" {
+            applyStagedUpdateNow()
+            return
+        }
+        if state.status == "downloading" {
+            applyImmediatelyWhenReady = true
+            return
+        }
+        guard (state.status == "available" || state.status == "error"), availableDownloadURL != nil else {
+            return
+        }
+        beginDownload(applyImmediately: true)
+    }
+
+    private func canSilentAutoStage() -> Bool {
+        let bundleURL = Bundle.main.bundleURL
+        return !bundleURL.path.hasPrefix("/Volumes/") && isTargetWritable(bundleURL)
+    }
+
+    private func beginDownload(applyImmediately: Bool) {
+        guard let url = availableDownloadURL else { return }
+        if state.status == "downloading" || state.status == "installing" {
+            if applyImmediately {
+                applyImmediatelyWhenReady = true
+            }
             return
         }
 
@@ -162,13 +209,16 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
         let bundleURL = Bundle.main.bundleURL
         let bundlePath = bundleURL.path
         if bundlePath.hasPrefix("/Volumes/") || !isTargetWritable(bundleURL) {
-            updateState(
-                status: "error",
-                message: "当前处于只读磁盘映像中，请先拖入应用程序目录或前往手动下载"
-            )
+            if applyImmediately {
+                updateState(
+                    status: "error",
+                    message: "当前处于只读磁盘映像中，请先拖入应用程序目录或前往手动下载"
+                )
+            }
             return
         }
 
+        applyImmediatelyWhenReady = applyImmediately
         updateState(status: "downloading", downloadProgress: 0, message: "正在下载 v\(state.latestVersion)…")
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 20
@@ -250,14 +300,42 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
         }
     }
 
-    private func failDownload(_ msg: String) {
+    private func failDownload(_ msg: String, forceErrorState: Bool = false) {
+        let shouldShowError = applyImmediatelyWhenReady || forceErrorState
+        applyImmediatelyWhenReady = false
         activeDownloadTask = nil
         downloadSession?.invalidateAndCancel()
         downloadSession = nil
-        updateState(status: "error", downloadProgress: 0, message: msg)
+        clearStagedMetadata()
+        if shouldShowError {
+            updateState(status: "error", downloadProgress: 0, message: msg)
+        } else if availableDownloadURL != nil {
+            updateState(status: "available", downloadProgress: 0, message: "发现新版本 v\(state.latestVersion)")
+        } else {
+            updateState(status: "idle", downloadProgress: 0, message: "")
+        }
+    }
+
+    private func clearStagedMetadata() {
+        stagedAppURL = nil
+        stagedRootDir = nil
+        stagedVersion = nil
+    }
+
+    private func hasValidStagedBundle(forVersion ver: String) -> Bool {
+        guard stagedVersion == ver,
+              let appURL = stagedAppURL,
+              let rootDir = stagedRootDir,
+              FileManager.default.fileExists(atPath: rootDir.path) else {
+            return false
+        }
+        let execPath = appURL.appendingPathComponent("Contents/MacOS/MoveNow").path
+        return FileManager.default.isExecutableFile(atPath: execPath)
     }
 
     private func finalizeDownloadedArchive(zipURL: URL, stagingDir: URL) {
+        let shouldInstallNow = applyImmediatelyWhenReady
+        applyImmediatelyWhenReady = false
         activeDownloadTask = nil
         downloadSession?.finishTasksAndInvalidate()
         downloadSession = nil
@@ -270,12 +348,13 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
                 let actual = digest.map { String(format: "%02x", $0) }.joined()
                 guard actual == expected else {
                     try? FileManager.default.removeItem(at: stagingDir)
+                    clearStagedMetadata()
                     updateState(status: "error", downloadProgress: 0, message: "安装包 SHA-256 校验未通过，已中止更新")
                     return
                 }
             } catch {
                 try? FileManager.default.removeItem(at: stagingDir)
-                updateState(status: "error", downloadProgress: 0, message: "校验安装包失败")
+                failDownload("校验安装包失败", forceErrorState: shouldInstallNow)
                 return
             }
         }
@@ -291,25 +370,27 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
             unzip.waitUntilExit()
             guard unzip.terminationStatus == 0 else {
                 try? FileManager.default.removeItem(at: stagingDir)
-                updateState(status: "error", downloadProgress: 0, message: "解压更新包失败")
+                failDownload("解压更新包失败", forceErrorState: shouldInstallNow)
                 return
             }
         } catch {
             try? FileManager.default.removeItem(at: stagingDir)
-            updateState(status: "error", downloadProgress: 0, message: "无法启动解压工具")
+            failDownload("无法启动解压工具", forceErrorState: shouldInstallNow)
             return
         }
 
+        try? FileManager.default.removeItem(at: zipURL)
+
         guard let stagedApp = locateAppBundle(in: extractDir) else {
             try? FileManager.default.removeItem(at: stagingDir)
-            updateState(status: "error", downloadProgress: 0, message: "更新包中未找到 MoveNow.app")
+            failDownload("更新包中未找到 MoveNow.app", forceErrorState: shouldInstallNow)
             return
         }
 
         let execPath = stagedApp.appendingPathComponent("Contents/MacOS/MoveNow").path
         guard FileManager.default.isExecutableFile(atPath: execPath) else {
             try? FileManager.default.removeItem(at: stagingDir)
-            updateState(status: "error", downloadProgress: 0, message: "更新包结构不完整")
+            failDownload("更新包结构不完整", forceErrorState: shouldInstallNow)
             return
         }
 
@@ -319,7 +400,36 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
         try? xattrProc.run()
         xattrProc.waitUntilExit()
 
+        self.stagedAppURL = stagedApp
+        self.stagedRootDir = stagingDir
+        self.stagedVersion = state.latestVersion
+
+        if shouldInstallNow {
+            applyStagedUpdateNow()
+        } else {
+            updateState(
+                status: "ready",
+                downloadProgress: 100,
+                message: "新版本 v\(state.latestVersion) 已就绪，将在静置时自动完成更新"
+            )
+        }
+    }
+
+    func applyStagedUpdateNow() {
+        guard state.status != "installing" else { return }
+        guard let stagedApp = stagedAppURL,
+              let stagingDir = stagedRootDir,
+              FileManager.default.isExecutableFile(atPath: stagedApp.appendingPathComponent("Contents/MacOS/MoveNow").path) else {
+            clearStagedMetadata()
+            if availableDownloadURL != nil {
+                updateState(status: "available", downloadProgress: 0, message: "发现新版本 v\(state.latestVersion)")
+                beginDownload(applyImmediately: true)
+            }
+            return
+        }
+
         updateState(status: "installing", downloadProgress: 100, message: "正在替换并重启应用…")
+        onPrepareForRestart?()
 
         let targetApp = Bundle.main.bundleURL.path
         let pid = ProcessInfo.processInfo.processIdentifier
@@ -355,7 +465,7 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
             try runner.run()
             runner.waitUntilExit()
 
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 NSApp.terminate(nil)
             }
         } catch {
@@ -446,6 +556,17 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
         if Self.compareVersions(info.version, state.currentVersion) > 0 {
             availableDownloadURL = info.macDownloadURL
             availableSha256 = info.macSha256
+            if state.status == "ready" && hasValidStagedBundle(forVersion: info.version) {
+                updateState(
+                    status: "ready",
+                    latestVersion: info.version,
+                    downloadProgress: 100,
+                    message: "新版本 v\(info.version) 已就绪，将在静置时自动完成更新",
+                    releaseUrl: info.releasePageURL
+                )
+                return
+            }
+            clearStagedMetadata()
             updateState(
                 status: "available",
                 latestVersion: info.version,
@@ -453,9 +574,13 @@ final class UpdateManager: NSObject, URLSessionDownloadDelegate {
                 message: "发现新版本 v\(info.version)",
                 releaseUrl: info.releasePageURL
             )
+            if autoCheckEnabled && autoInstallEnabled && canSilentAutoStage() {
+                beginDownload(applyImmediately: false)
+            }
         } else {
             availableDownloadURL = nil
             availableSha256 = nil
+            clearStagedMetadata()
             if manual {
                 updateState(
                     status: "up_to_date",

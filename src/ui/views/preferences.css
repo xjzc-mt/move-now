@@ -368,7 +368,8 @@ body {
 }
 
 .panel-row:last-child,
-.panel-toggle-row:last-child {
+.panel-toggle-row:last-child,
+.panel-split-duo:last-child {
   border-bottom: none;
 }
 
@@ -478,6 +479,11 @@ body {
 
 .panel-toggle-half:first-child {
   border-right: 1px solid var(--surface-border);
+}
+
+.panel-toggle-half.is-disabled {
+  opacity: 0.44;
+  pointer-events: none;
 }
 
 /* Switch Component */

@@ -88,6 +88,13 @@
 
     toggleRows.forEach(function (row) {
       const key = row.getAttribute('data-toggle');
+      if (key === 'autoInstallUpdates') {
+        const checkOn = Boolean(s.autoCheckUpdates);
+        row.classList.toggle('is-disabled', !checkOn);
+        row.disabled = !checkOn;
+        row.setAttribute('aria-checked', (checkOn && s.autoInstallUpdates) ? 'true' : 'false');
+        return;
+      }
       row.setAttribute('aria-checked', s[key] ? 'true' : 'false');
     });
   }
@@ -218,7 +225,11 @@
       checkUpdateBtn.textContent = '下载 ' + (u.downloadProgress || 0) + '%';
       checkUpdateBtn.disabled = true;
       checkUpdateBtn.classList.add('update-ready');
-      checkUpdateBtn.title = u.message || '正在下载更新包并校验完整性';
+      checkUpdateBtn.title = u.message || '正在后台下载更新包并校验完整性';
+    } else if (u.status === 'ready') {
+      checkUpdateBtn.textContent = u.latestVersion ? ('立即更新 v' + u.latestVersion) : '立即重启更新';
+      checkUpdateBtn.classList.add('update-ready');
+      checkUpdateBtn.title = u.message || '新版本已准备就绪，点击立即完成更新';
     } else if (u.status === 'installing') {
       checkUpdateBtn.textContent = '重启更新…';
       checkUpdateBtn.disabled = true;
@@ -233,7 +244,7 @@
 
   if (checkUpdateBtn) {
     checkUpdateBtn.addEventListener('click', function () {
-      if (latestUpdateState && latestUpdateState.status === 'available') {
+      if (latestUpdateState && (latestUpdateState.status === 'available' || latestUpdateState.status === 'ready')) {
         window.MoveNowBridge.send('installUpdate');
       } else if (latestUpdateState && latestUpdateState.status === 'error' &&
                  latestUpdateState.message && latestUpdateState.message.indexOf('手动') >= 0) {

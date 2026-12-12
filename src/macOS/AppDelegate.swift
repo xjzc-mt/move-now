@@ -97,6 +97,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
                 self.updateStatusIcon(snapshot: self.engineHost.currentSnapshot().dict)
             }
         }
+        updateManager.onPrepareForRestart = { [weak self] in
+            guard let self else { return }
+            self.appendLog("update=prepareForRestart v\(self.updateManager.availableVersion)")
+            self.tickTimer?.cancel()
+            self.tickTimer = nil
+            self.syncFullscreenEscCapture(active: false)
+            self.engineHost?.flushPersistence()
+            self.telemetryRecorder?.flushNow()
+            self.releaseSleepAssertion()
+        }
         overlayController = OverlayController(bridgeDelegate: self)
         overlayController.onEscKey = { [weak self] in
             self?.handleEscAction()
@@ -123,7 +133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
         }
 
         let autoUpdateOn = settings?["autoCheckUpdates"] as? Bool ?? true
-        updateManager.startAutoCheckIfEnabled(autoUpdateOn)
+        let autoInstallOn = settings?["autoInstallUpdates"] as? Bool ?? true
+        updateManager.startAutoCheckIfEnabled(autoUpdateOn, autoInstall: autoInstallOn)
 
         startTickLoop()
     }
@@ -468,6 +479,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             overlayController.showWeeklyPostcard(snapshotJSON: res.snapshotJSON, postcardJSON: postcardJSON)
             appendLog("weeklyPostcard=autoTriggered")
         }
+
+        maybeAutoInstallStagedUpdate(sensor: sensor, snapshot: res.snapshot)
+    }
+
+    private func maybeAutoInstallStagedUpdate(sensor: SensorReading, snapshot: [String: Any]) {
+        guard updateManager.isReadyForIdleAutoInstall else { return }
+        let phase = snapshot["phase"] as? String ?? "working"
+        guard phase == "working" || phase == "waiting_activity" else { return }
+        if (snapshot["isPreview"] as? Bool) == true || (snapshot["quietSealPending"] as? Bool) == true {
+            return
+        }
+        if popover?.isShown == true ||
+            prefsWindow?.isVisible == true ||
+            insightsWindow?.isVisible == true ||
+            welcomeWindow?.isVisible == true ||
+            overlayController.hasAnyVisibleWindow {
+            return
+        }
+        let idleSec = min(sensor.secondsSinceLastKey, sensor.secondsSinceLastMouse)
+        guard idleSec >= 45.0 else { return }
+        appendLog("autoUpdate=idleApply v\(updateManager.availableVersion) idle=\(Int(idleSec))s")
+        updateManager.applyStagedUpdateNow()
     }
 
     private func logTransitionsIfNeeded(sensor: SensorReading, snapshot: [String: Any]) {
@@ -632,6 +665,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WebBridgeDelegate {
             let res = runEngineAction { engineHost.updateSettings(payload) }
             if let autoCheck = payload["autoCheckUpdates"] as? Bool {
                 updateManager.setAutoCheckEnabled(autoCheck)
+            }
+            if let autoInstall = payload["autoInstallUpdates"] as? Bool {
+                updateManager.setAutoInstallEnabled(autoInstall)
             }
             if insightsWindow?.isVisible == true {
                 insightsHost?.pushSnapshotJSON(res.snapshotJSON)

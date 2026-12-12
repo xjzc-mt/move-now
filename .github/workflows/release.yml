@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.1.3)'
+        description: 'Release tag (e.g. v0.1.4)'
         required: false
-        default: 'v0.1.3'
+        default: 'v0.1.4'
 
 permissions:
   contents: write
@@ -32,7 +32,7 @@ jobs:
       - name: Determine version
         id: ver
         run: |
-          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.3') }}"
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.4') }}"
           VERSION="${TAG#v}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -56,7 +56,7 @@ jobs:
         id: ver
         shell: pwsh
         run: |
-          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } elseif ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "v0.1.3" }
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } elseif ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "v0.1.4" }
           $ver = $tag.TrimStart('v')
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -141,7 +141,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.3') }}"
+          TAG="${{ github.ref_type == 'tag' && github.ref_name || (inputs.tag != '' && inputs.tag || 'v0.1.4') }}"
           VERSION="${TAG#v}"
           REPO="${{ github.repository }}"
           BASE_URL="https://github.com/$REPO/releases/download/$TAG"
@@ -196,15 +196,16 @@ jobs:
           sed "s/__TAG__/${TAG}/g; s/__VERSION__/${VERSION}/g" > ../release-notes.md <<'NOTES'
           ## MoveNow __TAG__（macOS & Windows）
 
-          已安装旧版本的用户可直接在偏好设置底部点击「检查更新」，或通过状态面板右上角升级入口一键校验并更新重启。
+          已安装旧版本的用户可在偏好设置底部点击「检查更新」或通过状态面板右上角升级入口一键校验更新；升级至 __TAG__ 后，后续新版本将支持后台自动校验预备并在桌面静置时无感完成替换重启。
 
-          ### 本次优化与修复
-          - **常驻弹窗与设置窗零闪跳**：菜单栏与系统托盘弹窗先同步最新状态与精确高度再显示，消除重开时的旧数字与高度跳动；偏好设置重开自动回顶并待新主题帧就绪后再显露。
-          - **健康节律洞察重开复位与跨天跟随**：洞察窗口从隐藏或关闭态重新打开时自动复位到今日（清空历史日期、区间、图例筛选、选中态与日历浮层并滚回顶部），跨零点自动跟随新今日，窗口开启期间定时刷新不打断当前翻阅。
-          - **离座封存解封稳定性加固**：macOS 淡出关窗增加 `1.05s` 超时兜底，避免外接屏唤醒瞬间动画回调丢失留残影；修正唤醒锁过早置位导致边缘事件被拦后快速通道失效的问题。
+          ### 本次更新与修复
+          - **自动检查与空闲无感自动安装**：新增「自动安装更新」开关，后台静默下载并完成 SHA-256 完整性校验，等回到普通桌面无弹窗且键鼠静置满 45 秒时先落盘当前连坐进度再无感替换重启，不打断输入与休息护屏。
+          - **「先忙完这阵」无压收尾与一步放松触发**：预告条与轻提醒升级为 20 分钟无压「先忙完这阵」（二次推迟自动静默转入 1 小时免打扰），期间离座停手满 4 分钟以 6 秒慢淡入自动封存护屏并回拨离座账本；支持右键菜单栏图标（macOS）或双击托盘图标（Windows）一步进入休息。
+          - **三大主题动作模组大扩充与迎假庆典**：简笔日常与几何生灵各自扩充至 108 幕独立分镜（新增小猫/小兔/小鸭/刺猬/肥啾/乌龟等 6 类简笔伙伴与 6 类异构几何伙伴、24 幕互动小剧情、跨幕遗留道具碰撞及休息至封存无缝接力），自然视窗新增云影掠鸟与水珠融合微气象；周五与法定节假日前夕随机呈现多元素迎假庆典。
+          - **双端护屏与交互体验加固**：修复后台抢焦点致全屏遮罩隐藏、屏幕切换光标瞬移误唤醒与 macOS 通用控制跨屏滞留唤醒延迟；补齐遮罩按钮首击即响应、全屏休息零权限 ESC 稳定捕获、单层退场消除毛玻璃残影及快速预览结束自动恢复偏好设置窗口。
 
           ### 下载与安装
-          - **macOS 13.0+（Apple Silicon & Intel 通用）**：`MoveNow-v__VERSION__-macOS-universal.dmg`（个人开源项目未附 Apple 公证签名，首次下载打开若遇系统拦截，终端执行 `xattr -cr /Applications/MoveNow.app` 即可；后续应用内自动更新会自动清除隔离属性）。
+          - **macOS 13.0+（Apple Silicon & Intel 通用）**：`MoveNow-v__VERSION__-macOS-universal.dmg`（个人免费独立项目未附 Apple 公证签名，首次下载打开若遇系统拦截，终端执行 `xattr -cr /Applications/MoveNow.app` 即可；后续应用内自动更新会自动清除隔离属性）。
           - **Windows 10 / 11（x64）**：
             - 安装版（推荐）：`MoveNow-v__VERSION__-Windows-x64-setup.exe`
             - 免安装便携版：`MoveNow-v__VERSION__-Windows-x64-portable.zip`

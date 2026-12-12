@@ -35,12 +35,19 @@ namespace MoveNow.Windows
         private string _releaseUrl = DefaultReleasePage;
 
         private bool _autoCheckEnabled = true;
+        private bool _autoInstallEnabled = true;
         private bool _isChecking;
+        private bool _applyImmediatelyWhenReady;
         private string _availableUrl;
         private string _availableSha256;
         private bool _availableIsInstaller;
+        private string _stagedRootDir;
+        private string _stagedTargetPath;
+        private string _stagedVersion;
+        private bool _stagedIsInstaller;
 
         public event Action<string> StateChanged;
+        public Action OnPrepareForRestart;
 
         static UpdateManager()
         {
@@ -51,7 +58,7 @@ namespace MoveNow.Windows
         {
             _uiContext = SynchronizationContext.Current;
             var ver = Assembly.GetExecutingAssembly().GetName().Version;
-            _currentVersion = ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.1.3";
+            _currentVersion = ver != null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.1.4";
             _latestVersion = _currentVersion;
 
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MoveNow");
@@ -85,13 +92,17 @@ namespace MoveNow.Windows
         }
 
         public bool HasUpdateAvailable =>
-            _status == "available" || _status == "downloading" || _status == "installing";
+            _status == "available" || _status == "downloading" || _status == "ready" || _status == "installing";
+
+        public bool IsReadyForIdleAutoInstall =>
+            _autoCheckEnabled && _autoInstallEnabled && _status == "ready";
 
         public string LatestVersion => _latestVersion;
 
-        public void StartAutoCheckIfEnabled(bool enabled)
+        public void StartAutoCheckIfEnabled(bool enabled, bool autoInstall = true)
         {
             _autoCheckEnabled = enabled;
+            _autoInstallEnabled = autoInstall;
             if (enabled)
             {
                 _autoTimer.Start();
@@ -122,9 +133,27 @@ namespace MoveNow.Windows
             if (enabled) _autoTimer.Start();
             else _autoTimer.Stop();
 
-            if (enabled && !was && ShouldAutoCheckNow())
+            if (enabled && !was)
             {
-                _ = CheckForUpdatesAsync(false);
+                if (_status == "available" && _autoInstallEnabled && CanSilentAutoStage())
+                {
+                    _ = DownloadAndStageAsync(applyImmediately: false);
+                    return;
+                }
+                if (ShouldAutoCheckNow())
+                {
+                    _ = CheckForUpdatesAsync(false);
+                }
+            }
+        }
+
+        public void SetAutoInstallEnabled(bool enabled)
+        {
+            bool was = _autoInstallEnabled;
+            _autoInstallEnabled = enabled;
+            if (enabled && !was && _autoCheckEnabled && _status == "available" && CanSilentAutoStage())
+            {
+                _ = DownloadAndStageAsync(applyImmediately: false);
             }
         }
 
@@ -160,18 +189,97 @@ namespace MoveNow.Windows
             }
         }
 
-        public async Task InstallAvailableUpdateAsync()
+        public Task InstallAvailableUpdateAsync()
         {
-            if (_status != "available" || string.IsNullOrEmpty(_availableUrl)) return;
+            if (_status == "ready")
+            {
+                ApplyStagedUpdateNow();
+                return Task.CompletedTask;
+            }
+            if (_status == "downloading")
+            {
+                _applyImmediatelyWhenReady = true;
+                return Task.CompletedTask;
+            }
+            if ((_status != "available" && _status != "error") || string.IsNullOrEmpty(_availableUrl))
+            {
+                return Task.CompletedTask;
+            }
+            return DownloadAndStageAsync(applyImmediately: true);
+        }
+
+        private bool CanSilentAutoStage()
+        {
+            if (_availableIsInstaller) return true;
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+            return IsDirectoryWritable(baseDir);
+        }
+
+        private static bool IsDirectoryWritable(string dirPath)
+        {
+            try
+            {
+                string probe = Path.Combine(dirPath, ".movenow-write-test-" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, "");
+                File.Delete(probe);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private void ClearStagedMetadata()
+        {
+            _stagedRootDir = null;
+            _stagedTargetPath = null;
+            _stagedVersion = null;
+            _stagedIsInstaller = false;
+        }
+
+        private bool HasValidStagedPayload(string version)
+        {
+            if (_stagedVersion != version || string.IsNullOrEmpty(_stagedTargetPath) || string.IsNullOrEmpty(_stagedRootDir))
+            {
+                return false;
+            }
+            if (_stagedIsInstaller)
+            {
+                return File.Exists(_stagedTargetPath);
+            }
+            return Directory.Exists(_stagedTargetPath) && File.Exists(Path.Combine(_stagedTargetPath, "MoveNow.exe"));
+        }
+
+        private async Task DownloadAndStageAsync(bool applyImmediately)
+        {
+            if (string.IsNullOrEmpty(_availableUrl)) return;
+            if (_status == "downloading" || _status == "installing")
+            {
+                if (applyImmediately) _applyImmediatelyWhenReady = true;
+                return;
+            }
 
             string baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+            if (!_availableIsInstaller && !IsDirectoryWritable(baseDir))
+            {
+                if (applyImmediately)
+                {
+                    UpdateState("error", downloadProgress: 0, message: "当前目录只读无法覆盖更新，请移至可写目录或前往手动下载");
+                }
+                return;
+            }
+
+            _applyImmediatelyWhenReady = applyImmediately;
             string stagingRoot = Path.Combine(Path.GetTempPath(), "MoveNow-Update-" + Process.GetCurrentProcess().Id);
-            if (Directory.Exists(stagingRoot)) Directory.Delete(stagingRoot, true);
+            TryDeleteDir(stagingRoot);
             Directory.CreateDirectory(stagingRoot);
 
             string ext = _availableIsInstaller ? ".exe" : ".zip";
             string targetFile = Path.Combine(stagingRoot, "MoveNow-update" + ext);
-            UpdateState("downloading", downloadProgress: 0, message: $"正在下载 v{_latestVersion}…");
+            string targetVer = _latestVersion;
+            bool isInstaller = _availableIsInstaller;
+            UpdateState("downloading", downloadProgress: 0, message: $"正在下载 v{targetVer}…");
 
             try
             {
@@ -196,7 +304,7 @@ namespace MoveNow.Windows
                                 if (pct != lastPct)
                                 {
                                     lastPct = pct;
-                                    PostToUi(() => UpdateState("downloading", downloadProgress: pct, message: $"正在下载 v{_latestVersion} ({pct}%)…"));
+                                    PostToUi(() => UpdateState("downloading", downloadProgress: pct, message: $"正在下载 v{targetVer} ({pct}%)…"));
                                 }
                             }
                         }
@@ -209,73 +317,156 @@ namespace MoveNow.Windows
                     if (!string.Equals(actual, _availableSha256.Trim(), StringComparison.OrdinalIgnoreCase))
                     {
                         TryDeleteDir(stagingRoot);
-                        PostToUi(() => UpdateState("error", downloadProgress: 0, message: "安装包 SHA-256 校验未通过，已中止更新"));
+                        PostToUi(() =>
+                        {
+                            _applyImmediatelyWhenReady = false;
+                            ClearStagedMetadata();
+                            UpdateState("error", downloadProgress: 0, message: "安装包 SHA-256 校验未通过，已中止更新");
+                        });
                         return;
                     }
                 }
 
-                if (_availableIsInstaller)
+                string stagedTarget;
+                if (isInstaller)
                 {
-                    PostToUi(() =>
-                    {
-                        UpdateState("installing", downloadProgress: 100, message: "正在启动安装程序完成升级…");
-                        Process.Start(new ProcessStartInfo
-                        {
-                            FileName = targetFile,
-                            Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS",
-                            UseShellExecute = true
-                        });
-                        Application.Exit();
-                    });
+                    stagedTarget = targetFile;
                 }
                 else
                 {
                     string extractedDir = Path.Combine(stagingRoot, "extracted");
                     ZipFile.ExtractToDirectory(targetFile, extractedDir);
+                    try { File.Delete(targetFile); } catch { }
                     string sourceRoot = FindMoveNowExeDir(extractedDir);
                     if (string.IsNullOrEmpty(sourceRoot))
                     {
                         TryDeleteDir(stagingRoot);
-                        PostToUi(() => UpdateState("error", downloadProgress: 0, message: "更新包中未找到 MoveNow.exe"));
+                        PostToUi(() => FailDownload("更新包中未找到 MoveNow.exe", forceError: true));
                         return;
                     }
-
-                    int pid = Process.GetCurrentProcess().Id;
-                    string cmdPath = Path.Combine(Path.GetTempPath(), $"movenow-update-{pid}.cmd");
-                    string script =
-                        "@echo off\r\n" +
-                        $"set PID={pid}\r\n" +
-                        ":waitloop\r\n" +
-                        "tasklist /FI \"PID eq %PID%\" 2>NUL | find /I \"%PID%\" >NUL\r\n" +
-                        "if not errorlevel 1 (\r\n" +
-                        "  timeout /t 1 /nobreak >NUL\r\n" +
-                        "  goto waitloop\r\n" +
-                        ")\r\n" +
-                        $"xcopy /E /Y /I \"{sourceRoot}\\*\" \"{baseDir}\\\" >NUL\r\n" +
-                        $"start \"\" \"{Path.Combine(baseDir, "MoveNow.exe")}\"\r\n" +
-                        $"rmdir /S /Q \"{stagingRoot}\" >NUL 2>&1\r\n" +
-                        "del \"%~f0\" >NUL 2>&1\r\n";
-
-                    File.WriteAllText(cmdPath, script, Encoding.ASCII);
-                    PostToUi(() =>
-                    {
-                        UpdateState("installing", downloadProgress: 100, message: "正在替换并重启应用…");
-                        Process.Start(new ProcessStartInfo
-                        {
-                            FileName = "cmd.exe",
-                            Arguments = "/c \"" + cmdPath + "\"",
-                            WindowStyle = ProcessWindowStyle.Hidden,
-                            CreateNoWindow = true,
-                            UseShellExecute = false
-                        });
-                        Application.Exit();
-                    });
+                    stagedTarget = sourceRoot;
                 }
+
+                PostToUi(() =>
+                {
+                    bool shouldInstallNow = _applyImmediatelyWhenReady;
+                    _applyImmediatelyWhenReady = false;
+                    _stagedRootDir = stagingRoot;
+                    _stagedTargetPath = stagedTarget;
+                    _stagedVersion = targetVer;
+                    _stagedIsInstaller = isInstaller;
+
+                    if (shouldInstallNow)
+                    {
+                        ApplyStagedUpdateNow();
+                    }
+                    else
+                    {
+                        UpdateState("ready", downloadProgress: 100, message: $"新版本 v{targetVer} 已就绪，将在静置时自动完成更新");
+                    }
+                });
             }
             catch (Exception ex)
             {
                 TryDeleteDir(stagingRoot);
-                PostToUi(() => UpdateState("error", downloadProgress: 0, message: "更新失败：" + ex.Message));
+                PostToUi(() => FailDownload("更新失败：" + ex.Message, forceError: false));
+            }
+        }
+
+        private void FailDownload(string msg, bool forceError)
+        {
+            bool showErr = _applyImmediatelyWhenReady || forceError;
+            _applyImmediatelyWhenReady = false;
+            ClearStagedMetadata();
+            if (showErr)
+            {
+                UpdateState("error", downloadProgress: 0, message: msg);
+            }
+            else if (!string.IsNullOrEmpty(_availableUrl))
+            {
+                UpdateState("available", downloadProgress: 0, message: $"发现新版本 v{_latestVersion}");
+            }
+            else
+            {
+                UpdateState("idle", downloadProgress: 0, message: "");
+            }
+        }
+
+        public void ApplyStagedUpdateNow()
+        {
+            if (_status == "installing") return;
+            if (!HasValidStagedPayload(_stagedVersion))
+            {
+                ClearStagedMetadata();
+                if (!string.IsNullOrEmpty(_availableUrl))
+                {
+                    UpdateState("available", downloadProgress: 0, message: $"发现新版本 v{_latestVersion}");
+                    _ = DownloadAndStageAsync(applyImmediately: true);
+                }
+                return;
+            }
+
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+            int pid = Process.GetCurrentProcess().Id;
+            string cmdPath = Path.Combine(Path.GetTempPath(), $"movenow-update-{pid}.cmd");
+            string script;
+
+            if (_stagedIsInstaller)
+            {
+                script =
+                    "@echo off\r\n" +
+                    $"set PID={pid}\r\n" +
+                    ":waitloop\r\n" +
+                    "tasklist /FI \"PID eq %PID%\" 2>NUL | find /I \"%PID%\" >NUL\r\n" +
+                    "if not errorlevel 1 (\r\n" +
+                    "  timeout /t 1 /nobreak >NUL\r\n" +
+                    "  goto waitloop\r\n" +
+                    ")\r\n" +
+                    $"\"{_stagedTargetPath}\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS\r\n" +
+                    $"rmdir /S /Q \"{_stagedRootDir}\" >NUL 2>&1\r\n" +
+                    "del \"%~f0\" >NUL 2>&1\r\n";
+            }
+            else
+            {
+                script =
+                    "@echo off\r\n" +
+                    $"set PID={pid}\r\n" +
+                    ":waitloop\r\n" +
+                    "tasklist /FI \"PID eq %PID%\" 2>NUL | find /I \"%PID%\" >NUL\r\n" +
+                    "if not errorlevel 1 (\r\n" +
+                    "  timeout /t 1 /nobreak >NUL\r\n" +
+                    "  goto waitloop\r\n" +
+                    ")\r\n" +
+                    $"xcopy /E /Y /I \"{_stagedTargetPath}\\*\" \"{baseDir}\\\" >NUL\r\n" +
+                    $"start \"\" \"{Path.Combine(baseDir, "MoveNow.exe")}\"\r\n" +
+                    $"rmdir /S /Q \"{_stagedRootDir}\" >NUL 2>&1\r\n" +
+                    "del \"%~f0\" >NUL 2>&1\r\n";
+            }
+
+            try
+            {
+                File.WriteAllText(cmdPath, script, Encoding.Default);
+                UpdateState("installing", downloadProgress: 100, message: "正在替换并重启应用…");
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = "/c \"" + cmdPath + "\"",
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                });
+                if (OnPrepareForRestart != null)
+                {
+                    OnPrepareForRestart();
+                }
+                else
+                {
+                    Application.Exit();
+                }
+            }
+            catch (Exception ex)
+            {
+                UpdateState("error", downloadProgress: 0, message: "启动更新脚本失败：" + ex.Message);
             }
         }
 
@@ -371,13 +562,25 @@ namespace MoveNow.Windows
                 _availableUrl = info.DownloadUrl;
                 _availableSha256 = info.Sha256;
                 _availableIsInstaller = info.IsInstaller;
+                if (_status == "ready" && HasValidStagedPayload(info.Version))
+                {
+                    UpdateState("ready", latestVersion: info.Version, downloadProgress: 100,
+                        message: $"新版本 v{info.Version} 已就绪，将在静置时自动完成更新", releaseUrl: info.ReleasePage);
+                    return;
+                }
+                ClearStagedMetadata();
                 UpdateState("available", latestVersion: info.Version, downloadProgress: 0,
                     message: $"发现新版本 v{info.Version}", releaseUrl: info.ReleasePage);
+                if (_autoCheckEnabled && _autoInstallEnabled && CanSilentAutoStage())
+                {
+                    _ = DownloadAndStageAsync(applyImmediately: false);
+                }
             }
             else
             {
                 _availableUrl = null;
                 _availableSha256 = null;
+                ClearStagedMetadata();
                 if (manual)
                 {
                     UpdateState("up_to_date", latestVersion: info.Version, downloadProgress: 0,

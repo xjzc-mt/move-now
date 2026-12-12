@@ -1,8 +1,8 @@
 # FEAT-001：「先忙完这阵」无压收尾、停手慢淡入自动封存与一步放松触发
 
 - **改动域**：双端全栈 (串行)
-- **涉及模块**：[`../src/ui/core/state-machine.js`](../src/ui/core/state-machine.js)、[`../src/ui/core/actions.js`](../src/ui/core/actions.js)、[`../src/ui/views/overlay.html`](../src/ui/views/overlay.html)、[`../src/ui/views/popover.html`](../src/ui/views/popover.html)、[`../src/ui/views/popover.css`](../src/ui/views/popover.css)、[`../src/ui/views/popover.js`](../src/ui/views/popover.js)、[`../src/ui/views/insights.js`](../src/ui/views/insights.js)、[`../src/macOS/OverlayController.swift`](../src/macOS/OverlayController.swift)、[`../src/macOS/AppDelegate.swift`](../src/macOS/AppDelegate.swift)、[`../src/macOS/TelemetryRecorder.swift`](../src/macOS/TelemetryRecorder.swift)、[`../src/windows/OverlayController.cs`](../src/windows/OverlayController.cs)、[`../src/windows/TrayAppContext.cs`](../src/windows/TrayAppContext.cs)、[`../src/windows/TelemetryRecorder.cs`](../src/windows/TelemetryRecorder.cs)、[`../tests/state-machine.test.mjs`](../tests/state-machine.test.mjs)
-- **状态**：`待验收`（`需平滑重启 MoveNow`）
+- **涉及模块**：[`../src/ui/core/state-machine.js`](../../src/ui/core/state-machine.js)、[`../src/ui/core/actions.js`](../../src/ui/core/actions.js)、[`../src/ui/views/overlay.html`](../../src/ui/views/overlay.html)、[`../src/ui/views/popover.html`](../../src/ui/views/popover.html)、[`../src/ui/views/popover.css`](../../src/ui/views/popover.css)、[`../src/ui/views/popover.js`](../../src/ui/views/popover.js)、[`../src/ui/views/insights.js`](../../src/ui/views/insights.js)、[`../src/macOS/OverlayController.swift`](../../src/macOS/OverlayController.swift)、[`../src/macOS/AppDelegate.swift`](../../src/macOS/AppDelegate.swift)、[`../src/macOS/TelemetryRecorder.swift`](../../src/macOS/TelemetryRecorder.swift)、[`../src/windows/OverlayController.cs`](../../src/windows/OverlayController.cs)、[`../src/windows/TrayAppContext.cs`](../../src/windows/TrayAppContext.cs)、[`../src/windows/TelemetryRecorder.cs`](../../src/windows/TelemetryRecorder.cs)、[`../tests/state-machine.test.mjs`](../../tests/state-machine.test.mjs)
+- **状态**：`已关闭`（`2026-12-12 验收归档`）
 
 ---
 
@@ -31,10 +31,10 @@
 
 ## 3. 怎么验收
 
-- [ ] **「先忙完这阵」零催促与二次退让**：触发提醒后点击「先忙完这阵」，确认 Popover 显示 `等你忙完这阵` / `离座满 4 分钟自动封存`（收起重复的 `+15 分钟`），20 分钟内在座工作或停顿 1～3 分钟均无弹窗；满 20 分钟再点第 2 次直接进入 1 小时免打扰。
-- [ ] **停手 4 分钟 6 秒慢淡入封存与在座无痕退回**：处于「先忙完这阵」时静置满 4 分钟，确认遮罩以 6 秒慢起雾不抢焦点淡入——前 7 秒内动键鼠则薄雾立即无痕退回且不重置连坐/不记休息；无人触碰满 7 秒则正式锁入 `sealed`、回拨 4 分钟记为离座回血并清零本轮计时。
-- [ ] **一步立即放松与内联透出**：Popover 主按钮右侧内联显示 `右键图标` `⌥⌘R`（Windows 为 `双击托盘` `Ctrl+Alt+R`），右键单击 macOS 菜单栏图标直接一步进入休息遮罩。
-- [ ] **自动化门禁**：跑通 `node --test tests/*.mjs` 全量单测与 `./scripts/build.sh` 宿主构建自检。
+- [x] **「先忙完这阵」零催促与二次退让**：触发提醒后点击「先忙完这阵」，确认 Popover 显示 `等你忙完这阵` / `离座满 4 分钟自动封存`（收起重复的 `+15 分钟`），20 分钟内在座工作或停顿 1～3 分钟均无弹窗；满 20 分钟再点第 2 次直接进入 1 小时免打扰。
+- [x] **停手 4 分钟 6 秒慢淡入封存与在座无痕退回**：处于「先忙完这阵」时静置满 4 分钟，确认遮罩以 6 秒慢起雾不抢焦点淡入——前 7 秒内动键鼠则薄雾立即无痕退回且不重置连坐/不记休息；无人触碰满 7 秒则正式锁入 `sealed`、回拨 4 分钟记为离座回血并清零本轮计时。
+- [x] **一步立即放松与内联透出**：Popover 主按钮右侧内联显示 `右键图标` `⌥⌘R`（Windows 为 `双击托盘` `Ctrl+Alt+R`），右键单击 macOS 菜单栏图标直接一步进入休息遮罩。
+- [x] **自动化门禁**：跑通 `node --test tests/*.mjs` 全量单测与 `./scripts/build.sh` 宿主构建自检。
 
 ---
 
@@ -44,4 +44,5 @@
 - 已按方案 B 移除全屏休息遮罩中的「先忙完这阵」按钮（仅在 15s 预告条、角落轻卡片与边缘呼吸条的定时提醒态保留），补齐「先忙完这阵」剩余时长与推迟计数跨应用重启持久化、双节律 20m 护眼推迟与 60m 大休息额度隔离，以及手动触发休息按 `ESC` 退出恢复 `working` 且防 0.5s 瞬时复弹，同步保留停手满 4 分钟 6 秒不抢焦点慢淡入封存与右键/双击图标一步放松。
 - 36 项自动化单测（`node --test tests/*.mjs`）与 `./scripts/build.sh` 宿主构建自检全绿，平滑退出旧实例并覆盖重启新版宿主后生效。
 
-_待独立验收追加_
+### 验收归档（2026-12-12）
+- 经主理人实机核验与 `v0.1.4` 发版确认通过，归档入库。

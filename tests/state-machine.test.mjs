@@ -1478,3 +1478,28 @@ test('Friday & Pre-Holiday Festive Celebrations: pure-local offline calendar, Op
     assert.ok(snap.companionCount >= 12 && snap.companionCount <= 16, `Geometric ${id} spawns 12~16 companions (got ${snap.companionCount})`);
   }
 });
+
+test('Auto-update settings (FEAT-003): autoCheckUpdates and autoInstallUpdates default ON, migrate legacy configs, and update independently', () => {
+  const fresh = SM.createEngine({ hasCompletedOnboarding: true }, { dayKey: '2026-12-12' });
+  const s0 = fresh.getSnapshot().settings;
+  assert.equal(s0.autoCheckUpdates, true);
+  assert.equal(s0.autoInstallUpdates, true);
+
+  // Legacy persisted config without autoInstallUpdates upgrades cleanly to default true
+  const legacy = SM.createEngine({ hasCompletedOnboarding: true, autoCheckUpdates: true }, { dayKey: '2026-12-12' });
+  assert.equal(legacy.getSnapshot().settings.autoCheckUpdates, true);
+  assert.equal(legacy.getSnapshot().settings.autoInstallUpdates, true);
+
+  // Independent toggle transitions preserve user intent
+  const resOff = legacy.updateSettings({ autoInstallUpdates: false });
+  assert.equal(resOff.snapshot.settings.autoCheckUpdates, true);
+  assert.equal(resOff.snapshot.settings.autoInstallUpdates, false);
+
+  const resCheckOff = legacy.updateSettings({ autoCheckUpdates: false });
+  assert.equal(resCheckOff.snapshot.settings.autoCheckUpdates, false);
+  assert.equal(resCheckOff.snapshot.settings.autoInstallUpdates, false);
+
+  const resBothOn = legacy.updateSettings({ autoCheckUpdates: true, autoInstallUpdates: true });
+  assert.equal(resBothOn.snapshot.settings.autoCheckUpdates, true);
+  assert.equal(resBothOn.snapshot.settings.autoInstallUpdates, true);
+});

@@ -189,7 +189,7 @@
   function renderUpdatePill(u) {
     latestUpdateState = u || null;
     if (!updatePillBtn) return;
-    if (!u || (u.status !== 'available' && u.status !== 'downloading' && u.status !== 'installing')) {
+    if (!u || (u.status !== 'available' && u.status !== 'downloading' && u.status !== 'ready' && u.status !== 'installing')) {
       updatePillBtn.hidden = true;
       syncPopoverHeight();
       return;
@@ -197,10 +197,13 @@
     updatePillBtn.hidden = false;
     if (u.status === 'available') {
       updatePillBtn.textContent = u.latestVersion ? ('升级 v' + u.latestVersion) : '发现新版本';
-      updatePillBtn.title = '点击安装最新版本';
+      updatePillBtn.title = '点击下载并安装最新版本';
     } else if (u.status === 'downloading') {
       updatePillBtn.textContent = '更新 ' + (u.downloadProgress || 0) + '%';
-      updatePillBtn.title = '正在下载更新，点击查看详情';
+      updatePillBtn.title = '正在后台准备更新，点击查看详情';
+    } else if (u.status === 'ready') {
+      updatePillBtn.textContent = u.latestVersion ? ('升级 v' + u.latestVersion) : '更新已就绪';
+      updatePillBtn.title = u.message || '新版本已就绪，点击立即完成更新（或等待静置自动完成）';
     } else {
       updatePillBtn.textContent = '重启更新中…';
       updatePillBtn.title = '即将自动重启完成更新';
@@ -210,7 +213,7 @@
 
   if (updatePillBtn) {
     updatePillBtn.addEventListener('click', function () {
-      if (latestUpdateState && latestUpdateState.status === 'available') {
+      if (latestUpdateState && (latestUpdateState.status === 'available' || latestUpdateState.status === 'ready')) {
         window.MoveNowBridge.send('installUpdate');
       } else {
         window.MoveNowBridge.send('openPreferences');

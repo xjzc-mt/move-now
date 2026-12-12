@@ -98,6 +98,9 @@ namespace MoveNow.Windows
 
         public Action OnEscKey { get; set; }
 
+        public bool HasAnyVisibleWindow =>
+            _windows.Count > 0 || _toastWindows.Count > 0 || _postcardWindow != null;
+
         public OverlayController(IWebBridgeDelegate bridgeDelegate)
         {
             _bridgeDelegate = bridgeDelegate;

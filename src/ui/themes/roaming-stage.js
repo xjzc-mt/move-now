@@ -74,7 +74,7 @@
   }
 
   // ===========================================================================
-  // 72 GEOMETRIC-EXCLUSIVE ARCHETYPES (60 Solo + 12 Multi-Companion Social!)
+  // 96 GEOMETRIC-EXCLUSIVE ARCHETYPES (80 Solo + 16 Multi-Companion Social!)
   // ===========================================================================
   const GEOMETRIC_ARCHETYPES = [
     'geo_trampoline_acrobatics',
@@ -137,7 +137,28 @@
     'geo_warm_hearth_pulse',
     'geo_sky_elevator_drop',
     'geo_infinity_glide_finale',
-    // --- 12 Multi-Companion Social Scenarios (2, 3~6, up to 12 Full-Screen Spirits!) ---
+    // --- 20 Expanded Geometric Physics & Zen Mechanics Archetypes (FEAT-002) ---
+    'geo_planetary_rings_spin',
+    'geo_lagrange_hover_balance',
+    'geo_tuning_fork_resonance',
+    'geo_sine_ribbon_coaster',
+    'geo_mercury_puddle_reform',
+    'geo_russian_doll_pop',
+    'geo_kaleidoscope_bloom',
+    'geo_light_bridge_architect',
+    'geo_pendulum_wave_sync',
+    'geo_origami_paper_boat_float',
+    'geo_magnetic_polarity_hop',
+    'geo_prism_lighthouse_sweep',
+    'geo_soap_bubble_encapsulate',
+    'geo_metronome_tick_tock_tilt',
+    'geo_stairwell_escher_loop',
+    'geo_starlight_fishing_float',
+    'geo_warm_campfire_orbit',
+    'geo_clock_pendulum_homage',
+    'geo_zen_cairn_builder',
+    'geo_orbital_slingshot_arc',
+    // --- 16 Multi-Companion Social Scenarios (2, 3~6, up to 12 Full-Screen Spirits!) ---
     'geo_social_orb_catch_duet',
     'geo_social_totem_two_stack',
     'geo_social_mirror_hop_duet',
@@ -149,11 +170,15 @@
     'geo_social_meadow_gathering',
     'geo_social_lantern_festival',
     'geo_social_spiral_galaxy_parade',
-    'geo_social_cozy_stone_clusters'
+    'geo_social_cozy_stone_clusters',
+    'geo_social_newton_cradle_line',
+    'geo_social_fission_fusion_dance',
+    'geo_social_seesaw_acrobatics',
+    'geo_social_bezel_orb_bridge'
   ];
 
   // ===========================================================================
-  // 72 SKETCH-EXCLUSIVE ARCHETYPES (60 Solo + 12 Multi-Puppy Social!)
+  // 96 SKETCH-EXCLUSIVE ARCHETYPES (80 Solo + 16 Multi-Puppy Social!)
   // ===========================================================================
   const SKETCH_ARCHETYPES = [
     'sk_frisbee_diving_catch',
@@ -216,7 +241,28 @@
     'sk_gentle_rain_listen',
     'sk_starry_night_watch',
     'sk_goodboy_bow_curtain',
-    // --- 12 Multi-Companion Social Scenarios (2, 3~6, up to 11 Full-Screen Line Puppies!) ---
+    // --- 20 Expanded Puppy Ethology & Paper-Ink Collision Archetypes (FEAT-002) ---
+    'sk_puddle_mirror_boop',
+    'sk_pinecone_wall_ricochet',
+    'sk_glass_breath_fog_doodle',
+    'sk_clock_digit_curious_watch',
+    'sk_runaway_hat_gust',
+    'sk_hiccup_surprise_hops',
+    'sk_rolling_pencil_stop',
+    'sk_falling_feather_nose_keepup',
+    'sk_shadow_tail_ambush',
+    'sk_origami_frog_boing_duel',
+    'sk_yawn_contagion_stretch',
+    'sk_bezel_peekaboo_shy',
+    'sk_spinning_maple_seed_catch',
+    'sk_ink_ribbon_tangle_free',
+    'sk_snail_patient_escort',
+    'sk_raindrop_catch_tongue',
+    'sk_buried_bone_forgot_where',
+    'sk_music_note_ear_dance',
+    'sk_stepping_stones_hop',
+    'sk_firefly_jar_lantern_glow',
+    // --- 16 Multi-Companion Social Scenarios (2, 3~6, up to 11 Full-Screen Line Puppies!) ---
     'sk_social_nose_boop_greet',
     'sk_social_dachshund_stick_share',
     'sk_social_synchronized_head_cock',
@@ -228,7 +274,11 @@
     'sk_social_park_lawn_gathering',
     'sk_social_sunny_nap_pile',
     'sk_social_grand_cross_parade',
-    'sk_social_meadow_zoomie_party'
+    'sk_social_meadow_zoomie_party',
+    'sk_social_tug_of_war_stick',
+    'sk_social_puddle_splash_play',
+    'sk_social_hide_and_pounce_tuft',
+    'sk_social_bezel_relay_handoff'
   ];
 
   // Curated Cross-Screen Excursion Stories (~33% of deck):
@@ -240,6 +290,7 @@
     'sk_social_follow_the_sprout',
     'sk_social_dachshund_stick_share',
     'sk_social_frisbee_pack_race',
+    'sk_social_bezel_relay_handoff',
     'sk_paper_plane_pounce',
     'sk_paper_boat_escort',
     'sk_frisbee_diving_catch',
@@ -248,9 +299,12 @@
     'sk_kite_string_trot',
     'sk_soccer_ball_dribble',
     'sk_proud_stick_parade',
+    'sk_runaway_hat_gust',
+    'sk_pinecone_wall_ricochet',
     'geo_social_color_wave_train',
     'geo_social_orb_catch_duet',
     'geo_social_leapfrog_relay',
+    'geo_social_bezel_orb_bridge',
     'geo_slingshot_sonic_dash',
     'geo_pinball_wall_ricochet',
     'geo_giant_bubble_voyage',
@@ -259,7 +313,9 @@
     'geo_twin_leapfrog_parade',
     'geo_infinity_glide_finale',
     'geo_shooting_star_catch',
-    'geo_meteor_shower_dance'
+    'geo_meteor_shower_dance',
+    'geo_sine_ribbon_coaster',
+    'geo_orbital_slingshot_arc'
   ]);
 
   function weavePassWithSocialCadence(archetypes, variant, randFn) {
@@ -434,12 +490,14 @@
           footprints[i].y += home.y;
         }
         storyScope = 'panoramic';
+        shiftPersistentPropsCoordinates(home.x, home.y);
         width = pan.ww || home.w;
         height = pan.wh || home.h;
       } else {
         // Shift back from Global Panoramic into Primary-local (0..home.w) — 0.00px jump!
         worldX = clamp(worldX - home.x, home.w * 0.12, home.w * 0.88);
         worldY = clamp(worldY - home.y, home.h * 0.74, home.h * 0.90);
+        shiftPersistentPropsCoordinates(-home.x, -home.y);
         for (let i = footprints.length - 1; i >= 0; i--) {
           footprints[i].x -= home.x;
           footprints[i].y -= home.y;
@@ -666,14 +724,245 @@
       }
     }
 
-    // Persistent trails & transient particles
+    // Persistent trails, transient particles & Cross-Story Persistent World Props Blackboard (max 3 items!)
     const footprints = [];
     const inkThreadPts = [];
     const shakeParticles = [];
     const popRings = [];
+    const persistentProps = [];
+    const MAX_PERSISTENT_PROPS = 3;
+    let nextCollisionSimSec = 0;
+    let collisionCountTotal = 0;
     let distSinceLastPrint = 0;
     let nextFootSide = 1;
     let shakeSpawnAccum = 0;
+
+    // Cross-layer atmosphere & callbacks (synced with NatureOptics + Director Playground speed scale)
+    let timeScale = 1.0;
+    let ambientWindX = 0;
+    let ambientGust01 = 0;
+    let externalWindOverride = null;
+    let breathFogCallback = null;
+
+    // Pose Continuity Graph state (chains 3~4 living acts smoothly before natural sleep!)
+    let actsSinceRest = 0;
+    let actsBeforeRest = 3;
+    let lastExitPose = 'sleep'; // 'sleep' | 'sit' | 'stand' | 'bow'
+
+    function computeDeterministicWind(tSec) {
+      if (externalWindOverride !== null) {
+        return externalWindOverride;
+      }
+      const period = 32;
+      const cyc = Math.floor(tSec / period);
+      const localT = tSec - cyc * period;
+      const seedBase = (pan.seed >>> 0) || 42857;
+      const h = ((cyc * 2654435761) ^ seedBase) >>> 0;
+      const start = 11 + (h % 8);
+      const dur = 11 + ((h >>> 4) % 5);
+      const dir = ((h >>> 8) & 1) === 0 ? 1 : -1;
+      if (localT >= start && localT <= start + dur) {
+        const u = (localT - start) / dur;
+        return dir * Math.pow(Math.sin(u * Math.PI), 0.85) * 0.88;
+      }
+      return Math.sin(tSec * 0.28) * 0.08;
+    }
+
+    function spawnPersistentProp(kind, px, py) {
+      const home = getHomeScreen();
+      const stageMinX = (storyScope === 'panoramic' ? home.x : 0) + 56;
+      const stageMaxX = (storyScope === 'panoramic' ? (home.x + home.w) : width) - 56;
+      const safeX = clamp(px, stageMinX, Math.max(stageMinX + 40, stageMaxX));
+      const band = storyScope === 'panoramic' ? terrainBandForScreen(home, safeX) : getTerrainBandAtX(safeX);
+      const safeY = clamp(py, Math.max(band.minY, (storyScope === 'panoramic' ? home.y : 0) + home.h * 0.74), band.maxY);
+
+      // Avoid stacking right on top of an existing persistent prop
+      for (let i = 0; i < persistentProps.length; i++) {
+        if (Math.hypot(persistentProps[i].x - safeX, persistentProps[i].y - safeY) < 48) {
+          persistentProps[i].kind = kind;
+          persistentProps[i].age = 0;
+          persistentProps[i].ttl = 96;
+          persistentProps[i].pulse = 1.0;
+          return persistentProps[i];
+        }
+      }
+      if (persistentProps.length >= MAX_PERSISTENT_PROPS) {
+        persistentProps.shift();
+      }
+      const prop = {
+        kind: kind, // Sketch: 'acorn' | 'puddle' | 'leaf' | 'mound' | 'daisy' | Geometric: 'glow_orb' | 'chime_node' | 'zen_cairn' | 'mini_prism'
+        x: safeX,
+        y: safeY,
+        vx: 0,
+        vy: 0,
+        z: 0,
+        vz: 0,
+        rot: 0,
+        age: 0,
+        ttl: 96,
+        alpha: 1,
+        pulse: 0
+      };
+      persistentProps.push(prop);
+      return prop;
+    }
+
+    function harvestStoryRemnant(storyKey) {
+      if (!storyKey || storyKey === 'initial_calm' || storyKey === 'sleep_dwell' || storyKey === 'stage_handoff') return;
+      const id = storyKey.split('#')[0];
+      const home = getHomeScreen();
+      const localRefX = storyScope === 'panoramic' ? clamp(worldX, home.x + 70, home.x + home.w - 70) : worldX;
+      const localRefY = storyScope === 'panoramic' ? clamp(worldY, home.y + home.h * 0.75, home.y + home.h * 0.89) : worldY;
+
+      if (theme === 'sketch') {
+        if (id.indexOf('puddle') !== -1 || id.indexOf('rain') !== -1) {
+          spawnPersistentProp('puddle', sceneProps.x > 40 ? sceneProps.x : localRefX, localRefY);
+        } else if (id.indexOf('acorn') !== -1 || id.indexOf('pinecone') !== -1 || id.indexOf('ball') !== -1 || id.indexOf('apple') !== -1) {
+          spawnPersistentProp('acorn', sceneProps.x > 40 ? sceneProps.x : (localRefX + spFacing.target * 26), localRefY);
+        } else if (id.indexOf('leaf') !== -1 || id.indexOf('leaves') !== -1 || id.indexOf('dandelion') !== -1 || id.indexOf('maple') !== -1 || id.indexOf('wind') !== -1) {
+          spawnPersistentProp('leaf', localRefX - spFacing.target * 30, localRefY - 4);
+        } else if (id.indexOf('dig') !== -1 || id.indexOf('buried') !== -1) {
+          spawnPersistentProp('mound', sceneProps.x > 40 ? sceneProps.x : localRefX, localRefY);
+        } else if (id.indexOf('daisy') !== -1 || id.indexOf('stick') !== -1 || id.indexOf('sprout') !== -1) {
+          spawnPersistentProp('daisy', localRefX + spFacing.target * 22, localRefY);
+        }
+      } else {
+        if (id.indexOf('orb') !== -1 || id.indexOf('sphere') !== -1 || id.indexOf('newton') !== -1 || id.indexOf('billiard') !== -1 || id.indexOf('moon') !== -1) {
+          spawnPersistentProp('glow_orb', localRefX + spFacing.target * 28, localRefY);
+        } else if (id.indexOf('chime') !== -1 || id.indexOf('tuning') !== -1 || id.indexOf('musical') !== -1 || id.indexOf('ripple') !== -1) {
+          spawnPersistentProp('chime_node', localRefX, localRefY);
+        } else if (id.indexOf('zen') !== -1 || id.indexOf('stone') !== -1 || id.indexOf('cairn') !== -1 || id.indexOf('totem') !== -1) {
+          spawnPersistentProp('zen_cairn', localRefX - spFacing.target * 24, localRefY);
+        } else if (id.indexOf('prism') !== -1 || id.indexOf('kaleidoscope') !== -1 || id.indexOf('constellation') !== -1) {
+          spawnPersistentProp('mini_prism', localRefX + spFacing.target * 20, localRefY);
+        }
+      }
+    }
+
+    function shiftPersistentPropsCoordinates(dx, dy) {
+      for (let i = 0; i < persistentProps.length; i++) {
+        persistentProps[i].x += dx;
+        persistentProps[i].y += dy;
+      }
+    }
+
+    function stepPersistentPropsAndCollisions(dt, tSec) {
+      const home = getHomeScreen();
+      const minBoundX = (storyScope === 'panoramic' ? home.x : 0) + 34;
+      const maxBoundX = (storyScope === 'panoramic' ? (home.x + home.w) : width) - 34;
+      const actorSpd = Math.hypot(vx, vy);
+
+      for (let i = persistentProps.length - 1; i >= 0; i--) {
+        const pp = persistentProps[i];
+        pp.age += dt;
+        if (pp.age >= pp.ttl) {
+          persistentProps.splice(i, 1);
+          continue;
+        }
+        pp.alpha = pp.age > pp.ttl - 4.5 ? clamp((pp.ttl - pp.age) / 4.5, 0, 1) : Math.min(1, pp.age / 0.6);
+        if (pp.pulse > 0) pp.pulse = Math.max(0, pp.pulse - dt * 1.8);
+
+        // Ambient wind coupling for lightweight leaves & glowing orbs!
+        if (pp.kind === 'leaf' && Math.abs(ambientWindX) > 0.22) {
+          pp.vx += ambientWindX * 46 * dt;
+          if (pp.z <= 1 && Math.abs(ambientWindX) > 0.55) {
+            pp.vz = 38;
+          }
+        } else if (pp.kind === 'glow_orb' && Math.abs(ambientWindX) > 0.42) {
+          pp.vx += ambientWindX * 22 * dt;
+        }
+
+        // 2D floor kinematics + bezel elastic ricochet!
+        if (Math.abs(pp.vx) > 0.5 || Math.abs(pp.vy) > 0.5) {
+          pp.x += pp.vx * dt;
+          pp.y = clampSafeY(pp.x, pp.y + pp.vy * dt);
+          pp.rot += pp.vx * dt * 0.085;
+          pp.vx *= Math.max(0, 1 - dt * (pp.kind === 'leaf' ? 1.8 : 2.3));
+          pp.vy *= Math.max(0, 1 - dt * 3.0);
+
+          if (pp.x < minBoundX) {
+            pp.x = minBoundX;
+            pp.vx = Math.abs(pp.vx) * 0.74;
+            pp.pulse = 1.0;
+            spawnPopRing(pp.x, pp.y - 6, 24);
+          } else if (pp.x > maxBoundX) {
+            pp.x = maxBoundX;
+            pp.vx = -Math.abs(pp.vx) * 0.74;
+            pp.pulse = 1.0;
+            spawnPopRing(pp.x, pp.y - 6, 24);
+          }
+        }
+
+        if (pp.z > 0 || pp.vz !== 0) {
+          pp.vz -= 210 * dt;
+          pp.z += pp.vz * dt;
+          if (pp.z <= 0) {
+            pp.z = 0;
+            pp.vz = 0;
+          }
+        }
+
+        // Emergent Actor × Persistent Prop Collision Check!
+        if (tSec >= nextCollisionSimSec && jumpZ < 14 && spSleep.x < 0.35) {
+          // Check protagonist or nearest moving companion
+          let hitActorX = null;
+          let hitFacing = spFacing.target;
+          let isProtagHit = false;
+          if (actorSpd > 14 && Math.hypot(worldX - pp.x, worldY - pp.y) < 34) {
+            hitActorX = worldX;
+            hitFacing = vx >= 0 ? 1 : -1;
+            isProtagHit = true;
+          } else {
+            for (let cIdx = 0; cIdx < companions.length; cIdx++) {
+              const cc = companions[cIdx];
+              if (!cc.leaving && Math.hypot(cc.vx, cc.vy) > 14 && Math.hypot(cc.x - pp.x, cc.y - pp.y) < 32) {
+                hitActorX = cc.x;
+                hitFacing = cc.facing >= 0 ? 1 : -1;
+                if (cc.jumpZ <= 2) cc.jumpVZ = 135;
+                break;
+              }
+            }
+          }
+
+          if (hitActorX !== null) {
+            nextCollisionSimSec = tSec + 8.5;
+            collisionCountTotal += 1;
+            pp.pulse = 1.0;
+
+            if (pp.kind === 'acorn' || pp.kind === 'glow_orb') {
+              pp.vx = hitFacing * 185;
+              pp.vz = 55;
+              spawnPopRing(pp.x, pp.y - 6, 28);
+              if (isProtagHit) {
+                launchJump(135);
+                spHeadPitch.target = 0.35;
+              }
+            } else if (pp.kind === 'puddle') {
+              spawnPopRing(pp.x, pp.y + 2, 34);
+              spawnBurstParticles(pp.x, pp.y - 4, 4, 52);
+              if (isProtagHit) {
+                inkPawStepsLeft = 14;
+                launchJump(148);
+              }
+            } else if (pp.kind === 'leaf') {
+              pp.vx = hitFacing * 95;
+              pp.vz = 92;
+              if (isProtagHit) spHeadPitch.target = -0.32;
+            } else if (pp.kind === 'chime_node') {
+              spawnPopRing(pp.x, pp.y - 10, 30);
+              spawnPopRing(pp.x, pp.y - 10, 52);
+              if (isProtagHit) launchJump(160);
+            } else if (pp.kind === 'zen_cairn' || pp.kind === 'mini_prism' || pp.kind === 'mound' || pp.kind === 'daisy') {
+              spawnPopRing(pp.x, pp.y - 12, 24);
+              if (isProtagHit) {
+                spHeadCock.target = hitFacing * 0.52;
+                spHeadPitch.target = 0.28;
+              }
+            }
+          }
+        }
+      }
+    }
 
     // Modular Scene Props container (reset cleanly between stories)
     let sceneProps = {
@@ -726,7 +1015,10 @@
       }
     }
 
-    function clearStoryState() {
+    function clearStoryState(harvestRemnant) {
+      if (harvestRemnant) {
+        harvestStoryRemnant(currentStory);
+      }
       carriedItem = null;
       spLevitateZ.target = 0;
       spJellyWide.target = 0;
@@ -774,7 +1066,7 @@
       }
     }
 
-    function resetWorldPlacement() {
+    function resetWorldPlacement(handoffOpts) {
       initializedPos = true;
       if (pan.seed > 0) {
         rng = mulberry32((pan.seed ^ (theme === 'sketch' ? 0x5A17C3 : 0x3C71A5)) >>> 0);
@@ -784,6 +1076,9 @@
       simSec = 0;
       nextBlinkSimSec = 2.4;
       blinkUntilSimSec = 0;
+      nextCollisionSimSec = 2.0;
+      actsSinceRest = 0;
+      actsBeforeRest = 3;
 
       // Always start in 'home' scope on Primary Screen so Secondary Screen begins 100% clean!
       storyScope = 'home';
@@ -791,31 +1086,65 @@
       width = home.w;
       height = home.h;
 
+      // Consume exact same initial PRNG draws regardless of handoff so multi-monitor RNG stays 100.00% lockstep!
       const startRight = rng() < 0.55;
-      worldX = width * (startRight ? randRange(0.66, 0.84) : randRange(0.16, 0.34));
-      worldY = clampSafeY(worldX, height * randRange(0.76, 0.86));
-      vx = 0;
-      vy = 0;
-      jumpZ = 0;
-      jumpVZ = 0;
-      spFacing.x = spFacing.target = worldX > width * 0.5 ? -1 : 1;
-      spSleep.x = spSleep.target = 1;
-      spSit.x = spSit.target = 0;
-      spBow.x = spBow.target = 0;
-      spStand.x = spStand.target = 0;
-      spRearUp.x = spRearUp.target = 0;
-      spRoll.x = spRoll.target = 0;
-      spShake.x = spShake.target = 0;
+      const defaultStartX = width * (startRight ? randRange(0.66, 0.84) : randRange(0.16, 0.34));
+      const defaultStartY = clampSafeY(defaultStartX, height * randRange(0.76, 0.86));
+      const sleepDur = randRange(1.6, 2.4);
+      const sleepCup = rng() < 0.45;
+
       footprints.length = 0;
       shakeParticles.length = 0;
       popRings.length = 0;
       companions.length = 0;
-      clearStoryState();
+      persistentProps.length = 0;
+      clearStoryState(false);
 
-      currentStory = 'initial_calm';
-      phaseSteps = [
-        { kind: 'sleep', dur: randRange(1.8, 2.8), cup: rng() < 0.45 }
-      ];
+      vx = 0;
+      vy = 0;
+      jumpZ = 0;
+      jumpVZ = 0;
+      spRearUp.x = spRearUp.target = 0;
+      spRoll.x = spRoll.target = 0;
+      spShake.x = spShake.target = 0;
+
+      if (handoffOpts && typeof handoffOpts.x === 'number' && typeof handoffOpts.y === 'number') {
+        // Seamless one-shot continuity from `#fsStage` (resting) -> `#sealedRoamingCanvas` (sealed)!
+        worldX = clamp(handoffOpts.x, width * 0.15, width * 0.85);
+        worldY = clamp(handoffOpts.y, height * 0.28, height * 0.86);
+        const hFace = handoffOpts.facing === -1 ? -1 : (defaultStartX >= worldX ? 1 : -1);
+        spFacing.x = spFacing.target = hFace;
+        spSleep.x = spSleep.target = 0;
+        spSit.x = spSit.target = 0.2;
+        spBow.x = spBow.target = 0;
+        spStand.x = spStand.target = 0.8;
+        spScaleBoost.x = spScaleBoost.target = 1.16;
+        lastExitPose = 'stand';
+
+        currentStory = 'stage_handoff';
+        phaseSteps = [
+          {
+            kind: 'stage_handoff_descend',
+            tx: defaultStartX,
+            ty: defaultStartY,
+            dur: 3.4
+          }
+        ];
+      } else {
+        worldX = defaultStartX;
+        worldY = defaultStartY;
+        spFacing.x = spFacing.target = worldX > width * 0.5 ? -1 : 1;
+        spSleep.x = spSleep.target = 1;
+        spSit.x = spSit.target = 0;
+        spBow.x = spBow.target = 0;
+        spStand.x = spStand.target = 0;
+        lastExitPose = 'sleep';
+
+        currentStory = 'initial_calm';
+        phaseSteps = [
+          { kind: 'sleep', dur: sleepDur, cup: sleepCup }
+        ];
+      }
       stepIndex = 0;
       stepElapsed = 0;
     }
@@ -839,10 +1168,22 @@
     }
 
     // =========================================================================
-    // Story Compiler: Compiles any of the 120 Geometric or 120 Sketch Cards
-    // into a Complete Multi-Act 38~54s Theatrical Sequence!
+    // Pose-Aware Entry Bridge & Story Compiler (96 Geometric + 96 Sketch Cards)
     // =========================================================================
-    function compileGeometricStory(card) {
+    function buildEntryBridgeSteps(entryPose, isSketch) {
+      if (entryPose === 'sleep') {
+        return isSketch
+          ? [{ kind: 'wake_yawn', dur: 1.4 }, { kind: 'stretch', dur: 1.2 }]
+          : [{ kind: 'stretch', dur: 1.3 }];
+      }
+      if (entryPose === 'sit') {
+        return [{ kind: 'curious_ear_perk', dur: 1.1 }];
+      }
+      // Already standing / walking / bowing -> ultra-smooth 0.85s glance & flow!
+      return [{ kind: 'brief_glance_transition', dur: 0.85 }];
+    }
+
+    function compileGeometricStory(card, entryPose) {
       const id = card.id;
       const v = card.variant; // 0 or 1
       const vScale = clamp(width / 1280, 0.92, 1.85);
@@ -851,56 +1192,69 @@
       const anc = getExcursionAnchors();
       const destX = anc.inPan ? (anc.secX + randRange(-80, 80)) : pickOppositeX(false);
       const midX = anc.inPan ? anc.homeX : (width * (v === 0 ? randRange(0.42, 0.58) : randRange(0.32, 0.68)));
-      const baseY = anc.inPan ? anc.secY : (height * randRange(0.71, 0.85));
+      const baseY = anc.inPan ? anc.secY : (height * randRange(0.73, 0.86));
 
-      const steps = [{ kind: 'stretch', dur: 1.5 }];
+      const steps = buildEntryBridgeSteps(entryPose || lastExitPose, false);
+      let exitPose = 'sit';
 
       if (id === 'geo_trampoline_acrobatics' || id === 'geo_star_trampoline_zig') {
         sceneProps = { kind: 'trampoline_pad', x: midX, y: baseY, alpha: 1, items: [] };
         steps.push(
           { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd, dur: 14 },
           { kind: 'trampoline_bounces', bounces: v === 0 ? 4 : 5, cur: 0, nextAt: 0.2, driftX: id === 'geo_star_trampoline_zig' ? (destX - midX) * 0.18 : 0, dur: 9.5 },
-          { kind: 'jelly_pancake_rest', dur: 4.5 },
-          { kind: 'walk_to', tx: destX, ty: height * 0.80, speed: runSpd * 0.85, dur: 14 }
+          { kind: 'jelly_pancake_rest', dur: 3.8 },
+          { kind: 'walk_to', tx: destX, ty: height * 0.80, speed: runSpd * 0.85, dur: 13 }
         );
-      } else if (id === 'geo_zero_g_levitation' || id === 'geo_levitate_figure_eight' || id === 'geo_sky_elevator_drop') {
-        const fig8 = id === 'geo_levitate_figure_eight';
+        exitPose = 'stand';
+      } else if (id === 'geo_zero_g_levitation' || id === 'geo_levitate_figure_eight' || id === 'geo_sky_elevator_drop' || id === 'geo_lagrange_hover_balance') {
+        const mode = id === 'geo_levitate_figure_eight' ? 'fig8' : (id === 'geo_sky_elevator_drop' ? 'elevator' : (id === 'geo_lagrange_hover_balance' ? 'lagrange' : 'drift'));
         steps.push(
-          { kind: 'levitate_roam', mode: fig8 ? 'fig8' : (id === 'geo_sky_elevator_drop' ? 'elevator' : 'drift'), dir: v === 0 ? 1 : -1, dur: randRange(18, 24) },
-          { kind: 'sit_calm', dur: 3.5 },
-          { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.85, dur: 14 }
+          { kind: 'levitate_roam', mode: mode, dir: v === 0 ? 1 : -1, dur: randRange(17, 22) },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.85, dur: 13 },
+          { kind: 'sit_calm', dur: 2.6 }
         );
-      } else if (id === 'geo_zen_stone_stack' || id === 'geo_origami_crown_float' || id === 'geo_eclipse_halo_align') {
+      } else if (id === 'geo_zen_stone_stack' || id === 'geo_origami_crown_float' || id === 'geo_eclipse_halo_align' || id === 'geo_zen_cairn_builder') {
         const stoneCount = v === 0 ? 3 : 4;
         sceneProps = { kind: 'head_zen_stack', count: stoneCount, mode: id, alpha: 1, items: [] };
         steps.push(
-          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd * 0.8, dur: 14 },
-          { kind: 'zen_balance_walk', tx: destX, ty: baseY, speed: runSpd * 0.58, dur: 18 },
-          { kind: 'release_zen_stack', dur: 4.2 }
+          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd * 0.8, dur: 13 },
+          { kind: 'zen_balance_walk', tx: destX, ty: baseY, speed: runSpd * 0.60, dur: 17 },
+          { kind: 'release_zen_stack', leaveCairn: id === 'geo_zen_cairn_builder', dur: 3.8 }
         );
+        exitPose = 'stand';
       } else if (id === 'geo_twin_fission_waltz' || id === 'geo_twin_leapfrog_parade' || id === 'geo_twin_seesaw_tilt') {
         if (id === 'geo_twin_seesaw_tilt') {
           sceneProps = { kind: 'seesaw_beam', x: midX, y: baseY, alpha: 1, items: [] };
         }
         steps.push(
-          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd, dur: 14 },
-          { kind: 'twin_dance', style: id, tx: destX, ty: baseY, dur: randRange(16, 21) },
-          { kind: 'sit_calm', dur: 3.2 }
+          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd, dur: 13 },
+          { kind: 'twin_dance', style: id, tx: destX, ty: baseY, dur: randRange(16, 20) },
+          { kind: 'sit_calm', dur: 2.6 }
         );
-      } else if (id === 'geo_prism_rainbow_beam' || id === 'geo_prism_twin_refract') {
-        sceneProps = { kind: 'prism_crystal', x: midX, y: height * 0.56, lit: false, twin: id === 'geo_prism_twin_refract', alpha: 1, items: [] };
+      } else if (id === 'geo_russian_doll_pop') {
+        sceneProps = { kind: 'russian_dolls', x: midX, y: baseY, split: 0, alpha: 1, items: [] };
         steps.push(
-          { kind: 'walk_to', tx: midX, ty: height * 0.75, speed: runSpd, dur: 14 },
-          { kind: 'leap_activate_prism', dur: 8.5 },
-          { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.85, dur: 14 },
-          { kind: 'sit_calm', dur: 3.0 }
+          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd, dur: 12 },
+          { kind: 'perform_russian_doll_pop', dir: v === 0 ? 1 : -1, dur: 15.5 },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.9, dur: 12 }
         );
-      } else if (id === 'geo_pendulum_light_swing') {
-        sceneProps = { kind: 'pendulum_tether', x: width * 0.5, y: height * 0.18, len: height * 0.50, ang: 0, alpha: 1, items: [] };
+        exitPose = 'stand';
+      } else if (id === 'geo_prism_rainbow_beam' || id === 'geo_prism_twin_refract' || id === 'geo_prism_lighthouse_sweep') {
+        sceneProps = { kind: 'prism_crystal', x: midX, y: height * 0.58, lit: false, sweep: id === 'geo_prism_lighthouse_sweep', twin: id === 'geo_prism_twin_refract', alpha: 1, items: [] };
         steps.push(
-          { kind: 'walk_to', tx: width * 0.5, ty: height * 0.72, speed: runSpd, dur: 15 },
-          { kind: 'swing_on_pendulum', amp: v === 0 ? 0.52 : -0.58, dur: 14.5 },
-          { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd, dur: 14 }
+          { kind: 'walk_to', tx: midX, ty: height * 0.76, speed: runSpd, dur: 13 },
+          { kind: 'leap_activate_prism', dur: 9.0 },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.85, dur: 13 }
+        );
+        exitPose = 'stand';
+      } else if (id === 'geo_pendulum_light_swing' || id === 'geo_pendulum_wave_sync' || id === 'geo_clock_pendulum_homage' || id === 'geo_clock_metronome_sync' || id === 'geo_metronome_tick_tock_tilt') {
+        const isWave = id === 'geo_pendulum_wave_sync';
+        const isClockHomage = id === 'geo_clock_pendulum_homage' || id === 'geo_clock_metronome_sync' || id === 'geo_metronome_tick_tock_tilt';
+        sceneProps = { kind: isWave ? 'pendulum_wave_row' : 'pendulum_tether', x: width * 0.5, y: height * (isClockHomage ? 0.44 : 0.18), len: height * (isClockHomage ? 0.30 : 0.50), ang: 0, alpha: 1, items: [] };
+        steps.push(
+          { kind: 'walk_to', tx: width * 0.5, ty: height * 0.76, speed: runSpd, dur: 14 },
+          { kind: isWave ? 'watch_pendulum_wave' : 'swing_on_pendulum', homage: isClockHomage, amp: v === 0 ? 0.48 : -0.54, dur: 14.0 },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd, dur: 12 }
         );
       } else if (id === 'geo_newton_cradle_impulse' || id === 'geo_sphere_bowling_strike' || id === 'geo_billiard_corner_pocket') {
         const items = [];
@@ -912,100 +1266,146 @@
         steps.push(
           { kind: 'walk_to', tx: clamp(startSideX, 90, width - 90), ty: baseY, speed: runSpd, dur: 12 },
           { kind: 'slingshot_charge_dash', tx: midX, ty: baseY, speed: fastSpd * 1.25, hitSpheres: true, dur: 8 },
-          { kind: 'happy_pant', dur: 4.5 },
-          { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.85, dur: 14 }
+          { kind: 'happy_pant', dur: 3.6 },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.85, dur: 13 }
         );
-      } else if (id === 'geo_edge_portal_warp') {
-        sceneProps = { kind: 'edge_portals', y1: height * 0.74, y2: height * 0.68, alpha: 1, items: [] };
+        exitPose = 'stand';
+      } else if (id === 'geo_edge_portal_warp' || id === 'geo_stairwell_escher_loop') {
+        sceneProps = { kind: 'edge_portals', y1: height * 0.75, y2: height * 0.69, alpha: 1, items: [] };
         const enterRight = v === 0;
         steps.push(
-          { kind: 'sprint_to', tx: enterRight ? width - 22 : 22, ty: height * 0.74, speed: fastSpd, dur: 14 },
-          { kind: 'portal_teleport', exitX: enterRight ? 26 : width - 26, exitY: height * 0.68, dur: 0.6 },
-          { kind: 'sprint_to', tx: enterRight ? width - 22 : 22, ty: height * 0.68, speed: fastSpd, hopMid: true, dur: 14 },
-          { kind: 'portal_teleport', exitX: enterRight ? 26 : width - 26, exitY: height * 0.78, dur: 0.6 },
-          { kind: 'walk_to', tx: width * randRange(0.28, 0.72), ty: height * 0.78, speed: runSpd, dur: 12 },
-          { kind: 'sit_calm', dur: 3.2 }
+          { kind: 'sprint_to', tx: enterRight ? width - 22 : 22, ty: height * 0.75, speed: fastSpd, dur: 13 },
+          { kind: 'portal_teleport', exitX: enterRight ? 26 : width - 26, exitY: height * 0.69, dur: 0.6 },
+          { kind: 'sprint_to', tx: enterRight ? width - 22 : 22, ty: height * 0.69, speed: fastSpd, hopMid: true, dur: 13 },
+          { kind: 'portal_teleport', exitX: enterRight ? 26 : width - 26, exitY: height * 0.79, dur: 0.6 },
+          { kind: 'walk_to', tx: width * randRange(0.28, 0.72), ty: height * 0.79, speed: runSpd, dur: 11 }
         );
-      } else if (id === 'geo_stepping_pillars_climb' || id === 'geo_floating_stair_descend' || id === 'geo_bubble_staircase_pop') {
+        exitPose = 'stand';
+      } else if (id === 'geo_stepping_pillars_climb' || id === 'geo_floating_stair_descend' || id === 'geo_bubble_staircase_pop' || id === 'geo_light_bridge_architect') {
         const count = 5;
         const goRight = destX > worldX;
         const pts = [];
         for (let i = 0; i < count; i++) {
           const px = lerp(width * (goRight ? 0.20 : 0.80), width * (goRight ? 0.80 : 0.20), i / (count - 1));
-          const arch = id === 'geo_floating_stair_descend' ? (1 - i / count) * 95 : Math.sin(((i + 0.5) / count) * Math.PI) * 95;
-          pts.push({ x: px, y: baseY, h: 22 + arch, popped: false });
+          const arch = id === 'geo_floating_stair_descend'
+            ? (1 - i / count) * 90
+            : (id === 'geo_light_bridge_architect' ? 34 : Math.sin(((i + 0.5) / count) * Math.PI) * 92);
+          pts.push({ x: px, y: baseY, h: 20 + arch, popped: false, lit: id !== 'geo_light_bridge_architect' });
         }
-        sceneProps = { kind: id === 'geo_bubble_staircase_pop' ? 'bubble_steps' : 'geo_pillars', items: pts, alpha: 1 };
+        sceneProps = { kind: id === 'geo_bubble_staircase_pop' ? 'bubble_steps' : (id === 'geo_light_bridge_architect' ? 'light_bridge_tiles' : 'geo_pillars'), items: pts, alpha: 1 };
         for (let i = 0; i < pts.length; i++) {
-          steps.push({ kind: 'pillar_hop_step', itemIdx: i, speed: runSpd * 1.1, dur: 5.5 });
+          steps.push({ kind: 'pillar_hop_step', itemIdx: i, speed: runSpd * 1.1, dur: 5.2 });
         }
-        steps.push({ kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd, dur: 8 }, { kind: 'sit_calm', dur: 3.0 });
-      } else if (id === 'geo_giant_bubble_voyage' || id === 'geo_balloon_buoyancy_drift' || id === 'geo_cloud_cushion_hop') {
-        sceneProps = { kind: id, x: worldX, y: worldY - 26, alpha: 1, items: [] };
+        steps.push({ kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd, dur: 8 });
+      } else if (id === 'geo_giant_bubble_voyage' || id === 'geo_balloon_buoyancy_drift' || id === 'geo_cloud_cushion_hop' || id === 'geo_soap_bubble_encapsulate' || id === 'geo_origami_paper_boat_float') {
+        const visualKind = id === 'geo_soap_bubble_encapsulate' ? 'geo_giant_bubble_voyage' : id;
+        sceneProps = { kind: visualKind, x: worldX, y: worldY - 26, alpha: 1, items: [] };
         steps.push(
-          { kind: 'buoyant_sky_voyage', style: id, tx: destX, ty: baseY, dur: randRange(17, 22) },
-          { kind: 'walk_to', tx: pickOppositeX(true), ty: baseY, speed: runSpd * 0.85, dur: 14 },
-          { kind: 'sit_calm', dur: 3.0 }
+          { kind: 'buoyant_sky_voyage', style: visualKind, boat: id === 'geo_origami_paper_boat_float', tx: destX, ty: baseY, dur: randRange(16, 21) },
+          { kind: 'walk_to', tx: pickOppositeX(true), ty: baseY, speed: runSpd * 0.85, dur: 12 },
+          { kind: 'sit_calm', dur: 2.6 }
         );
-      } else if (id === 'geo_constellation_connect' || id === 'geo_shooting_star_catch' || id === 'geo_meteor_shower_dance') {
+      } else if (id === 'geo_constellation_connect' || id === 'geo_shooting_star_catch' || id === 'geo_meteor_shower_dance' || id === 'geo_starlight_fishing_float') {
         const stars = [];
         for (let s = 0; s < 4; s++) {
           stars.push({
             x: width * (0.20 + s * 0.20 + randRange(-0.04, 0.04)),
-            y: height * randRange(0.56, 0.66),
+            y: height * randRange(0.58, 0.67),
             lit: false
           });
         }
         if (v === 1) stars.reverse();
         sceneProps = { kind: 'constellation_nodes', subtype: id, items: stars, alpha: 1 };
         for (let s = 0; s < stars.length; s++) {
-          steps.push({ kind: 'touch_star_node', idx: s, speed: runSpd * 1.15, dur: 6.5 });
+          steps.push({ kind: 'touch_star_node', idx: s, speed: runSpd * 1.15, dur: 6.2 });
         }
-        steps.push({ kind: 'watch_sky_farewell', dur: 5.0 });
-      } else if (id === 'geo_domino_cascade_run' || id === 'geo_musical_chime_steps' || id === 'geo_aurora_ribbon_trail' || id === 'geo_ripple_pond_skim') {
+        steps.push({ kind: 'watch_sky_farewell', dur: 4.0 });
+      } else if (id === 'geo_domino_cascade_run' || id === 'geo_musical_chime_steps' || id === 'geo_aurora_ribbon_trail' || id === 'geo_ripple_pond_skim' || id === 'geo_crystal_chime_tap' || id === 'geo_tuning_fork_resonance') {
         const goRight = destX > worldX;
+        const nodeCount = (id === 'geo_crystal_chime_tap' || id === 'geo_tuning_fork_resonance') ? 5 : 9;
         const nodes = [];
-        for (let k = 0; k < 9; k++) {
+        for (let k = 0; k < nodeCount; k++) {
           nodes.push({
-            x: lerp(width * (goRight ? 0.16 : 0.84), width * (goRight ? 0.84 : 0.16), k / 8),
+            x: lerp(width * (goRight ? 0.20 : 0.80), width * (goRight ? 0.80 : 0.20), k / Math.max(1, nodeCount - 1)),
             y: baseY,
+            h: 22 + (k % 3) * 10,
             tilted: 0
           });
         }
-        sceneProps = { kind: 'wave_line_nodes', subtype: id, items: nodes, alpha: 1 };
+        sceneProps = { kind: 'wave_line_nodes', subtype: id, isChime: nodeCount === 5, items: nodes, alpha: 1 };
         steps.push(
           { kind: 'walk_to', tx: nodes[0].x, ty: baseY, speed: runSpd, dur: 12 },
-          { kind: 'skim_trigger_nodes', tx: nodes[nodes.length - 1].x, ty: baseY, speed: fastSpd, subtype: id, dur: 14 },
-          { kind: 'walk_to', tx: midX, ty: height * 0.78, speed: runSpd * 0.85, dur: 12 },
-          { kind: 'sit_calm', dur: 3.5 }
+          { kind: 'skim_trigger_nodes', tx: nodes[nodes.length - 1].x, ty: baseY, speed: fastSpd * (nodeCount === 5 ? 0.82 : 1.0), subtype: id, dur: 14 },
+          { kind: 'walk_to', tx: midX, ty: height * 0.79, speed: runSpd * 0.85, dur: 11 }
+        );
+        exitPose = 'stand';
+      } else if (id === 'geo_harmonic_wave_surf' || id === 'geo_sine_ribbon_coaster' || id === 'geo_infinity_glide_finale') {
+        sceneProps = { kind: 'sine_wave_ribbon', phase: 0, y: baseY - 12, alpha: 1, items: [] };
+        steps.push(
+          { kind: 'sine_wave_surf', dir: destX >= worldX ? 1 : -1, figureEight: id === 'geo_infinity_glide_finale', speed: fastSpd * 0.92, dur: 17.5 },
+          { kind: 'sit_calm', dur: 2.8 }
+        );
+      } else if (id === 'geo_orbiting_moons_juggle' || id === 'geo_planetary_rings_spin' || id === 'geo_gravity_well_orbit' || id === 'geo_orbital_slingshot_arc' || id === 'geo_golden_spiral_roam') {
+        const isWell = id === 'geo_gravity_well_orbit' || id === 'geo_orbital_slingshot_arc' || id === 'geo_golden_spiral_roam';
+        sceneProps = { kind: isWell ? 'gravity_well_rings' : 'orbit_satellites_3d', x: midX, y: baseY, rot: 0, alpha: 1, items: [] };
+        steps.push(
+          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd, dur: 12 },
+          { kind: isWell ? 'gravity_well_slingshot' : 'juggle_3d_moons', tx: destX, ty: baseY, speed: fastSpd, dur: 15.5 },
+          { kind: 'look_around', dur: 2.8 }
+        );
+      } else if (id === 'geo_elastic_limbo_slide' || id === 'geo_souffle_pancake_melt' || id === 'geo_mercury_puddle_reform' || id === 'geo_balance_beam_walk') {
+        const isLimbo = id === 'geo_elastic_limbo_slide';
+        const isBeam = id === 'geo_balance_beam_walk';
+        sceneProps = { kind: isLimbo ? 'limbo_bar' : (isBeam ? 'seesaw_beam' : 'none'), x: midX, y: baseY, alpha: 1, items: [] };
+        if (isLimbo || isBeam) {
+          const startX = midX > worldX ? midX - 150 : midX + 150;
+          const endX = midX > worldX ? midX + 150 : midX - 150;
+          steps.push(
+            { kind: 'walk_to', tx: clamp(startX, 80, width - 80), ty: baseY, speed: runSpd, dur: 11 },
+            { kind: isLimbo ? 'limbo_squish_under' : 'zen_balance_walk', tx: clamp(endX, 80, width - 80), ty: baseY, speed: runSpd * 0.72, dur: 11 },
+            { kind: 'happy_pant', dur: 3.0 }
+          );
+        } else {
+          steps.push(
+            { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd, dur: 12 },
+            { kind: 'souffle_melt_and_pop', dur: 11.5 },
+            { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.88, dur: 12 }
+          );
+          exitPose = 'stand';
+        }
+      } else if (id === 'geo_zen_garden_sand_rings' || id === 'geo_kaleidoscope_bloom' || id === 'geo_lotus_ripple_bloom' || id === 'geo_warm_campfire_orbit' || id === 'geo_warm_hearth_pulse') {
+        const isSand = id === 'geo_zen_garden_sand_rings';
+        const isHearth = id === 'geo_warm_campfire_orbit' || id === 'geo_warm_hearth_pulse';
+        sceneProps = { kind: isSand ? 'zen_sand_rings' : (isHearth ? 'warm_hearth_ember' : 'kaleidoscope_petals'), x: midX, y: baseY, rot: 0, progress: 0, alpha: 1, items: [] };
+        steps.push(
+          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd, dur: 12 },
+          { kind: 'perform_zen_ritual', mode: sceneProps.kind, dur: 14.5 },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.85, dur: 11 }
         );
       } else if (id.indexOf('geo_social_') === 0) {
         steps.push(
           { kind: 'geo_social_scene', subtype: id, variant: v, runSpd: runSpd, dur: 29 },
           { kind: 'social_farewell', dur: 6.5 }
         );
-      } else if (id === 'geo_slingshot_sonic_dash' || id === 'geo_pinball_wall_ricochet' || id === 'geo_mochi_wall_squish') {
+      } else if (id === 'geo_slingshot_sonic_dash' || id === 'geo_pinball_wall_ricochet' || id === 'geo_mochi_wall_squish' || id === 'geo_magnetic_polarity_hop') {
         const p1 = v === 0 ? width - 38 : 38;
         const p2 = v === 0 ? 38 : width - 38;
         steps.push(
-          { kind: 'slingshot_charge_dash', tx: p1, ty: height * 0.68, speed: fastSpd * 1.35, dur: 11 },
+          { kind: 'slingshot_charge_dash', tx: p1, ty: height * 0.72, speed: fastSpd * 1.32, dur: 11 },
           { kind: 'wall_squish_bounce', dir: v === 0 ? -1 : 1, dur: 1.4 },
-          { kind: 'slingshot_charge_dash', tx: p2, ty: height * 0.82, speed: fastSpd * 1.30, dur: 12 },
+          { kind: 'slingshot_charge_dash', tx: p2, ty: height * 0.82, speed: fastSpd * 1.28, dur: 12 },
           { kind: 'wall_squish_bounce', dir: v === 0 ? 1 : -1, dur: 1.4 },
-          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd, dur: 12 },
-          { kind: 'jelly_pancake_rest', dur: 3.5 }
+          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd, dur: 11 }
         );
+        exitPose = 'stand';
       } else {
-        // Remaining specialized Geometric Set-Pieces (orbiting moons, hula halo, hourglass, lantern, arc jumprope, spiral, compass, etc.)
+        // Remaining Geometric Curiosities (telekinetic tea, hourglass, hula halo, gyro top, sky lantern, arc jumprope, periscope, sundial, firefly conduct, compass)
         sceneProps = { kind: 'geo_emblem_show', subtype: id, x: midX, y: baseY, rot: 0, alpha: 1, items: [] };
-        const cornerA = v === 0 ? width * 0.18 : width * 0.82;
-        const cornerB = v === 0 ? width * 0.82 : width * 0.18;
         steps.push(
-          { kind: 'walk_to', tx: cornerA, ty: height * 0.68, speed: runSpd, dur: 12 },
-          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd * 1.1, dur: 12 },
-          { kind: 'perform_geo_emblem', subtype: id, dur: randRange(13, 17) },
-          { kind: 'bound_across', tx: cornerB, ty: height * 0.80, speed: runSpd, nextHopAt: 0.25, dur: 12 },
-          { kind: 'sit_calm', dur: 3.0 }
+          { kind: 'walk_to', tx: midX, ty: baseY, speed: runSpd, dur: 12 },
+          { kind: 'perform_geo_emblem', subtype: id, dur: randRange(13, 16) },
+          { kind: 'bound_across', tx: destX, ty: height * 0.80, speed: runSpd, nextHopAt: 0.25, dur: 12 },
+          { kind: 'look_around', dur: 2.6 }
         );
       }
 
@@ -1018,12 +1418,13 @@
           speed: runSpd * 1.05,
           dur: 16.0
         });
+        exitPose = 'stand';
       }
-      steps.push({ kind: 'settle_sleep', dur: 2.0 });
+      lastExitPose = exitPose;
       return steps;
     }
 
-    function compileSketchStory(card) {
+    function compileSketchStory(card, entryPose) {
       const id = card.id;
       const v = card.variant;
       const vScale = clamp(width / 1280, 0.90, 1.65);
@@ -1032,30 +1433,32 @@
       const anc = getExcursionAnchors();
       const destX = anc.inPan ? (anc.secX + randRange(-80, 80)) : pickOppositeX(false);
       const midX = anc.inPan ? anc.homeX : (width * randRange(0.36, 0.64));
-      const baseY = anc.inPan ? anc.secY : (height * randRange(0.71, 0.85));
+      const baseY = anc.inPan ? anc.secY : (height * randRange(0.73, 0.86));
 
-      const steps = [{ kind: 'wake_yawn', dur: 1.6 }, { kind: 'stretch', dur: 1.4 }];
+      const steps = buildEntryBridgeSteps(entryPose || lastExitPose, true);
+      let exitPose = 'sit';
 
       if (id.indexOf('sk_social_') === 0) {
         steps.push(
           { kind: 'sk_social_scene', subtype: id, variant: v, trotSpd: trotSpd, dur: 30 },
           { kind: 'social_farewell', dur: 6.5 }
         );
-      } else if (id === 'sk_frisbee_diving_catch' || id === 'sk_double_frisbee_boomerang') {
+      } else if (id === 'sk_frisbee_diving_catch' || id === 'sk_double_frisbee_boomerang' || id === 'sk_bone_juggle_toss') {
         const fromLeft = storyScope === 'panoramic' ? (destX > worldX) : (worldX > width * 0.5);
         sceneProps = {
           kind: 'sk_frisbee',
           x: storyScope === 'panoramic' ? worldX : (fromLeft ? -40 : width + 40),
-          y: height * 0.56,
+          y: height * 0.58,
           vx: (fromLeft ? 1 : -1) * randRange(145, 175) * vScale,
           caught: false,
           alpha: 1,
           items: []
         };
+        const carryKind = id === 'sk_bone_juggle_toss' ? 'bone' : 'frisbee';
         steps.push(
-          { kind: 'chase_frisbee_dive', speed: sprintSpd * 1.1, dur: 11 },
-          { kind: 'proud_carry_parade', item: 'frisbee', tx: pickOppositeX(true), ty: baseY, speed: trotSpd, dur: 15 },
-          { kind: 'drop_item_wag', dur: 4.0 }
+          { kind: 'chase_frisbee_dive', carryKind: carryKind, speed: sprintSpd * 1.1, dur: 11 },
+          { kind: 'proud_carry_parade', item: carryKind, tx: pickOppositeX(true), ty: baseY, speed: trotSpd, dur: 14 },
+          { kind: 'drop_item_wag', dur: 3.4 }
         );
       } else if (id === 'sk_dig_and_bury_bone' || id === 'sk_buried_treasure_unearth' || id === 'sk_acorn_hide_and_seek') {
         const digX = pickOppositeX(false);
@@ -1063,75 +1466,102 @@
         carriedItem = id === 'sk_dig_and_bury_bone' ? itemKind : null;
         sceneProps = { kind: 'dirt_mound', x: digX, y: baseY, size: id === 'sk_dig_and_bury_bone' ? 0 : 1, alpha: 1, items: [] };
         steps.push(
-          { kind: 'walk_to', tx: digX, ty: baseY, speed: trotSpd, dur: 15 },
-          { kind: 'dig_ground_paws', unearth: id !== 'sk_dig_and_bury_bone', item: itemKind, dur: 6.5 },
-          { kind: 'proud_carry_parade', item: carriedItem ? null : itemKind, tx: midX, ty: height * 0.78, speed: trotSpd, dur: 14 },
-          { kind: 'sniff_ground', dur: 3.5 }
+          { kind: 'walk_to', tx: digX, ty: baseY, speed: trotSpd, dur: 14 },
+          { kind: 'dig_ground_paws', unearth: id !== 'sk_dig_and_bury_bone', item: itemKind, dur: 6.2 },
+          { kind: 'proud_carry_parade', item: carriedItem ? null : itemKind, tx: midX, ty: height * 0.79, speed: trotSpd, dur: 13 },
+          { kind: 'sniff_ground', dur: 3.0 }
         );
-      } else if (id === 'sk_chase_own_tail_dizzy' || id === 'sk_tail_wag_semaphore' || id === 'sk_happy_backflip_try') {
+        exitPose = 'stand';
+      } else if (id === 'sk_buried_bone_forgot_where') {
+        const mound1X = clamp(midX - 110, 80, width - 190);
+        const mound2X = clamp(midX + 110, 190, width - 80);
+        sceneProps = { kind: 'two_dirt_mounds', items: [{ x: mound1X, y: baseY }, { x: mound2X, y: baseY }], x: mound2X, y: baseY, alpha: 1 };
         steps.push(
-          { kind: 'walk_to', tx: midX, ty: baseY, speed: trotSpd, dur: 13 },
-          { kind: 'chase_tail_spin', turns: v === 0 ? 5 : 7, dur: 7.5 },
-          { kind: 'dizzy_wobble_sit', dur: 4.5 },
-          { kind: 'bound_across', tx: destX, ty: baseY, speed: trotSpd, nextHopAt: 0.3, dur: 13 }
+          { kind: 'walk_to', tx: mound1X, ty: baseY, speed: trotSpd, dur: 12 },
+          { kind: 'dig_ground_paws', unearth: false, item: null, dur: 4.2 },
+          { kind: 'look_around', dur: 2.6 },
+          { kind: 'walk_to', tx: mound2X, ty: baseY, speed: trotSpd * 1.1, dur: 8 },
+          { kind: 'dig_ground_paws', unearth: true, item: 'bone', dur: 4.8 },
+          { kind: 'proud_carry_parade', item: 'bone', tx: destX, ty: baseY, speed: trotSpd, dur: 12 },
+          { kind: 'drop_item_wag', dur: 2.8 }
         );
-      } else if (id === 'sk_ink_puddle_pawprints' || id === 'sk_footprints_circle_art') {
-        sceneProps = { kind: 'ink_puddle', x: midX, y: baseY, alpha: 1, items: [] };
+      } else if (id === 'sk_chase_own_tail_dizzy' || id === 'sk_tail_wag_semaphore' || id === 'sk_happy_backflip_try' || id === 'sk_shadow_tail_ambush') {
         steps.push(
-          { kind: 'walk_to', tx: midX, ty: baseY, speed: trotSpd, dur: 14 },
-          { kind: 'step_in_ink_puddle', dur: 2.8 },
-          { kind: 'sprint_to', tx: destX, ty: height * 0.68, speed: trotSpd * 1.15, dur: 12 },
-          { kind: 'walk_to', tx: pickOppositeX(true), ty: height * 0.83, speed: trotSpd, dur: 13 },
-          { kind: 'look_around', dur: 3.5 }
-        );
-      } else if (id === 'sk_raincloud_umbrella_shake' || id === 'sk_headwind_ears_fly' || id === 'sk_gentle_rain_listen') {
-        sceneProps = { kind: id === 'sk_headwind_ears_fly' ? 'wind_gust_lines' : 'sk_raincloud', x: worldX, y: height * 0.50, alpha: 1, items: [] };
-        steps.push(
-          { kind: 'weather_scurry', subtype: id, tx: destX, ty: baseY, speed: sprintSpd * 0.9, dur: 15 },
-          { kind: 'body_shake', dur: 2.6 },
           { kind: 'walk_to', tx: midX, ty: baseY, speed: trotSpd, dur: 12 },
-          { kind: 'sit_calm', dur: 3.2 }
+          { kind: 'chase_tail_spin', turns: v === 0 ? 5 : 7, dur: 7.2 },
+          { kind: 'dizzy_wobble_sit', dur: 4.0 },
+          { kind: 'bound_across', tx: destX, ty: baseY, speed: trotSpd, nextHopAt: 0.3, dur: 12 }
         );
-      } else if (id === 'sk_butterfly_nose_perch' || id === 'sk_butterfly_duo_spiral') {
-        sceneProps = { kind: 'nose_butterfly', x: v === 0 ? -20 : width + 20, y: height * 0.58, perched: false, duo: id === 'sk_butterfly_duo_spiral', alpha: 1, items: [] };
+        exitPose = 'stand';
+      } else if (id === 'sk_ink_puddle_pawprints' || id === 'sk_footprints_circle_art' || id === 'sk_puddle_mirror_boop' || id === 'sk_ puddle_jump_splash') {
+        sceneProps = { kind: 'ink_puddle', x: midX, y: baseY, mirrorRipple: 0, alpha: 1, items: [] };
         steps.push(
-          { kind: 'walk_to', tx: midX, ty: baseY, speed: trotSpd, dur: 13 },
-          { kind: 'butterfly_perch_act', dur: 12.5 },
-          { kind: 'sneeze_recoil', dur: 2.6 },
-          { kind: 'walk_to', tx: destX, ty: baseY, speed: trotSpd, dur: 12 }
+          { kind: 'walk_to', tx: midX - 24, ty: baseY, speed: trotSpd, dur: 13 },
+          { kind: id === 'sk_puddle_mirror_boop' ? 'puddle_mirror_boop_act' : 'step_in_ink_puddle', dur: id === 'sk_puddle_mirror_boop' ? 6.5 : 3.0 },
+          { kind: 'sprint_to', tx: destX, ty: height * 0.75, speed: trotSpd * 1.15, hopMid: true, dur: 12 },
+          { kind: 'look_around', dur: 3.0 }
         );
-      } else if (id === 'sk_yarn_ball_unravel' || id === 'sk_soccer_ball_dribble' || id === 'sk_rolling_acorn_pat') {
+      } else if (id === 'sk_pinecone_wall_ricochet' || id === 'sk_rolling_pencil_stop' || id === 'sk_sketch_pencil_chase') {
+        const isPencil = id.indexOf('pencil') !== -1;
+        const wallX = v === 0 ? width - 42 : 42;
+        sceneProps = { kind: isPencil ? 'sk_pencil' : 'sk_ball', x: midX, y: baseY, vx: 0, rot: 0, alpha: 1, items: [] };
+        steps.push(
+          { kind: 'walk_to', tx: midX - (v === 0 ? 28 : -28), ty: baseY, speed: trotSpd, dur: 12 },
+          { kind: 'swat_prop_ricochet', wallX: wallX, isPencil: isPencil, speed: sprintSpd, dur: 13.5 },
+          { kind: 'happy_pant', dur: 3.0 }
+        );
+      } else if (id === 'sk_raincloud_umbrella_shake' || id === 'sk_headwind_ears_fly' || id === 'sk_gentle_rain_listen' || id === 'sk_raindrop_catch_tongue' || id === 'sk_runaway_hat_gust') {
+        const pKind = id === 'sk_headwind_ears_fly' ? 'wind_gust_lines' : (id === 'sk_runaway_hat_gust' ? 'sk_straw_hat' : 'sk_raincloud');
+        sceneProps = { kind: pKind, x: pKind === 'sk_straw_hat' ? (v === 0 ? 60 : width - 60) : worldX, y: pKind === 'sk_straw_hat' ? baseY : height * 0.52, vx: v === 0 ? 115 : -115, alpha: 1, items: [] };
+        steps.push(
+          { kind: pKind === 'sk_straw_hat' ? 'chase_runaway_hat' : 'weather_scurry', subtype: id, tx: destX, ty: baseY, speed: sprintSpd * 0.95, dur: 14.5 },
+          { kind: 'body_shake', dur: 2.4 },
+          { kind: 'walk_to', tx: midX, ty: baseY, speed: trotSpd, dur: 11 }
+        );
+        exitPose = 'stand';
+      } else if (id === 'sk_butterfly_nose_perch' || id === 'sk_butterfly_duo_spiral' || id === 'sk_falling_feather_nose_keepup' || id === 'sk_spinning_maple_seed_catch' || id === 'sk_firefly_jar_lantern_glow') {
+        const isKeepUp = id === 'sk_falling_feather_nose_keepup' || id === 'sk_spinning_maple_seed_catch';
+        const isFirefly = id === 'sk_firefly_jar_lantern_glow';
+        sceneProps = { kind: isKeepUp ? 'sk_feather_seed' : (isFirefly ? 'sk_firefly_glow' : 'nose_butterfly'), subtype: id, x: midX, y: height * 0.56, vy: 0, rot: 0, alpha: 1, items: [] };
+        steps.push(
+          { kind: 'walk_to', tx: midX, ty: baseY, speed: trotSpd, dur: 12 },
+          { kind: isKeepUp ? 'nose_keepup_juggle' : 'butterfly_perch_act', dur: 12.0 },
+          { kind: isFirefly ? 'sit_calm' : 'sneeze_recoil', dur: 2.5 },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: trotSpd, dur: 11 }
+        );
+      } else if (id === 'sk_yarn_ball_unravel' || id === 'sk_soccer_ball_dribble' || id === 'sk_rolling_acorn_pat' || id === 'sk_ink_ribbon_tangle_free') {
         const startBallX = lerp(worldX, destX, 0.18);
-        sceneProps = { kind: id === 'sk_yarn_ball_unravel' ? 'yarn_ball' : 'sk_ball', x: startBallX, y: baseY, vx: 0, rot: 0, alpha: 1, items: [] };
+        const isYarn = id === 'sk_yarn_ball_unravel' || id === 'sk_ink_ribbon_tangle_free';
+        sceneProps = { kind: isYarn ? 'yarn_ball' : 'sk_ball', x: startBallX, y: baseY, vx: 0, rot: 0, alpha: 1, items: [] };
         inkThreadPts.length = 0;
         steps.push(
-          { kind: 'dribble_prop_across', isYarn: id === 'sk_yarn_ball_unravel', tx: destX, ty: baseY, speed: trotSpd * 1.15, dur: 18 },
-          { kind: 'happy_pant', dur: 3.5 },
-          { kind: 'walk_to', tx: midX, ty: height * 0.80, speed: trotSpd, dur: 12 }
+          { kind: 'dribble_prop_across', isYarn: isYarn, tx: destX, ty: baseY, speed: trotSpd * 1.15, dur: 17 },
+          { kind: id === 'sk_ink_ribbon_tangle_free' ? 'body_shake' : 'happy_pant', dur: 3.0 },
+          { kind: 'walk_to', tx: midX, ty: height * 0.80, speed: trotSpd, dur: 11 }
         );
-      } else if (id === 'sk_dandelion_puff_scatter' || id === 'sk_three_autumn_leaves' || id === 'sk_feather_tickle_hop' || id === 'sk_snow_speck_catch') {
+        exitPose = 'stand';
+      } else if (id === 'sk_dandelion_puff_scatter' || id === 'sk_three_autumn_leaves' || id === 'sk_feather_tickle_hop' || id === 'sk_snow_speck_catch' || id === 'sk_broom_leaf_sweep' || id === 'sk_paper_windmill_blow') {
         const seeds = [];
         for (let s = 0; s < 8; s++) {
           seeds.push({ x: midX, y: baseY - 18, vx: randRange(-42, 42), vy: -randRange(18, 52), phase: s });
         }
         sceneProps = { kind: 'dandelion_puff', subtype: id, x: midX, y: baseY, blown: false, items: seeds, alpha: 1 };
         steps.push(
-          { kind: 'walk_to', tx: midX - 28, ty: baseY, speed: trotSpd, dur: 13 },
-          { kind: 'blow_dandelion_chase', tx: destX, ty: baseY, speed: trotSpd * 1.2, dur: 16 },
-          { kind: 'sneeze_recoil', dur: 2.4 },
-          { kind: 'sit_calm', dur: 3.2 }
+          { kind: 'walk_to', tx: midX - 28, ty: baseY, speed: trotSpd, dur: 12 },
+          { kind: 'blow_dandelion_chase', tx: destX, ty: baseY, speed: trotSpd * 1.2, dur: 15 },
+          { kind: 'sneeze_recoil', dur: 2.4 }
         );
-      } else if (id === 'sk_page_corner_curl_peek' || id === 'sk_bezel_window_scratch' || id === 'sk_bezel_left_right_patrol') {
+      } else if (id === 'sk_page_corner_curl_peek' || id === 'sk_bezel_window_scratch' || id === 'sk_bezel_left_right_patrol' || id === 'sk_bezel_peekaboo_shy') {
         const rightSide = v === 0;
-        const cornerX = rightSide ? width - 54 : 54;
-        sceneProps = { kind: 'paper_corner_curl', side: rightSide ? 1 : -1, curl: 0, alpha: 1, items: [] };
+        const cornerX = id === 'sk_bezel_peekaboo_shy' ? (rightSide ? width + 10 : -10) : (rightSide ? width - 54 : 54);
+        sceneProps = { kind: id === 'sk_page_corner_curl_peek' ? 'paper_corner_curl' : 'none', side: rightSide ? 1 : -1, curl: 0, alpha: 1, items: [] };
         steps.push(
-          { kind: 'sprint_to', tx: cornerX, ty: height * 0.85, speed: trotSpd * 1.2, dur: 15 },
-          { kind: 'paw_curl_paper_peek', edgeDir: rightSide ? 1 : -1, dur: 8.5 },
-          { kind: 'bound_across', tx: rightSide ? width * 0.24 : width * 0.76, ty: height * 0.75, speed: trotSpd, nextHopAt: 0.25, dur: 14 },
-          { kind: 'sit_calm', dur: 3.0 }
+          { kind: 'sprint_to', tx: cornerX, ty: height * 0.84, speed: trotSpd * 1.18, dur: 14 },
+          { kind: id === 'sk_bezel_peekaboo_shy' ? 'bezel_shy_peekaboo' : 'paw_curl_paper_peek', edgeDir: rightSide ? -1 : 1, dur: 7.8 },
+          { kind: 'bound_across', tx: rightSide ? width * 0.28 : width * 0.72, ty: height * 0.77, speed: trotSpd, nextHopAt: 0.25, dur: 13 }
         );
-      } else if (id === 'sk_grass_tuft_frog_race' || id === 'sk_pebble_hurdle_steeple' || id === 'sk_cricket_chirp_pounce') {
+        exitPose = 'stand';
+      } else if (id === 'sk_grass_tuft_frog_race' || id === 'sk_pebble_hurdle_steeple' || id === 'sk_cricket_chirp_pounce' || id === 'sk_origami_frog_boing_duel' || id === 'sk_stepping_stones_hop') {
         const goRight = destX > worldX;
         const tufts = [];
         for (let k = 0; k < 4; k++) {
@@ -1140,22 +1570,22 @@
             y: baseY
           });
         }
-        sceneProps = { kind: 'grass_and_frog', subtype: id, items: tufts, frogX: tufts[0].x, frogZ: 0, alpha: 1 };
+        sceneProps = { kind: id === 'sk_stepping_stones_hop' ? 'sk_stepping_stones' : 'grass_and_frog', subtype: id, items: tufts, frogX: tufts[0].x, frogZ: 0, alpha: 1 };
         steps.push(
           { kind: 'walk_to', tx: tufts[0].x - (goRight ? 36 : -36), ty: baseY, speed: trotSpd, dur: 12 },
-          { kind: 'frog_hurdle_chase', tx: tufts[3].x, ty: baseY, speed: trotSpd * 1.15, nextHopAt: 0.2, dur: 15 },
-          { kind: 'sniff_ground', dur: 3.5 },
-          { kind: 'walk_to', tx: midX, ty: height * 0.80, speed: trotSpd, dur: 11 }
+          { kind: 'frog_hurdle_chase', tx: tufts[3].x, ty: baseY, speed: trotSpd * 1.15, nextHopAt: 0.2, dur: 14 },
+          { kind: 'sniff_ground', dur: 3.0 }
         );
+        exitPose = 'stand';
       } else if (id === 'sk_proud_stick_parade' || id === 'sk_offscreen_daisy_gift' || id === 'sk_apple_head_balance') {
         const exitX = worldX > width * 0.5 ? width + 130 : -130;
         const enterX = exitX > 0 ? -130 : width + 130;
         const gift = id === 'sk_proud_stick_parade' ? 'stick' : (id === 'sk_apple_head_balance' ? 'apple_head' : 'daisy');
         steps.push(
-          { kind: 'walk_to', tx: exitX, ty: baseY, speed: trotSpd * 1.1, dur: 14 },
-          { kind: 'offscreen_equip', enterX: enterX, enterY: baseY, item: gift, dur: 3.2 },
-          { kind: 'proud_carry_parade', item: gift, tx: pickOppositeX(false), ty: baseY, speed: trotSpd * 0.92, dur: 16 },
-          { kind: 'drop_item_wag', dur: 4.5 }
+          { kind: 'walk_to', tx: exitX, ty: baseY, speed: trotSpd * 1.1, dur: 13 },
+          { kind: 'offscreen_equip', enterX: enterX, enterY: baseY, item: gift, dur: 3.0 },
+          { kind: 'proud_carry_parade', item: gift, tx: pickOppositeX(false), ty: baseY, speed: trotSpd * 0.92, dur: 15 },
+          { kind: 'drop_item_wag', dur: 3.6 }
         );
       } else if (id === 'sk_paper_plane_pounce' || id === 'sk_paper_boat_escort' || id === 'sk_kite_string_trot' || id === 'sk_origami_crane_greeting') {
         const goRight = storyScope === 'panoramic' ? (destX > worldX) : (worldX < width * 0.5);
@@ -1171,33 +1601,57 @@
         };
         steps.push(
           { kind: 'escort_paper_craft', isBoat: id === 'sk_paper_boat_escort', ty: baseY, speed: trotSpd * 1.1, dur: 15.5 },
-          { kind: 'watch_sky_farewell', dur: 3.8 },
-          { kind: 'walk_to', tx: storyScope === 'panoramic' ? pickOppositeX(true) : midX, ty: height * 0.79, speed: trotSpd, dur: 14 }
+          { kind: 'watch_sky_farewell', dur: 3.2 },
+          { kind: 'walk_to', tx: storyScope === 'panoramic' ? pickOppositeX(true) : midX, ty: height * 0.79, speed: trotSpd, dur: 13 }
         );
-      } else if (id === 'sk_belly_up_back_wiggle' || id === 'sk_sploot_frog_stretch' || id === 'sk_yawn_stretch_roll_combo') {
+        exitPose = 'stand';
+      } else if (id === 'sk_belly_up_back_wiggle' || id === 'sk_sploot_frog_stretch' || id === 'sk_yawn_stretch_roll_combo' || id === 'sk_yawn_contagion_stretch' || id === 'sk_morning_yoga_trio') {
         steps.push(
-          { kind: 'walk_to', tx: destX, ty: baseY, speed: trotSpd, dur: 14 },
-          { kind: id === 'sk_sploot_frog_stretch' ? 'frog_sploot_relax' : 'belly_roll', dur: 9.5 },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: trotSpd, dur: 13 },
+          { kind: 'wake_yawn', dur: 1.8 },
+          { kind: id === 'sk_sploot_frog_stretch' ? 'frog_sploot_relax' : 'belly_roll', dur: 8.5 },
           { kind: 'body_shake', dur: 2.2 },
-          { kind: 'walk_to', tx: midX, ty: height * 0.80, speed: trotSpd, dur: 12 }
+          { kind: 'walk_to', tx: midX, ty: height * 0.80, speed: trotSpd, dur: 11 }
         );
-      } else if (id === 'sk_front_glass_sniff_closeup') {
+        exitPose = 'stand';
+      } else if (id === 'sk_front_glass_sniff_closeup' || id === 'sk_glass_breath_fog_doodle') {
         steps.push(
-          { kind: 'walk_to', tx: width * 0.5, ty: height * 0.87, speed: trotSpd, dur: 14 },
-          { kind: 'closeup_screen_sniff', dur: 8.5 },
-          { kind: 'bound_across', tx: destX, ty: height * 0.74, speed: trotSpd * 1.15, nextHopAt: 0.2, dur: 13 }
+          { kind: 'walk_to', tx: width * 0.5, ty: height * 0.87, speed: trotSpd, dur: 13 },
+          { kind: 'closeup_screen_sniff', fogGlass: true, dur: 8.8 },
+          { kind: 'bound_across', tx: destX, ty: height * 0.76, speed: trotSpd * 1.15, nextHopAt: 0.2, dur: 12 }
+        );
+        exitPose = 'stand';
+      } else if (id === 'sk_clock_digit_curious_watch' || id === 'sk_crescent_moon_howl' || id === 'sk_starry_night_watch') {
+        const isClock = id === 'sk_clock_digit_curious_watch';
+        sceneProps = { kind: isClock ? 'none' : 'sk_vignette_prop', subtype: id, x: width * 0.5, y: height * 0.78, alpha: 1, items: [] };
+        steps.push(
+          { kind: 'walk_to', tx: width * 0.5, ty: height * 0.78, speed: trotSpd, dur: 13 },
+          { kind: 'clock_or_sky_study', isClock: isClock, dur: 11.5 },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: trotSpd, dur: 11 }
+        );
+      } else if (id === 'sk_hiccup_surprise_hops' || id === 'sk_double_sneeze_recoil' || id === 'sk_music_note_ear_dance') {
+        sceneProps = { kind: id === 'sk_music_note_ear_dance' ? 'sk_music_notes' : 'sk_hiccup_bubbles', x: midX, y: baseY, items: [], alpha: 1 };
+        steps.push(
+          { kind: 'walk_to', tx: midX, ty: baseY, speed: trotSpd, dur: 12 },
+          { kind: id === 'sk_double_sneeze_recoil' ? 'sneeze_recoil' : (id === 'sk_music_note_ear_dance' ? 'ear_music_groove' : 'hiccup_pop_trio'), dur: id === 'sk_double_sneeze_recoil' ? 3.2 : 9.5 },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: trotSpd, dur: 11 }
+        );
+      } else if (id === 'sk_snail_patient_escort' || id === 'sk_ladybug_crawl_watch' || id === 'sk_sleeping_bird_tiptoe') {
+        sceneProps = { kind: 'sk_tiny_critter', subtype: id, x: midX - 24, y: baseY, vx: (v === 0 ? 1 : -1) * 14, alpha: 1, items: [] };
+        steps.push(
+          { kind: 'walk_to', tx: midX - 38, ty: baseY, speed: trotSpd * 0.85, dur: 12 },
+          { kind: 'patient_critter_watch', dur: 13.5 },
+          { kind: 'walk_to', tx: destX, ty: baseY, speed: trotSpd, dur: 11 }
         );
       } else {
-        // Remaining Sketch Puppy Ethology Stories (dashed scent trail, snack bowl, crescent howl, ladybug watch, radar ears, figure-8 zoomies, etc.)
+        // Remaining Sketch Ethology Vignettes (snack bowl, radar ears, figure-8 zoomies, dashed scent trail, shadow play-bow, tea mug guard, cloud shadow tag, 4-corner sniff, goodboy bow)
         sceneProps = { kind: 'sk_vignette_prop', subtype: id, x: midX, y: baseY, alpha: 1, items: [] };
-        const sideA = v === 0 ? width * 0.16 : width * 0.84;
-        const sideB = v === 0 ? width * 0.84 : width * 0.16;
         steps.push(
-          { kind: 'sprint_to', tx: sideA, ty: height * 0.67, speed: sprintSpd * 0.88, hopMid: true, dur: 12 },
           { kind: 'walk_to', tx: midX, ty: baseY, speed: trotSpd, dur: 12 },
-          { kind: 'perform_sk_vignette', subtype: id, dur: randRange(12, 16) },
-          { kind: 'walk_to', tx: sideB, ty: height * 0.81, speed: trotSpd, dur: 13 }
+          { kind: 'perform_sk_vignette', subtype: id, dur: randRange(12, 15) },
+          { kind: 'walk_to', tx: destX, ty: height * 0.81, speed: trotSpd, dur: 12 }
         );
+        exitPose = 'stand';
       }
 
       if (storyScope === 'panoramic') {
@@ -1209,28 +1663,38 @@
           speed: trotSpd * 1.12,
           dur: 16.0
         });
+        exitPose = 'stand';
       }
-      steps.push({ kind: 'settle_sleep', dur: 2.0 });
+      lastExitPose = exitPose;
       return steps;
     }
 
     function buildNextNarrative() {
-      clearStoryState();
-      if (currentStory !== 'sleep_dwell' && currentStory !== 'initial_calm') {
+      const wasAwakeAct = (currentStory !== 'sleep_dwell' && currentStory !== 'initial_calm' && currentStory !== 'stage_handoff');
+      clearStoryState(wasAwakeAct);
+
+      // Continuous Multi-Act Arc: play 3~4 connected stories smoothly before settling down for a cozy nap!
+      if (wasAwakeAct && actsSinceRest >= actsBeforeRest) {
         setStoryScope('home');
         currentStory = 'sleep_dwell';
+        actsSinceRest = 0;
+        actsBeforeRest = rng() < 0.48 ? 3 : 4;
+        lastExitPose = 'sleep';
         phaseSteps = [
-          { kind: 'sleep', dur: randRange(16.0, 24.0), cup: rng() < 0.40, dreamBone: theme === 'sketch' && rng() < 0.45 }
+          { kind: 'settle_sleep', dur: 1.8 },
+          { kind: 'sleep', dur: randRange(11.0, 16.5), cup: rng() < 0.40, dreamBone: theme === 'sketch' && rng() < 0.45 }
         ];
         stepIndex = 0;
         stepElapsed = 0;
         return;
       }
 
+      const prevPose = lastExitPose;
+      actsSinceRest += 1;
       const card = drawNextFromDeck(theme);
       setStoryScope(CROSS_SCREEN_EXCURSION_SET.has(card.id) ? 'panoramic' : 'home');
       currentStory = card.key;
-      phaseSteps = theme === 'sketch' ? compileSketchStory(card) : compileGeometricStory(card);
+      phaseSteps = theme === 'sketch' ? compileSketchStory(card, prevPose) : compileGeometricStory(card, prevPose);
       stepIndex = 0;
       stepElapsed = 0;
     }
@@ -1306,6 +1770,53 @@
           else setPoseWeights(0, 0, 0, 1, 0, 0);
           break;
 
+        case 'curious_ear_perk':
+          vx = lerp(vx, 0, dt * 8);
+          vy = lerp(vy, 0, dt * 8);
+          if (stepElapsed < step.dur * 0.65) {
+            setPoseWeights(0, 1, 0, 0, 0, 0);
+            spHeadCock.target = spFacing.target * 0.62;
+            spHeadPitch.target = -0.18;
+          } else {
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+          }
+          break;
+
+        case 'brief_glance_transition':
+          vx = lerp(vx, 0, dt * 6);
+          vy = lerp(vy, 0, dt * 6);
+          setPoseWeights(0, 0, 0, 1, 0, 0);
+          spHeadPitch.target = -0.14;
+          spHeadCock.target = Math.sin(stepElapsed * 4.2) * 0.36;
+          break;
+
+        case 'stage_handoff_descend': {
+          // One-shot seamless walk/glide down from `#fsStage` center onto the foreground meadow!
+          const p = clamp(stepElapsed / Math.max(0.4, step.dur), 0, 1);
+          spScaleBoost.target = lerp(1.16, 1.0, smoothstep(0, 0.75, p));
+          if (!step._hopped && stepElapsed > 0.16) {
+            step._hopped = true;
+            launchJump(theme === 'geometric' ? 175 : 145);
+          }
+          setPoseWeights(0, 0, 0, 1, 0, 0);
+          const dx = step.tx - worldX;
+          const dy = step.ty - worldY;
+          const dist = Math.hypot(dx, dy);
+          if (Math.abs(dx) > 6) spFacing.target = dx >= 0 ? 1 : -1;
+          if (dist > 6) {
+            const spd = 175 * clamp(width / 1280, 0.9, 1.6);
+            vx = lerp(vx, (dx / dist) * spd, Math.min(1, dt * 6.5));
+            vy = lerp(vy, (dy / dist) * spd, Math.min(1, dt * 6.5));
+            worldX += vx * dt;
+            worldY += vy * dt;
+            vx *= 0.25;
+            vy *= 0.25;
+          } else {
+            stepDone = true;
+          }
+          break;
+        }
+
         case 'walk_to':
         case 'sprint_to':
           setPoseWeights(0, 0, 0, 1, 0, 0);
@@ -1351,12 +1862,15 @@
           setPoseWeights(0, 1, 0, 0, 0, 0);
           const p = stepElapsed / step.dur;
           const env = Math.sin(clamp(p, 0, 1) * Math.PI);
-          spLevitateZ.target = env * (step.mode === 'elevator' ? height * 0.44 : height * 0.30);
+          spLevitateZ.target = env * (step.mode === 'elevator' ? height * 0.44 : (step.mode === 'lagrange' ? height * 0.24 : height * 0.30));
+          const windPush = ambientWindX * 42;
           const targetX = step.mode === 'fig8'
-            ? width * 0.5 + Math.sin(p * Math.PI * 2) * (width * 0.32) * step.dir
-            : lerp(worldX, width * 0.5 + step.dir * width * 0.28, dt * 0.8);
+            ? width * 0.5 + Math.sin(p * Math.PI * 2) * (width * 0.32) * step.dir + windPush
+            : (step.mode === 'lagrange'
+                ? width * 0.5 + Math.cos(p * Math.PI * 3) * (width * 0.18) + windPush
+                : lerp(worldX, width * 0.5 + step.dir * width * 0.28 + windPush, dt * 0.8));
           const targetY = height * 0.76 + Math.sin(p * Math.PI * 4) * 28;
-          steerToward(targetX, targetY, 95, dt);
+          steerToward(clamp(targetX, 60, width - 60), targetY, 95, dt);
           spHeadPitch.target = -0.35 * env;
           if (p > 0.92) spLevitateZ.target = 0;
           break;
@@ -1461,10 +1975,13 @@
           spLevitateZ.target = pItem.h;
           if (Math.abs(pItem.x - worldX) < 42 && !step._jumped) {
             step._jumped = true;
+            pItem.lit = true;
             launchJump(165);
             if (sceneProps.kind === 'bubble_steps') {
               pItem.popped = true;
               spawnPopRing(pItem.x, pItem.y - pItem.h, 30);
+            } else if (sceneProps.kind === 'light_bridge_tiles') {
+              spawnPopRing(pItem.x, pItem.y - pItem.h, 26);
             }
           }
           if (arrived && stepElapsed > 1.2) {
@@ -1473,6 +1990,148 @@
           }
           break;
         }
+
+        case 'perform_russian_doll_pop': {
+          vx = 0; vy = 0;
+          setPoseWeights(0, 0, 0, 1, 0, 0);
+          sceneProps.x = worldX;
+          sceneProps.y = worldY;
+          const p = stepElapsed / step.dur;
+          sceneProps.dir = step.dir || 1;
+          if (p < 0.22) {
+            sceneProps.split = smoothstep(0.05, 0.22, p);
+            if (!step._pop1 && p > 0.12) {
+              step._pop1 = true;
+              launchJump(185);
+              spawnPopRing(worldX, worldY - 22, 38);
+            }
+          } else if (p < 0.76) {
+            sceneProps.split = 1;
+            const hopWave = Math.floor((stepElapsed - 3.0) * 1.6);
+            if (hopWave !== step._hw && jumpZ <= 2) {
+              step._hw = hopWave;
+              launchJump(165);
+            }
+          } else {
+            sceneProps.split = 1 - smoothstep(0.76, 0.95, p);
+            if (!step._rejoin && p > 0.92) {
+              step._rejoin = true;
+              launchJump(190);
+              spawnPopRing(worldX, worldY - 24, 42);
+            }
+          }
+          break;
+        }
+
+        case 'watch_pendulum_wave': {
+          vx = 0; vy = 0;
+          setPoseWeights(0, 1, 0, 0, 0, 0);
+          sceneProps.progress = stepElapsed;
+          const leadAng = Math.sin(stepElapsed * 2.4) * 0.55;
+          spHeadPitch.target = -0.52;
+          spHeadCock.target = leadAng * 0.9;
+          spFacing.target = leadAng >= 0 ? 1 : -1;
+          break;
+        }
+
+        case 'sine_wave_surf': {
+          setPoseWeights(0, 0, 0, 1, 0, 0);
+          const p = clamp(stepElapsed / step.dur, 0, 1);
+          sceneProps.phase = stepElapsed * 3.4;
+          const targetX = step.figureEight
+            ? width * (0.5 + Math.sin(p * Math.PI * 2) * 0.36 * step.dir)
+            : lerp(width * (step.dir > 0 ? 0.14 : 0.86), width * (step.dir > 0 ? 0.86 : 0.14), p);
+          const waveZ = (0.5 + 0.5 * Math.sin(targetX * 0.018 - sceneProps.phase)) * 58 + 12;
+          spLevitateZ.target = p > 0.90 ? 0 : waveZ;
+          steerToward(targetX, sceneProps.y + 12, step.speed, dt);
+          if (p > 0.92) spLevitateZ.target = 0;
+          break;
+        }
+
+        case 'juggle_3d_moons':
+          vx = lerp(vx, 0, dt * 6);
+          vy = lerp(vy, 0, dt * 6);
+          setPoseWeights(0, 0, 0, 1, 0, 0);
+          sceneProps.x = worldX;
+          sceneProps.y = worldY;
+          sceneProps.rot = stepElapsed * 2.3;
+          spHeadPitch.target = -0.28;
+          if (Math.floor(stepElapsed / 2.6) !== step._mj && jumpZ <= 2) {
+            step._mj = Math.floor(stepElapsed / 2.6);
+            launchJump(175);
+            spawnPopRing(worldX, worldY - 34, 34);
+          }
+          break;
+
+        case 'gravity_well_slingshot': {
+          setPoseWeights(0, 0, 0, 1, 0, 0);
+          const p = clamp(stepElapsed / step.dur, 0, 1);
+          if (p < 0.72) {
+            const u = p / 0.72;
+            const ang = u * Math.PI * 3.5;
+            const rad = lerp(135, 42, u);
+            const ox = sceneProps.x + Math.cos(ang) * rad;
+            const oy = clampSafeY(ox, sceneProps.y + Math.sin(ang) * (rad * 0.32));
+            spLevitateZ.target = 16 * Math.sin(u * Math.PI);
+            steerToward(ox, oy, step.speed * 1.1, dt);
+          } else {
+            spLevitateZ.target = 0;
+            if (!step._launched) {
+              step._launched = true;
+              launchJump(235);
+              spawnPopRing(sceneProps.x, sceneProps.y - 12, 54);
+            }
+            if (steerToward(step.tx, step.ty, step.speed * 1.25, dt)) stepDone = true;
+          }
+          break;
+        }
+
+        case 'limbo_squish_under': {
+          setPoseWeights(0, 0, 0, 1, 0, 0);
+          const nearBar = Math.abs(worldX - sceneProps.x) < 76;
+          spJellyWide.target = nearBar ? 1.05 : 0;
+          if (!nearBar && step._wasUnder && !step._celebrated) {
+            step._celebrated = true;
+            launchJump(215);
+            spawnPopRing(worldX, worldY - 18, 36);
+          }
+          if (nearBar) step._wasUnder = true;
+          if (steerToward(step.tx, step.ty, step.speed, dt)) stepDone = true;
+          break;
+        }
+
+        case 'souffle_melt_and_pop':
+          vx = 0; vy = 0;
+          if (stepElapsed < step.dur * 0.72) {
+            setPoseWeights(1, 0, 0, 0, 0, 0);
+            spJellyWide.target = 1.15;
+          } else {
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+            spJellyWide.target = -0.25;
+            if (!step._poppedUp) {
+              step._poppedUp = true;
+              launchJump(230);
+              spawnPopRing(worldX, worldY, 44);
+            }
+          }
+          break;
+
+        case 'perform_zen_ritual':
+          setPoseWeights(0, 1, 0, 0, 0, 0);
+          sceneProps.rot += dt * 1.1;
+          sceneProps.progress = clamp(stepElapsed / step.dur, 0, 1);
+          if (step.mode === 'zen_sand_rings') {
+            const ang = stepElapsed * 1.05;
+            const r = 46;
+            steerToward(sceneProps.x + Math.cos(ang) * r, clampSafeY(sceneProps.x, sceneProps.y + Math.sin(ang) * 16), 72, dt);
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+          } else if (step.mode === 'kaleidoscope_petals') {
+            vx = 0; vy = 0;
+            spLevitateZ.target = stepElapsed < step.dur - 1.5 ? 44 : 0;
+          } else {
+            vx = 0; vy = 0;
+          }
+          break;
 
         case 'buoyant_sky_voyage': {
           setPoseWeights(0, 1, 0, 0, 0, 0);
@@ -1551,7 +2210,8 @@
           break;
 
         // --- SKETCH PUPPY ACT HANDLERS ---
-        case 'chase_frisbee_dive':
+        case 'chase_frisbee_dive': {
+          const cKind = step.carryKind || 'frisbee';
           setPoseWeights(0, 0, 0, 1, 0, 0);
           spHeadPitch.target = -0.45;
           sceneProps.x += sceneProps.vx * dt;
@@ -1560,17 +2220,18 @@
           if (!sceneProps.caught && Math.abs(sceneProps.x - worldX) < 58 && stepElapsed > 1.2) {
             sceneProps.caught = true;
             sceneProps.kind = 'none';
-            carriedItem = 'frisbee';
+            carriedItem = cKind;
             launchJump(275);
             spawnPopRing(worldX, worldY - 48, 34);
             stepDone = true;
           }
           if (sceneProps.x < -80 || sceneProps.x > width + 80) {
             sceneProps.kind = 'none';
-            carriedItem = 'frisbee';
+            carriedItem = cKind;
             stepDone = true;
           }
           break;
+        }
 
         case 'proud_carry_parade':
           if (step.item) carriedItem = step.item;
@@ -1774,9 +2435,166 @@
         case 'closeup_screen_sniff':
           vx = 0; vy = 0;
           setPoseWeights(0, 1, 0, 0, 0, 0);
-          spScaleBoost.target = 1.42;
+          spScaleBoost.target = 1.44;
           spHeadCock.target = Math.sin(stepElapsed * 2.1) * 0.68;
-          spHeadPitch.target = Math.sin(stepElapsed * 6.5) * 0.15;
+          spHeadPitch.target = Math.sin(stepElapsed * 6.5) * 0.16;
+          if (step.fogGlass && typeof breathFogCallback === 'function') {
+            const puffTick = Math.floor(stepElapsed / 2.6);
+            if (puffTick !== step._lastFogTick && stepElapsed > 0.7) {
+              step._lastFogTick = puffTick;
+              const localFogX = (storyScope === 'home' ? worldX : (worldX - pan.vx)) + spFacing.target * 22;
+              const localFogY = (storyScope === 'home' ? worldY : (worldY - pan.vy)) - 52;
+              breathFogCallback(localFogX, localFogY, 68);
+            }
+          }
+          break;
+
+        case 'puddle_mirror_boop_act':
+          vx = 0; vy = 0;
+          spFacing.target = sceneProps.x >= worldX ? 1 : -1;
+          if (stepElapsed < 2.6) {
+            setPoseWeights(0, 0, 1, 0, 0, 0);
+            spHeadPitch.target = 0.68;
+            spHeadCock.target = Math.sin(stepElapsed * 2.8) * 0.5;
+          } else if (!step._booped) {
+            step._booped = true;
+            sceneProps.mirrorRipple = 1;
+            spawnPopRing(sceneProps.x, sceneProps.y + 2, 36);
+            launchJump(165);
+            inkPawStepsLeft = 10;
+          } else {
+            setPoseWeights(0, 1, 0, 0, 0, 0);
+            spHeadCock.target = 0.65;
+          }
+          break;
+
+        case 'swat_prop_ricochet': {
+          setPoseWeights(0, 0, 0, 1, 0, 0);
+          if (!step._swatted) {
+            step._swatted = true;
+            sceneProps.vx = (step.wallX > sceneProps.x ? 1 : -1) * 260;
+            launchJump(135);
+          }
+          sceneProps.x += sceneProps.vx * dt;
+          sceneProps.rot += sceneProps.vx * dt * 0.09;
+          if (!step._bounced && ((sceneProps.vx > 0 && sceneProps.x >= step.wallX) || (sceneProps.vx < 0 && sceneProps.x <= step.wallX))) {
+            step._bounced = true;
+            sceneProps.vx = -sceneProps.vx * 0.78;
+            spawnPopRing(sceneProps.x, sceneProps.y - 6, 30);
+          }
+          sceneProps.vx *= Math.max(0, 1 - dt * 0.85);
+          if (step._bounced && !step._startled && Math.abs(sceneProps.x - worldX) < 56) {
+            step._startled = true;
+            sceneProps.vx = 0;
+            launchJump(step.isPencil ? 130 : 195);
+          }
+          steerToward(clamp(sceneProps.x - spFacing.target * 24, 64, width - 64), sceneProps.y, step.speed * 0.88, dt);
+          break;
+        }
+
+        case 'chase_runaway_hat': {
+          setPoseWeights(0, 0, 0, 1, 0, 0);
+          if (stepElapsed < step.dur * 0.62) {
+            sceneProps.x = clamp(sceneProps.x + (sceneProps.vx + ambientWindX * 45) * dt, 48, width - 48);
+            if (sceneProps.x <= 50 || sceneProps.x >= width - 50) sceneProps.vx = -sceneProps.vx;
+            steerToward(sceneProps.x, sceneProps.y, step.speed * 1.12, dt);
+          } else {
+            if (!step._caughtHat) {
+              step._caughtHat = true;
+              launchJump(175);
+            }
+            steerToward(step.tx, step.ty, step.speed * 0.82, dt);
+            sceneProps.x = worldX + spFacing.target * 12;
+            sceneProps.y = worldY - 42 - jumpZ;
+          }
+          break;
+        }
+
+        case 'nose_keepup_juggle': {
+          vx = lerp(vx, 0, dt * 6);
+          vy = lerp(vy, 0, dt * 6);
+          setPoseWeights(0, 1, 0, 0, 0, 0);
+          spHeadPitch.target = -0.68;
+          sceneProps.vy += 92 * dt;
+          sceneProps.y += sceneProps.vy * dt;
+          sceneProps.x += (Math.sin(tSec * 2.4) * 22 + ambientWindX * 18) * dt;
+          sceneProps.rot += dt * 4.5;
+          steerToward(clamp(sceneProps.x - spFacing.target * 16, 70, width - 70), worldY, 88, dt);
+          const noseY = worldY - 52 - jumpZ;
+          if (sceneProps.y >= noseY && sceneProps.vy > 0) {
+            sceneProps.y = noseY - 4;
+            sceneProps.vy = -125;
+            launchJump(145);
+            spawnPopRing(sceneProps.x, noseY, 22);
+          }
+          break;
+        }
+
+        case 'bezel_shy_peekaboo':
+          vx = 0; vy = 0;
+          worldX = step.edgeDir < 0 ? width + 8 : -8;
+          spFacing.target = step.edgeDir;
+          setPoseWeights(0, 1, 0, 0, 0, 0);
+          spPeek.target = 0.5 + 0.5 * Math.sin(stepElapsed * 1.6);
+          spHeadCock.target = step.edgeDir * 0.65;
+          break;
+
+        case 'clock_or_sky_study':
+          vx = 0; vy = 0;
+          setPoseWeights(0, 1, 0, 0, 0, 0);
+          spHeadPitch.target = -0.74;
+          spHeadCock.target = step.isClock
+            ? (Math.floor(stepElapsed / 2.2) % 2 === 0 ? 0.68 : -0.68)
+            : Math.sin(stepElapsed * 1.2) * 0.4;
+          if (!step.isClock) spYawn.target = 0.45;
+          break;
+
+        case 'hiccup_pop_trio': {
+          vx = 0; vy = 0;
+          setPoseWeights(0, 1, 0, 0, 0, 0);
+          const hTick = Math.floor(stepElapsed / 2.6);
+          if (hTick < 3 && hTick !== step._lastHiccup && stepElapsed > 0.6) {
+            step._lastHiccup = hTick;
+            launchJump(105);
+            sceneProps.items.push({ x: worldX + spFacing.target * 20, y: worldY - 52, r: 3.5, alpha: 0.82 });
+          }
+          for (let k = sceneProps.items.length - 1; k >= 0; k--) {
+            sceneProps.items[k].y -= 24 * dt;
+            sceneProps.items[k].alpha -= dt * 0.42;
+            if (sceneProps.items[k].alpha <= 0.02) sceneProps.items.splice(k, 1);
+          }
+          spHeadCock.target = (step._lastHiccup !== undefined && step._lastHiccup % 2 === 0) ? 0.58 : -0.45;
+          break;
+        }
+
+        case 'ear_music_groove': {
+          vx = 0; vy = 0;
+          setPoseWeights(0, 1, 0, 0, 0, 0);
+          const beat = Math.sin(stepElapsed * 3.4);
+          spHeadCock.target = beat * 0.72;
+          spHeadPitch.target = -0.15 + Math.abs(beat) * 0.12;
+          if (Math.floor(stepElapsed * 1.1) !== step._nt && sceneProps.items.length < 4) {
+            step._nt = Math.floor(stepElapsed * 1.1);
+            sceneProps.items.push({ x: worldX + spFacing.target * 24, y: worldY - 46, vx: spFacing.target * 16, vy: -26, alpha: 0.76 });
+          }
+          for (let k = sceneProps.items.length - 1; k >= 0; k--) {
+            const nt = sceneProps.items[k];
+            nt.x += nt.vx * dt;
+            nt.y += nt.vy * dt;
+            nt.alpha -= dt * 0.34;
+            if (nt.alpha <= 0.02) sceneProps.items.splice(k, 1);
+          }
+          break;
+        }
+
+        case 'patient_critter_watch':
+          vx = 0; vy = 0;
+          setPoseWeights(1, 0, 0, 0, 0, 0);
+          spSploot.target = 1;
+          sceneProps.x += sceneProps.vx * dt;
+          spFacing.target = sceneProps.x >= worldX ? 1 : -1;
+          spHeadPitch.target = 0.32;
+          spHeadCock.target = Math.sin(stepElapsed * 1.4) * 0.38;
           break;
 
         case 'perform_sk_vignette':
@@ -1812,23 +2630,108 @@
           const rSpd = step.runSpd || 110;
           if (!step._init) {
             step._init = true;
-            if (sub === 'geo_social_orb_catch_duet' || sub === 'geo_social_totem_two_stack' || sub === 'geo_social_mirror_hop_duet') {
+            if (sub === 'geo_social_orb_catch_duet' || sub === 'geo_social_totem_two_stack' || sub === 'geo_social_mirror_hop_duet' || sub === 'geo_social_fission_fusion_dance' || sub === 'geo_social_seesaw_acrobatics') {
               spawnCompanions(1, false, {});
               if (sub === 'geo_social_orb_catch_duet') {
                 sceneProps = { kind: 'shared_orb', x: worldX, y: worldY - 46, alpha: 1, items: [] };
+              } else if (sub === 'geo_social_seesaw_acrobatics') {
+                sceneProps = { kind: 'seesaw_beam', x: width * 0.5, y: height * 0.78, alpha: 1, items: [] };
               }
-            } else if (sub === 'geo_social_trio_totem_tower') {
+            } else if (sub === 'geo_social_trio_totem_tower' || sub === 'geo_social_bezel_orb_bridge') {
               spawnCompanions(2, false, {});
+              if (sub === 'geo_social_bezel_orb_bridge') {
+                sceneProps = { kind: 'shared_orb', x: worldX, y: worldY - 46, alpha: 1, items: [] };
+              }
             } else if (sub === 'geo_social_leapfrog_relay') {
               spawnCompanions(3, false, {});
-            } else if (sub === 'geo_social_color_wave_train') {
+            } else if (sub === 'geo_social_color_wave_train' || sub === 'geo_social_newton_cradle_line') {
               spawnCompanions(4, false, { sameSide: worldX < width * 0.5 });
             } else if (sub === 'geo_social_musical_choir_line') {
               spawnCompanions(4, false, { graduated: true });
             } else if (sub === 'geo_social_constellation_ring') {
               spawnCompanions(5, false, {});
               sceneProps = { kind: 'constellation_ring', x: width * 0.5, y: height * 0.68, alpha: 1, items: [] };
-            } else if (sub === 'geo_social_spiral_galaxy_parade') {
+            } else if (sub === 'geo_social_newton_cradle_line' && activeComps.length >= 3) {
+            const cx = width * 0.5, cy = height * 0.78;
+            const spacing = 42;
+            const cyc = (stepElapsed * 1.45) % (Math.PI * 2);
+            const leftSwing = cyc < Math.PI ? -Math.sin(cyc) * 95 : 0;
+            const rightSwing = cyc >= Math.PI ? Math.sin(cyc - Math.PI) * 95 : 0;
+            steerToward(cx - spacing * 2 + leftSwing, cy, rSpd * 1.4, dt);
+            spLevitateZ.target = Math.abs(leftSwing) * 0.42;
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+            for (let i = 0; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              const isRightEnd = i === activeComps.length - 1;
+              const swingX = isRightEnd ? rightSwing : 0;
+              c.tx = cx + (i - 1) * spacing + swingX;
+              c.ty = cy;
+              c.targetLevitateZ = Math.abs(swingX) * 0.42;
+              if (Math.abs(leftSwing) < 6 && Math.abs(rightSwing) < 6 && Math.floor(stepElapsed * 0.9) !== step._ncRing) {
+                step._ncRing = Math.floor(stepElapsed * 0.9);
+                spawnPopRing(cx, cy - 22, 36);
+              }
+            }
+          } else if (sub === 'geo_social_fission_fusion_dance' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const cx = width * 0.5, cy = height * 0.77;
+            if (stepElapsed < 6.5) {
+              steerToward(cx - 28, cy, rSpd, dt);
+              c0.tx = cx + 28; c0.ty = cy;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            } else if (stepElapsed < 17.5) {
+              // Fuse into one giant glowing spirit!
+              steerToward(cx, cy, rSpd, dt);
+              c0.tx = cx; c0.ty = cy;
+              c0.scale = lerp(c0.scale, 0.05, dt * 6);
+              spScaleBoost.target = 1.38;
+              spTwinSplit.target = stepElapsed > 12.5 ? 1 : 0;
+              if (Math.floor(stepElapsed / 2.4) !== step._ffHop && jumpZ <= 2) {
+                step._ffHop = Math.floor(stepElapsed / 2.4);
+                launchJump(220);
+                spawnPopRing(cx, cy - 26, 48);
+              }
+            } else {
+              c0.scale = lerp(c0.scale, 0.94, dt * 6);
+              spScaleBoost.target = 1.0;
+              spTwinSplit.target = 0;
+              steerToward(cx - 80, cy, rSpd, dt);
+              c0.tx = cx + 80; c0.ty = cy;
+            }
+          } else if (sub === 'geo_social_seesaw_acrobatics' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const cx = width * 0.5, cy = height * 0.78;
+            sceneProps.x = cx; sceneProps.y = cy;
+            steerToward(cx - 56, cy, rSpd, dt);
+            c0.tx = cx + 56; c0.ty = cy;
+            spFacing.target = 1; c0.targetFacing = -1;
+            const turn = Math.floor(stepElapsed / 2.2);
+            if (turn !== step._ssTurn && stepElapsed > 3.5) {
+              step._ssTurn = turn;
+              if (turn % 2 === 0) launchJump(265);
+              else if (c0.jumpZ <= 2) c0.jumpVZ = 265;
+            }
+          } else if (sub === 'geo_social_bezel_orb_bridge' && activeComps.length >= 2) {
+            const anc = getExcursionAnchors();
+            const inPan = anc.inPan;
+            const returning = inPan && stepElapsed > 23.0;
+            const ax = inPan ? anc.homeX : width * 0.25;
+            const bx = inPan ? (returning ? anc.homeX + 60 : lerp(anc.homeX, anc.secX, 0.5)) : width * 0.50;
+            const cx = inPan ? (returning ? anc.homeX + 110 : anc.secX) : width * 0.75;
+            const ay = inPan ? anc.homeY : height * 0.78;
+            const by = clampSafeY(bx, inPan ? lerp(anc.homeY, anc.secY, 0.5) : height * 0.78);
+            const cy = inPan ? (returning ? anc.homeY : anc.secY) : height * 0.78;
+            steerToward(ax, ay, rSpd, dt);
+            activeComps[0].tx = bx; activeComps[0].ty = by;
+            activeComps[1].tx = cx; activeComps[1].ty = cy;
+            const cyc = (stepElapsed * 0.75) % 2;
+            const u = cyc <= 1 ? cyc : (2 - cyc);
+            const pts = [{ x: worldX, y: worldY }, { x: activeComps[0].x, y: activeComps[0].y }, { x: activeComps[1].x, y: activeComps[1].y }];
+            const seg = u < 0.5 ? 0 : 1;
+            const su = u < 0.5 ? (u * 2) : ((u - 0.5) * 2);
+            sceneProps.x = lerp(pts[seg].x, pts[seg + 1].x, su);
+            sceneProps.y = lerp(pts[seg].y, pts[seg + 1].y, su) - 46 - Math.sin(su * Math.PI) * 85;
+          } else if (sub === 'geo_social_spiral_galaxy_parade') {
               spawnCompanions(8, false, {});
             } else if (sub === 'geo_social_lantern_festival') {
               spawnCompanions(9, false, {});
@@ -1995,6 +2898,86 @@
                 }
               }
             }
+          } else if (sub === 'geo_social_newton_cradle_line' && activeComps.length >= 3) {
+            const cx = width * 0.5, cy = height * 0.78;
+            const spacing = 42;
+            const cyc = (stepElapsed * 1.45) % (Math.PI * 2);
+            const leftSwing = cyc < Math.PI ? -Math.sin(cyc) * 95 : 0;
+            const rightSwing = cyc >= Math.PI ? Math.sin(cyc - Math.PI) * 95 : 0;
+            steerToward(cx - spacing * 2 + leftSwing, cy, rSpd * 1.4, dt);
+            spLevitateZ.target = Math.abs(leftSwing) * 0.42;
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+            for (let i = 0; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              const isRightEnd = i === activeComps.length - 1;
+              const swingX = isRightEnd ? rightSwing : 0;
+              c.tx = cx + (i - 1) * spacing + swingX;
+              c.ty = cy;
+              c.targetLevitateZ = Math.abs(swingX) * 0.42;
+              if (Math.abs(leftSwing) < 6 && Math.abs(rightSwing) < 6 && Math.floor(stepElapsed * 0.9) !== step._ncRing) {
+                step._ncRing = Math.floor(stepElapsed * 0.9);
+                spawnPopRing(cx, cy - 22, 36);
+              }
+            }
+          } else if (sub === 'geo_social_fission_fusion_dance' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const cx = width * 0.5, cy = height * 0.77;
+            if (stepElapsed < 6.5) {
+              steerToward(cx - 28, cy, rSpd, dt);
+              c0.tx = cx + 28; c0.ty = cy;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            } else if (stepElapsed < 17.5) {
+              // Fuse into one giant glowing spirit!
+              steerToward(cx, cy, rSpd, dt);
+              c0.tx = cx; c0.ty = cy;
+              c0.scale = lerp(c0.scale, 0.05, dt * 6);
+              spScaleBoost.target = 1.38;
+              spTwinSplit.target = stepElapsed > 12.5 ? 1 : 0;
+              if (Math.floor(stepElapsed / 2.4) !== step._ffHop && jumpZ <= 2) {
+                step._ffHop = Math.floor(stepElapsed / 2.4);
+                launchJump(220);
+                spawnPopRing(cx, cy - 26, 48);
+              }
+            } else {
+              c0.scale = lerp(c0.scale, 0.94, dt * 6);
+              spScaleBoost.target = 1.0;
+              spTwinSplit.target = 0;
+              steerToward(cx - 80, cy, rSpd, dt);
+              c0.tx = cx + 80; c0.ty = cy;
+            }
+          } else if (sub === 'geo_social_seesaw_acrobatics' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const cx = width * 0.5, cy = height * 0.78;
+            sceneProps.x = cx; sceneProps.y = cy;
+            steerToward(cx - 56, cy, rSpd, dt);
+            c0.tx = cx + 56; c0.ty = cy;
+            spFacing.target = 1; c0.targetFacing = -1;
+            const turn = Math.floor(stepElapsed / 2.2);
+            if (turn !== step._ssTurn && stepElapsed > 3.5) {
+              step._ssTurn = turn;
+              if (turn % 2 === 0) launchJump(265);
+              else if (c0.jumpZ <= 2) c0.jumpVZ = 265;
+            }
+          } else if (sub === 'geo_social_bezel_orb_bridge' && activeComps.length >= 2) {
+            const anc = getExcursionAnchors();
+            const inPan = anc.inPan;
+            const returning = inPan && stepElapsed > 23.0;
+            const ax = inPan ? anc.homeX : width * 0.25;
+            const bx = inPan ? (returning ? anc.homeX + 60 : lerp(anc.homeX, anc.secX, 0.5)) : width * 0.50;
+            const cx = inPan ? (returning ? anc.homeX + 110 : anc.secX) : width * 0.75;
+            const ay = inPan ? anc.homeY : height * 0.78;
+            const by = clampSafeY(bx, inPan ? lerp(anc.homeY, anc.secY, 0.5) : height * 0.78);
+            const cy = inPan ? (returning ? anc.homeY : anc.secY) : height * 0.78;
+            steerToward(ax, ay, rSpd, dt);
+            activeComps[0].tx = bx; activeComps[0].ty = by;
+            activeComps[1].tx = cx; activeComps[1].ty = cy;
+            const cyc = (stepElapsed * 0.75) % 2;
+            const u = cyc <= 1 ? cyc : (2 - cyc);
+            const pts = [{ x: worldX, y: worldY }, { x: activeComps[0].x, y: activeComps[0].y }, { x: activeComps[1].x, y: activeComps[1].y }];
+            const seg = u < 0.5 ? 0 : 1;
+            const su = u < 0.5 ? (u * 2) : ((u - 0.5) * 2);
+            sceneProps.x = lerp(pts[seg].x, pts[seg + 1].x, su);
+            sceneProps.y = lerp(pts[seg].y, pts[seg + 1].y, su) - 46 - Math.sin(su * Math.PI) * 85;
           } else if (sub === 'geo_social_spiral_galaxy_parade') {
             const cx = width * 0.5, cy = height * 0.73;
             setPoseWeights(0, 0, 0, 1, 0, 0);
@@ -2063,12 +3046,18 @@
           const tSpd = step.trotSpd || 84;
           if (!step._init) {
             step._init = true;
-            if (sub === 'sk_social_nose_boop_greet' || sub === 'sk_social_dachshund_stick_share') {
+            if (sub === 'sk_social_nose_boop_greet' || sub === 'sk_social_dachshund_stick_share' || sub === 'sk_social_tug_of_war_stick' || sub === 'sk_social_puddle_splash_play' || sub === 'sk_social_hide_and_pounce_tuft' || sub === 'sk_social_bezel_relay_handoff') {
               spawnCompanions(1, true, { plainFirst: true });
-              if (sub === 'sk_social_dachshund_stick_share' && companions[0]) {
+              if ((sub === 'sk_social_dachshund_stick_share' || sub === 'sk_social_tug_of_war_stick') && companions[0]) {
                 companions[0].breed = 'dachshund';
                 companions[0].acc = 'beret';
                 carriedItem = 'stick';
+              } else if (sub === 'sk_social_puddle_splash_play') {
+                sceneProps = { kind: 'ink_puddle', x: width * 0.5, y: height * 0.78, alpha: 1, items: [] };
+              } else if (sub === 'sk_social_hide_and_pounce_tuft') {
+                sceneProps = { kind: 'grass_and_frog', items: [{ x: width * 0.56, y: height * 0.78 }], frogX: -999, frogZ: 0, alpha: 1 };
+              } else if (sub === 'sk_social_bezel_relay_handoff') {
+                carriedItem = 'daisy';
               }
             } else if (sub === 'sk_social_synchronized_head_cock') {
               spawnCompanions(2, true, {});
@@ -2083,7 +3072,75 @@
               spawnCompanions(4, true, { sameSide: sub === 'sk_social_duckling_breed_parade' ? (worldX < width * 0.5) : undefined });
             } else if (sub === 'sk_social_follow_the_sprout') {
               spawnCompanions(5, true, { miniPack: true, sameSide: worldX < width * 0.5 });
-            } else if (sub === 'sk_social_grand_cross_parade') {
+            } else if (sub === 'sk_social_tug_of_war_stick' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const tugShift = Math.sin(stepElapsed * 3.4) * 24;
+            const cx = width * 0.5 + tugShift, cy = height * 0.78;
+            steerToward(cx - 26, cy, tSpd * 1.1, dt);
+            c0.tx = cx + 26; c0.ty = cy;
+            spFacing.target = 1; c0.targetFacing = -1;
+            const tugging = stepElapsed > 4.5 && stepElapsed < 23.0;
+            setPoseWeights(0, 0, tugging ? 1 : 0, tugging ? 0 : 1, 0, 0);
+            c0.pose = tugging ? 'bow' : 'stand';
+            if (!tugging && stepElapsed >= 23.0) {
+              carriedItem = null;
+            }
+          } else if (sub === 'sk_social_puddle_splash_play' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const px = sceneProps.x, py = sceneProps.y;
+            steerToward(px - 36, py, tSpd, dt);
+            c0.tx = px + 36; c0.ty = py;
+            spFacing.target = 1; c0.targetFacing = -1;
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+            const splashTurn = Math.floor(stepElapsed / 2.4);
+            if (splashTurn !== step._spTurn && stepElapsed > 4.0) {
+              step._spTurn = splashTurn;
+              spawnPopRing(px, py + 2, 34);
+              spawnBurstParticles(px, py - 4, 4, 55);
+              inkPawStepsLeft = 10;
+              if (splashTurn % 2 === 0) launchJump(175);
+              else if (c0.jumpZ <= 2) c0.jumpVZ = 175;
+            }
+          } else if (sub === 'sk_social_hide_and_pounce_tuft' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const tuftX = width * 0.56, tuftY = height * 0.78;
+            if (stepElapsed < 12.0) {
+              // Companion crouches hidden by grass tuft while protagonist stalks slowly!
+              c0.tx = tuftX + 18; c0.ty = tuftY;
+              c0.pose = 'bow'; c0.targetFacing = -1;
+              steerToward(lerp(width * 0.22, tuftX - 38, clamp(stepElapsed / 11.5, 0, 1)), tuftY, tSpd * 0.65, dt);
+              setPoseWeights(0, 0, stepElapsed > 7 ? 1 : 0, stepElapsed > 7 ? 0 : 1, 0, 0);
+            } else {
+              if (!step._pounced) {
+                step._pounced = true;
+                launchJump(225);
+                c0.jumpVZ = 225;
+              }
+              const loopX = width * (0.5 + Math.sin((stepElapsed - 12) * 0.8) * 0.28);
+              steerToward(loopX, tuftY, tSpd * 1.2, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              c0.pose = 'stand';
+              c0.tx = worldX - spFacing.target * 48; c0.ty = tuftY + 8;
+            }
+          } else if (sub === 'sk_social_bezel_relay_handoff' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const anc = getExcursionAnchors();
+            const inPan = anc.inPan;
+            const u = stepElapsed <= 13.0 ? clamp(stepElapsed / 12.5, 0, 1) : clamp(1 - (stepElapsed - 16.0) / 12.5, 0, 1);
+            const gx = inPan ? lerp(anc.homeX, anc.secX, u) : lerp(width * 0.22, width * 0.78, u);
+            const gy = clampSafeY(gx, inPan ? lerp(anc.homeY, anc.secY, u) : height * 0.78);
+            steerToward(gx, gy, tSpd * (inPan ? 1.35 : 1.0), dt);
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+            c0.speed = Math.max(c0.speed, tSpd * (inPan ? 1.36 : 1.0));
+            c0.tx = clamp(worldX - spFacing.target * 54, 42, width - 42);
+            c0.ty = gy + 8;
+            if (stepElapsed > 13.0 && stepElapsed < 16.0) {
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+              c0.pose = 'bow';
+            } else {
+              c0.pose = 'stand';
+            }
+          } else if (sub === 'sk_social_grand_cross_parade') {
               spawnCompanions(7, true, {});
             } else if (sub === 'sk_social_sunny_nap_pile') {
               spawnCompanions(8, true, {});
@@ -2240,6 +3297,74 @@
               c.pose = stepElapsed > 5.5 ? 'sit' : 'stand';
               c.headPitch = -0.52;
               c.targetFacing = bx >= c.x ? 1 : -1;
+            }
+          } else if (sub === 'sk_social_tug_of_war_stick' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const tugShift = Math.sin(stepElapsed * 3.4) * 24;
+            const cx = width * 0.5 + tugShift, cy = height * 0.78;
+            steerToward(cx - 26, cy, tSpd * 1.1, dt);
+            c0.tx = cx + 26; c0.ty = cy;
+            spFacing.target = 1; c0.targetFacing = -1;
+            const tugging = stepElapsed > 4.5 && stepElapsed < 23.0;
+            setPoseWeights(0, 0, tugging ? 1 : 0, tugging ? 0 : 1, 0, 0);
+            c0.pose = tugging ? 'bow' : 'stand';
+            if (!tugging && stepElapsed >= 23.0) {
+              carriedItem = null;
+            }
+          } else if (sub === 'sk_social_puddle_splash_play' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const px = sceneProps.x, py = sceneProps.y;
+            steerToward(px - 36, py, tSpd, dt);
+            c0.tx = px + 36; c0.ty = py;
+            spFacing.target = 1; c0.targetFacing = -1;
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+            const splashTurn = Math.floor(stepElapsed / 2.4);
+            if (splashTurn !== step._spTurn && stepElapsed > 4.0) {
+              step._spTurn = splashTurn;
+              spawnPopRing(px, py + 2, 34);
+              spawnBurstParticles(px, py - 4, 4, 55);
+              inkPawStepsLeft = 10;
+              if (splashTurn % 2 === 0) launchJump(175);
+              else if (c0.jumpZ <= 2) c0.jumpVZ = 175;
+            }
+          } else if (sub === 'sk_social_hide_and_pounce_tuft' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const tuftX = width * 0.56, tuftY = height * 0.78;
+            if (stepElapsed < 12.0) {
+              // Companion crouches hidden by grass tuft while protagonist stalks slowly!
+              c0.tx = tuftX + 18; c0.ty = tuftY;
+              c0.pose = 'bow'; c0.targetFacing = -1;
+              steerToward(lerp(width * 0.22, tuftX - 38, clamp(stepElapsed / 11.5, 0, 1)), tuftY, tSpd * 0.65, dt);
+              setPoseWeights(0, 0, stepElapsed > 7 ? 1 : 0, stepElapsed > 7 ? 0 : 1, 0, 0);
+            } else {
+              if (!step._pounced) {
+                step._pounced = true;
+                launchJump(225);
+                c0.jumpVZ = 225;
+              }
+              const loopX = width * (0.5 + Math.sin((stepElapsed - 12) * 0.8) * 0.28);
+              steerToward(loopX, tuftY, tSpd * 1.2, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              c0.pose = 'stand';
+              c0.tx = worldX - spFacing.target * 48; c0.ty = tuftY + 8;
+            }
+          } else if (sub === 'sk_social_bezel_relay_handoff' && activeComps[0]) {
+            const c0 = activeComps[0];
+            const anc = getExcursionAnchors();
+            const inPan = anc.inPan;
+            const u = stepElapsed <= 13.0 ? clamp(stepElapsed / 12.5, 0, 1) : clamp(1 - (stepElapsed - 16.0) / 12.5, 0, 1);
+            const gx = inPan ? lerp(anc.homeX, anc.secX, u) : lerp(width * 0.22, width * 0.78, u);
+            const gy = clampSafeY(gx, inPan ? lerp(anc.homeY, anc.secY, u) : height * 0.78);
+            steerToward(gx, gy, tSpd * (inPan ? 1.35 : 1.0), dt);
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+            c0.speed = Math.max(c0.speed, tSpd * (inPan ? 1.36 : 1.0));
+            c0.tx = clamp(worldX - spFacing.target * 54, 42, width - 42);
+            c0.ty = gy + 8;
+            if (stepElapsed > 13.0 && stepElapsed < 16.0) {
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+              c0.pose = 'bow';
+            } else {
+              c0.pose = 'stand';
             }
           } else if (sub === 'sk_social_grand_cross_parade') {
             const anc = getExcursionAnchors();
@@ -2557,6 +3682,10 @@
         if (r.alpha <= 0.01) popRings.splice(i, 1);
       }
 
+      // Sync deterministic wind & advance Cross-Story Persistent Props + Actor Collisions!
+      ambientWindX = computeDeterministicWind(tSec);
+      stepPersistentPropsAndCollisions(dt, tSec);
+
       if (stepDone) {
         stepIndex += 1;
         stepElapsed = 0;
@@ -2711,16 +3840,24 @@
         ctx.ellipse(width - 8, sceneProps.y2 - 26, 6, 34, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
-      } else if (pk === 'geo_pillars' || pk === 'bubble_steps') {
+      } else if (pk === 'geo_pillars' || pk === 'bubble_steps' || pk === 'light_bridge_tiles') {
         for (let i = 0; i < sceneProps.items.length; i++) {
           const p = sceneProps.items[i];
-          if (p.popped) continue;
+          if (p.popped || p.lit === false) continue;
           ctx.save();
           if (pk === 'bubble_steps') {
             ctx.strokeStyle = accent;
             ctx.lineWidth = 1.8;
             ctx.beginPath();
             ctx.arc(p.x, p.y - p.h + 10, 14, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (pk === 'light_bridge_tiles') {
+            ctx.fillStyle = dark ? 'rgba(229,154,124,0.28)' : 'rgba(223,134,102,0.26)';
+            ctx.strokeStyle = accent;
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            ctx.roundRect(p.x - 22, p.y - p.h, 44, 7, 3.5);
+            ctx.fill();
             ctx.stroke();
           } else {
             ctx.fillStyle = dark ? 'rgba(255,255,255,0.10)' : 'rgba(60,64,68,0.10)';
@@ -2733,9 +3870,22 @@
           }
           ctx.restore();
         }
-      } else if (pk === 'geo_giant_bubble_voyage' || pk === 'geo_balloon_buoyancy_drift' || pk === 'geo_cloud_cushion_hop') {
+      } else if (pk === 'geo_giant_bubble_voyage' || pk === 'geo_balloon_buoyancy_drift' || pk === 'geo_cloud_cushion_hop' || pk === 'geo_origami_paper_boat_float') {
         ctx.save();
-        if (pk === 'geo_giant_bubble_voyage') {
+        if (pk === 'geo_origami_paper_boat_float') {
+          ctx.fillStyle = dark ? 'rgba(244,239,230,0.20)' : 'rgba(255,252,245,0.82)';
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.8;
+          const by = sceneProps.y + 32;
+          ctx.beginPath();
+          ctx.moveTo(sceneProps.x - 30, by);
+          ctx.lineTo(sceneProps.x + 30, by);
+          ctx.lineTo(sceneProps.x + 20, by + 13);
+          ctx.lineTo(sceneProps.x - 20, by + 13);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (pk === 'geo_giant_bubble_voyage') {
           ctx.strokeStyle = accent;
           ctx.fillStyle = dark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.28)';
           ctx.lineWidth = 2.0;
@@ -2810,6 +3960,134 @@
         ctx.lineTo(64, -8);
         ctx.stroke();
         ctx.restore();
+      } else if (pk === 'russian_dolls' && sceneProps.split > 0.03) {
+        const sp = sceneProps.split;
+        const dir = sceneProps.dir || 1;
+        ctx.save();
+        [1, 2].forEach(function (tier) {
+          const sc = tier === 1 ? 0.72 : 0.48;
+          const ox = sceneProps.x + dir * (tier === 1 ? 54 : 96) * sp;
+          const oy = sceneProps.y;
+          ctx.fillStyle = tier === 1 ? sage : (dark ? '#D8A964' : '#D4A259');
+          ctx.globalAlpha = 0.92 * sp;
+          ctx.beginPath();
+          ctx.ellipse(ox, oy - 26 * sc, 28 * sc, 28 * sc, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      } else if (pk === 'pendulum_wave_row') {
+        ctx.save();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.3;
+        for (let k = -2; k <= 2; k++) {
+          const anchorX = sceneProps.x + k * 42;
+          const anchorY = height * 0.24;
+          const len = 110 + k * 14;
+          const freq = 2.1 + k * 0.16;
+          const ang = Math.sin((sceneProps.progress || tSec) * freq) * 0.36;
+          const bx = anchorX + Math.sin(ang) * len;
+          const by = anchorY + Math.cos(ang) * len;
+          ctx.beginPath();
+          ctx.moveTo(anchorX, anchorY);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+          ctx.fillStyle = k % 2 === 0 ? accent : sage;
+          ctx.beginPath();
+          ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (pk === 'sine_wave_ribbon') {
+        ctx.save();
+        ctx.strokeStyle = sage;
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let sx = 60; sx <= width - 60; sx += 12) {
+          const sy = sceneProps.y - (0.5 + 0.5 * Math.sin(sx * 0.018 - (sceneProps.phase || 0))) * 58;
+          if (sx === 60) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+        ctx.restore();
+      } else if (pk === 'orbit_satellites_3d') {
+        ctx.save();
+        for (let m = 0; m < 3; m++) {
+          const ang = (sceneProps.rot || tSec * 2) + (m * Math.PI * 2) / 3;
+          const rx = sceneProps.x + Math.cos(ang) * 58;
+          const ry = sceneProps.y - 34 + Math.sin(ang) * 16;
+          ctx.fillStyle = m === 0 ? accent : (m === 1 ? sage : '#D4A259');
+          ctx.globalAlpha = Math.sin(ang) >= 0 ? 0.92 : 0.45;
+          ctx.beginPath();
+          ctx.arc(rx, ry, 5.5 + Math.sin(ang) * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (pk === 'gravity_well_rings') {
+        ctx.save();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.3;
+        for (let r = 1; r <= 3; r++) {
+          ctx.globalAlpha = 0.28 - r * 0.06;
+          ctx.beginPath();
+          ctx.ellipse(sceneProps.x, sceneProps.y - 6, r * 44, r * 14, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (pk === 'limbo_bar') {
+        ctx.save();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sceneProps.x - 58, sceneProps.y - 38);
+        ctx.lineTo(sceneProps.x + 58, sceneProps.y - 38);
+        ctx.stroke();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(sceneProps.x - 54, sceneProps.y); ctx.lineTo(sceneProps.x - 54, sceneProps.y - 42);
+        ctx.moveTo(sceneProps.x + 54, sceneProps.y); ctx.lineTo(sceneProps.x + 54, sceneProps.y - 42);
+        ctx.stroke();
+        ctx.restore();
+      } else if (pk === 'zen_sand_rings') {
+        ctx.save();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1.4;
+        for (let k = 1; k <= 3; k++) {
+          ctx.globalAlpha = 0.24 * Math.min(1, (sceneProps.progress || 0.5) * 2);
+          ctx.beginPath();
+          ctx.ellipse(sceneProps.x, sceneProps.y + 2, 26 + k * 18, 8 + k * 6, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (pk === 'kaleidoscope_petals') {
+        ctx.save();
+        ctx.translate(sceneProps.x, sceneProps.y - 44 - spLevitateZ.x);
+        ctx.rotate(sceneProps.rot || 0);
+        for (let p = 0; p < 6; p++) {
+          ctx.save();
+          ctx.rotate((p * Math.PI) / 3);
+          ctx.strokeStyle = p % 2 === 0 ? accent : sage;
+          ctx.globalAlpha = 0.36;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(38, 0, 14, 6, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      } else if (pk === 'warm_hearth_ember') {
+        ctx.save();
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.4);
+        const g = ctx.createRadialGradient(sceneProps.x, sceneProps.y - 12, 2, sceneProps.x, sceneProps.y - 12, 54 + pulse * 14);
+        g.addColorStop(0, 'rgba(229, 154, 124, 0.38)');
+        g.addColorStop(1, 'rgba(229, 154, 124, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(sceneProps.x, sceneProps.y - 12, 68, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       } else if (pk === 'geo_emblem_show') {
         ctx.save();
         ctx.translate(sceneProps.x, sceneProps.y - 34);
@@ -2821,6 +4099,47 @@
           ctx.beginPath();
           ctx.arc(Math.cos(ang) * 48, Math.sin(ang) * 16, 5, 0, Math.PI * 2);
           ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Cross-Story Persistent Geometric World Props (max 3 calm remnants on ground!)
+      for (let i = 0; i < persistentProps.length; i++) {
+        const pp = persistentProps[i];
+        ctx.save();
+        ctx.globalAlpha = pp.alpha * 0.86;
+        ctx.translate(pp.x, pp.y - pp.z);
+        if (pp.kind === 'glow_orb') {
+          ctx.fillStyle = sage;
+          ctx.strokeStyle = ink;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, -8, 8 + pp.pulse * 2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (pp.kind === 'chime_node') {
+          ctx.strokeStyle = pp.pulse > 0.1 ? accent : sage;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(0, 0); ctx.lineTo(0, -14);
+          ctx.moveTo(-5, -14); ctx.lineTo(-5, -24);
+          ctx.moveTo(5, -14); ctx.lineTo(5, -24);
+          ctx.moveTo(-5, -14); ctx.lineTo(5, -14);
+          ctx.stroke();
+        } else if (pp.kind === 'zen_cairn') {
+          ctx.fillStyle = sage;
+          ctx.beginPath(); ctx.ellipse(0, -3, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = accent;
+          ctx.beginPath(); ctx.ellipse(0, -9, 8, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = dark ? '#D8A964' : '#D4A259';
+          ctx.beginPath(); ctx.ellipse(0, -14, 5, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+        } else if (pp.kind === 'mini_prism') {
+          ctx.strokeStyle = ink;
+          ctx.fillStyle = dark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.62)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(0, -18); ctx.lineTo(10, -2); ctx.lineTo(-10, -2); ctx.closePath();
+          ctx.fill(); ctx.stroke();
         }
         ctx.restore();
       }
@@ -3042,6 +4361,110 @@
           ctx.fill(); ctx.stroke();
         }
         ctx.restore();
+      } else if (pk === 'two_dirt_mounds' && sceneProps.items) {
+        ctx.save();
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 2.1;
+        for (let i = 0; i < sceneProps.items.length; i++) {
+          const m = sceneProps.items[i];
+          ctx.beginPath();
+          ctx.moveTo(m.x - 18, m.y + 2);
+          ctx.quadraticCurveTo(m.x, m.y - 13, m.x + 18, m.y + 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (pk === 'sk_pencil') {
+        ctx.save();
+        ctx.translate(sceneProps.x, sceneProps.y - 4);
+        ctx.rotate((sceneProps.rot || 0) * 0.15);
+        ctx.fillStyle = paperCol;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(-14, -3); ctx.lineTo(10, -3); ctx.lineTo(16, 0); ctx.lineTo(10, 3); ctx.lineTo(-14, 3); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      } else if (pk === 'sk_straw_hat') {
+        ctx.save();
+        ctx.translate(sceneProps.x, sceneProps.y - 4);
+        ctx.fillStyle = paperCol;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 18, 4.5, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -1, 10, Math.PI, 0);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+      } else if (pk === 'sk_feather_seed') {
+        ctx.save();
+        ctx.translate(sceneProps.x, sceneProps.y);
+        ctx.rotate(sceneProps.rot || 0);
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath();
+        ctx.moveTo(-8, 0); ctx.quadraticCurveTo(0, -6, 9, 0); ctx.quadraticCurveTo(0, 5, -8, 0);
+        ctx.stroke();
+        ctx.restore();
+      } else if (pk === 'sk_firefly_glow') {
+        const fx = sceneProps.x + Math.sin(tSec * 2.2) * 24;
+        const fy = sceneProps.y - 36 + Math.cos(tSec * 2.8) * 12;
+        ctx.save();
+        ctx.fillStyle = accentCol;
+        ctx.globalAlpha = 0.45 + 0.35 * Math.sin(tSec * 4.5);
+        ctx.beginPath(); ctx.arc(fx, fy, 7.5, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.95;
+        ctx.fillStyle = strokeCol;
+        ctx.beginPath(); ctx.arc(fx, fy, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (pk === 'sk_stepping_stones' && sceneProps.items) {
+        ctx.save();
+        ctx.fillStyle = paperCol;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 2.0;
+        for (let i = 0; i < sceneProps.items.length; i++) {
+          const st = sceneProps.items[i];
+          ctx.beginPath();
+          ctx.ellipse(st.x, st.y + 2, 14, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+      } else if ((pk === 'sk_hiccup_bubbles' || pk === 'sk_music_notes') && sceneProps.items) {
+        ctx.save();
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 1.7;
+        for (let i = 0; i < sceneProps.items.length; i++) {
+          const it = sceneProps.items[i];
+          ctx.globalAlpha = clamp(it.alpha, 0, 1);
+          ctx.beginPath();
+          if (pk === 'sk_music_notes') {
+            ctx.arc(it.x, it.y, 3.2, 0, Math.PI * 2);
+            ctx.moveTo(it.x + 3.2, it.y);
+            ctx.lineTo(it.x + 3.2, it.y - 10);
+            ctx.lineTo(it.x + 8.5, it.y - 8);
+          } else {
+            ctx.arc(it.x, it.y, it.r || 3.5, 0, Math.PI * 2);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (pk === 'sk_tiny_critter') {
+        ctx.save();
+        ctx.translate(sceneProps.x, sceneProps.y - 2);
+        if (sceneProps.vx < 0) ctx.scale(-1, 1);
+        ctx.fillStyle = paperCol;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 1.9;
+        // Minimalist spiral ink snail / ladybug
+        ctx.beginPath();
+        ctx.moveTo(-9, 2); ctx.lineTo(9, 2);
+        ctx.moveTo(7, 2); ctx.lineTo(10, -3);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-1, -3, 5.2, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
       } else if (pk === 'sk_vignette_prop') {
         ctx.save();
         ctx.strokeStyle = strokeCol;
@@ -3058,6 +4481,52 @@
           ctx.moveTo(sceneProps.x + 22, ny);
           ctx.lineTo(sceneProps.x + 22, ny - 12);
           ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Cross-Story Persistent Sketch World Props (max 3 paper-ink remnants!)
+      for (let i = 0; i < persistentProps.length; i++) {
+        const pp = persistentProps[i];
+        ctx.save();
+        ctx.globalAlpha = pp.alpha * 0.85;
+        ctx.translate(pp.x, pp.y - pp.z);
+        ctx.strokeStyle = strokeCol;
+        ctx.fillStyle = paperCol;
+        ctx.lineWidth = 2.0;
+        if (pp.kind === 'puddle') {
+          ctx.fillStyle = strokeCol;
+          ctx.globalAlpha = pp.alpha * 0.58;
+          ctx.beginPath();
+          ctx.ellipse(0, 2, 17 + pp.pulse * 3, 4.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pp.kind === 'acorn') {
+          ctx.rotate(pp.rot || 0);
+          ctx.fillStyle = accentCol;
+          ctx.beginPath();
+          ctx.arc(0, -6, 6.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (pp.kind === 'leaf') {
+          ctx.rotate(0.35 + (pp.rot || 0) * 0.4);
+          ctx.fillStyle = accentCol;
+          ctx.globalAlpha = pp.alpha * 0.42;
+          ctx.beginPath();
+          ctx.moveTo(-7, -3); ctx.quadraticCurveTo(0, -9, 8, -3); ctx.quadraticCurveTo(0, 3, -7, -3);
+          ctx.fill();
+          ctx.globalAlpha = pp.alpha * 0.85;
+          ctx.stroke();
+        } else if (pp.kind === 'mound') {
+          ctx.beginPath();
+          ctx.moveTo(-15, 2); ctx.quadraticCurveTo(0, -10, 15, 2);
+          ctx.stroke();
+        } else if (pp.kind === 'daisy') {
+          ctx.beginPath();
+          ctx.moveTo(-8, 1); ctx.lineTo(6, -3);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(8, -3.5, 3.4, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
         }
         ctx.restore();
       }
@@ -3333,8 +4802,8 @@
         ctx.stroke();
       }
 
-      // Breed-specific foreground ear & facial stroke
-      const windBack = sceneProps.kind === 'wind_gust_lines' ? -7 : 0;
+      // Breed-specific foreground ear & facial stroke (coupled with real-time cross-layer breeze!)
+      const windBack = (sceneProps.kind === 'wind_gust_lines' ? -7 : 0) - ambientWindX * faceSign * 6.2;
       const earSwing = -pitch * 3 + Math.sin(aStride) * 1.8 * walkAmp + windBack;
       ctx.lineWidth = 2.6;
       if (breed === 'shiba') {
@@ -4239,10 +5708,16 @@
           maxCatchUpTicks -= 1;
         }
       } else {
-        const dt = clamp((nowMs - lastMs) / 1000, 0.004, 0.064);
+        const rawDt = clamp((nowMs - lastMs) / 1000, 0.004, 0.064);
         lastMs = nowMs;
-        simSec += dt;
-        stepSimulationTick(dt, simSec);
+        const scaledTotal = rawDt * clamp(timeScale, 0.2, 6.0);
+        let rem = scaledTotal;
+        while (rem > 0.0001) {
+          const stepDt = Math.min(FIXED_DT, rem);
+          simSec += stepDt;
+          stepSimulationTick(stepDt, simSec);
+          rem -= stepDt;
+        }
       }
 
       const blinking = simSec < blinkUntilSimSec;
@@ -4357,7 +5832,7 @@
         if (active && !wasActive) {
           lastMs = typeof performance !== 'undefined' ? performance.now() : 0;
           resize();
-          resetWorldPlacement();
+          resetWorldPlacement(opts && opts.handoff ? opts.handoff : null);
         } else if (!active && wasActive && ctx) {
           ctx.clearRect(0, 0, viewW, viewH);
         }
@@ -4367,6 +5842,71 @@
           theme = nextTheme;
           if (active) resetWorldPlacement();
         }
+      },
+      setAmbientWeather: function (weather) {
+        if (!weather) {
+          externalWindOverride = null;
+          ambientGust01 = 0;
+          return;
+        }
+        if (typeof weather.windX === 'number') {
+          externalWindOverride = weather.windX;
+          ambientWindX = weather.windX;
+        }
+        if (typeof weather.gust01 === 'number') {
+          ambientGust01 = weather.gust01;
+        }
+      },
+      setBreathFogCallback: function (fn) {
+        breathFogCallback = typeof fn === 'function' ? fn : null;
+      },
+      setTimeScale: function (mult) {
+        timeScale = clamp(Number(mult) || 1, 0.25, 6.0);
+      },
+      handoffFromStage: function (handoff) {
+        if (!initializedPos) resize();
+        resetWorldPlacement(handoff);
+      },
+      playStoryNow: function (storyId, variant, opts) {
+        if (!initializedPos) {
+          resetWorldPlacement();
+        }
+        const o = opts || {};
+        clearStoryState(Boolean(o.harvestRemnant));
+        setStoryScope(CROSS_SCREEN_EXCURSION_SET.has(storyId) ? 'panoramic' : 'home');
+        const card = { id: storyId, variant: variant || 0, key: storyId + '#v' + (variant || 0) };
+        currentStory = card.key;
+        const entryP = o.preservePose ? lastExitPose : 'stand';
+        phaseSteps = theme === 'sketch' ? compileSketchStory(card, entryP) : compileGeometricStory(card, entryP);
+        stepIndex = 0;
+        stepElapsed = 0;
+      },
+      spawnPersistentPropForTest: function (kind, x, y) {
+        if (!initializedPos) resetWorldPlacement();
+        return spawnPersistentProp(kind, typeof x === 'number' ? x : worldX + spFacing.target * 44, typeof y === 'number' ? y : worldY);
+      },
+      getInspectorState: function () {
+        const curStep = phaseSteps[stepIndex] || null;
+        return {
+          theme: theme,
+          story: currentStory,
+          stepKind: curStep ? curStep.kind : 'none',
+          stepIndex: stepIndex,
+          totalSteps: phaseSteps.length,
+          actsSinceRest: actsSinceRest,
+          actsBeforeRest: actsBeforeRest,
+          lastExitPose: lastExitPose,
+          scope: storyScope,
+          worldX: worldX,
+          worldY: worldY,
+          ambientWindX: ambientWindX,
+          companionCount: companions.length,
+          collisionCountTotal: collisionCountTotal,
+          persistentPropsCount: persistentProps.length,
+          persistentProps: persistentProps.map(function (p) {
+            return { kind: p.kind, x: p.x, y: p.y, vx: p.vx, alpha: p.alpha };
+          })
+        };
       },
       wakeReaction: function () {
         spSleep.target = 0;
@@ -4385,14 +5925,15 @@
           resetWorldPlacement();
         }
         companions.length = 0;
-        clearStoryState();
+        clearStoryState(false);
         setStoryScope(CROSS_SCREEN_EXCURSION_SET.has(storyId) ? 'panoramic' : 'home');
         const card = { id: storyId, variant: variant || 0, key: storyId + '#v' + (variant || 0) };
         currentStory = card.key;
-        phaseSteps = theme === 'sketch' ? compileSketchStory(card) : compileGeometricStory(card);
+        phaseSteps = theme === 'sketch' ? compileSketchStory(card, 'sleep') : compileGeometricStory(card, 'sleep');
         let mainIdx = 0;
         for (let k = 0; k < phaseSteps.length; k++) {
-          if (phaseSteps[k].kind !== 'wake_yawn' && phaseSteps[k].kind !== 'stretch') {
+          const sk = phaseSteps[k].kind;
+          if (sk !== 'wake_yawn' && sk !== 'stretch' && sk !== 'curious_ear_perk' && sk !== 'brief_glance_transition') {
             mainIdx = k;
             break;
           }

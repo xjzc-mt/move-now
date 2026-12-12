@@ -176,11 +176,20 @@
   const sealedWakeHintEl = document.getElementById('sealedWakeHint');
   const guardianStageEl = document.getElementById('guardianStage');
 
+  let lastRestStageAnchor = null;
+
   function ensureRoamingEngine() {
     if (!roamingEngine && sealedRoamingCanvas && window.MoveNowRoamingStage) {
       roamingEngine = window.MoveNowRoamingStage.create(sealedRoamingCanvas);
       if (roamingEngine.setPanoramic && panState.ww > 0) {
         roamingEngine.setPanoramic(panState);
+      }
+      if (roamingEngine.setBreathFogCallback) {
+        roamingEngine.setBreathFogCallback(function (localX, localY, radius) {
+          if (opticalEngine && typeof opticalEngine.spawnBreathFogSpot === 'function') {
+            opticalEngine.spawnBreathFogSpot(localX, localY, radius);
+          }
+        });
       }
       window.__moveNowRoamingEngine = roamingEngine;
     }
@@ -428,6 +437,7 @@
 
   function render(snapshot) {
     if (!snapshot || !snapshot.settings) return;
+    const prevPhase = currentPhase;
     if (snapshot.phase !== currentPhase) {
       resetSealedPointerGuard();
     }
@@ -515,14 +525,23 @@
 
         guardianStageEl.hidden = true;
         if (currentTheme === 'geometric' || currentTheme === 'sketch') {
+          let handoff = null;
+          if (isPrimaryScreen && prevPhase === 'resting' && lastRestStageAnchor && lastRestStageAnchor.theme === currentTheme) {
+            handoff = lastRestStageAnchor;
+            // Immediately hide SVG rest stage so fading `.fs-content` never double-renders over the descending Canvas character!
+            if (fsStageEl) fsStageEl.hidden = true;
+          }
+          lastRestStageAnchor = null;
+
           const rEng = ensureRoamingEngine();
           if (rEng && sealedRoamingCanvas) {
             roamingActive = true;
             sealedRoamingCanvas.classList.add('active');
-            rEng.setActive(true, currentTheme, { ambientOnly: false });
+            rEng.setActive(true, currentTheme, { ambientOnly: false, handoff: handoff });
             rEng.setTheme(currentTheme);
           }
         } else {
+          lastRestStageAnchor = null;
           roamingActive = false;
           if (sealedRoamingCanvas) sealedRoamingCanvas.classList.remove('active');
           if (roamingEngine) roamingEngine.setActive(false);
@@ -573,10 +592,12 @@
       if (isNature) {
         fsStageEl.hidden = true;
         fsNatureBreath.hidden = false;
+        lastRestStageAnchor = null;
       } else {
         fsStageEl.hidden = false;
         fsNatureBreath.hidden = true;
-        ensureFsStage().setState({
+        const stg = ensureFsStage();
+        stg.setState({
           theme: currentTheme,
           natureStyle: snapshot.activeNatureStyle,
           actionId: action.actionId || '',
@@ -584,6 +605,16 @@
           mood: 'calm',
           easterEgg: action.easterEgg
         });
+        const rect = fsStageEl.getBoundingClientRect();
+        if (rect.width > 40 && rect.height > 40) {
+          const hSnap = stg.getHandoffSnapshot ? stg.getHandoffSnapshot() : { facing: 1 };
+          lastRestStageAnchor = {
+            theme: currentTheme,
+            x: rect.left + rect.width * 0.5,
+            y: rect.top + rect.height * 0.79,
+            facing: hSnap.facing || 1
+          };
+        }
       }
 
       setSmoothText(

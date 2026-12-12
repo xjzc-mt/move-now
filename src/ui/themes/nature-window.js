@@ -2,13 +2,25 @@
   'use strict';
 
   /**
-   * Procedural Optical Physics Renderer for MoveNow ("自然视窗" & Stage-2 Sealed Backdrops):
-   * Designed to layer directly over macOS's real blurred desktop (NSVisualEffectView behindWindow)
-   * with genuine optical contrast in BOTH bright light-mode windows and dark-mode workspaces:
-   * - sunlight: Komorebi (窗棂树影) — diagonal Venetian blind sunbeams + swaying dual-depth botanical leaf shadows
-   * - mist:     Cool-warm condensing window fog + micro-beads + refractive sliding droplets with shadows & trails
-   * - frost:    Dual-pass glacial blue-slate + crystalline white fractal 60-deg dendrites + radial warm thaw
+   * Procedural Optical Physics & Micro-Weather Renderer for MoveNow ("自然视窗" & Stage-2 Sealed Backdrops)
+   *
+   * FEAT-002 Upgrades:
+   * - Multi-frequency synced wind & gust envelope exported via `getAtmosphereState()` for cross-layer coupling.
+   * - `sunlight` (窗棂树影): Passing cloud veil brightness respiration, subtle time-of-day solar warmth,
+   *   and ambient out-of-focus bird silhouette landing on outer boughs (flexing the branch & shaking leaves loose!).
+   * - `mist` (凝雾滑滴): Stick-slip surface-tension pinning, droplet-droplet collision & volume-conserving
+   *   coalescence (`r = hypot(r1, r2)` -> elastic wobble + surge acceleration), and cleared mist bead healing.
+   * - `frost` (冰晶霜花): Specular 6-ray facet glints catching the sweeping aurora wave directly on fractal tips.
+   * - Cross-layer `spawnBreathFogSpot(normX, normY)`: Local glass condensation puff when a puppy sniffs the screen!
    */
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
 
   function mulberry32(seed) {
     let a = seed >>> 0;
@@ -34,6 +46,15 @@
     return 0.5 + 0.5 * Math.cos(Math.PI * ((cycle - 4) / 6));
   }
 
+  function getSolarWarmthShift() {
+    // Subtle time-of-day tint without harming light/dark contrast
+    const hr = new Date().getHours();
+    if (hr >= 6 && hr < 10) return { r: 2, g: 4, b: 6 };     // crisp morning ivory
+    if (hr >= 16 && hr < 20) return { r: 10, g: -2, b: -12 }; // warm late-afternoon amber
+    if (hr >= 20 || hr < 6) return { r: -6, g: -2, b: 10 };   // calm evening moonlit tone
+    return { r: 4, g: 2, b: -4 };
+  }
+
   function createOpticalCanvas(canvas, options) {
     const opts = options || {};
     const compact = Boolean(opts.compact);
@@ -55,14 +76,24 @@
     let sunBranches = [];
     let sunMotes = [];
     let driftingLeaves = [];
+    let detachedLeaves = [];
     let mistBeads = [];
     let droplets = [];
+    let frostGlintPts = [];
+    let breathSpots = [];
     let frostOffscreen = null;
     let vellumOffscreen = null;
-    let frostSeed = Math.floor(Math.random() * 100000);
+    let frostSeed = Math.floor(Math.random() * 100000) || 42857;
     let lastDark = isDarkScheme();
 
-    // Panoramic Multi-Display Viewport State (defaults cleanly to single-screen local rect)
+    // Manual weather overrides for instant Playground / preview testing
+    let manualGustUntil = 0;
+    let manualGustDir = 1;
+    let manualCloudStartSim = -999;
+    let manualBirdStartSim = -999;
+    let lastSpawnedBirdCyc = -1;
+
+    // Panoramic Multi-Display Viewport State
     let pan = {
       vx: 0,
       vy: 0,
@@ -72,20 +103,81 @@
       screens: null
     };
 
-    // Deterministic closed-form atmospheric breeze envelope (100% synced across all monitors with 0 IPC!)
+    // Real-time atmosphere state shared with RoamingStage
     let breezeVelX = 0;
-    function computeSyncedBreeze(simSec) {
-      const period = 34;
+    let gustStrength01 = 0;
+    let cloudDim01 = 0;
+
+    function computeSyncedBreeze(simSec, nowMs) {
+      if (nowMs < manualGustUntil) {
+        const rem = clamp((manualGustUntil - nowMs) / 5500, 0, 1);
+        const env = Math.sin(rem * Math.PI);
+        gustStrength01 = env;
+        return manualGustDir * (0.95 * env + 0.22 * Math.sin(simSec * 3.8) * env);
+      }
+      const period = 32;
       const cyc = Math.floor(simSec / period);
       const localT = simSec - cyc * period;
       const h = ((cyc * 2654435761) ^ (frostSeed >>> 0)) >>> 0;
-      const start = 15 + (h % 7);
-      const dur = 12 + ((h >>> 4) % 4);
+      const start = 11 + (h % 8);
+      const dur = 11 + ((h >>> 4) % 5);
       const dir = ((h >>> 8) & 1) === 0 ? 1 : -1;
+      const peak = 0.78 + (((h >>> 12) % 35) / 100);
       if (localT >= start && localT <= start + dur) {
-        return dir * Math.sin(((localT - start) / dur) * Math.PI);
+        const u = (localT - start) / dur;
+        // Natural asymmetric gust: brisk rise, lingering multi-ripple tail
+        const env = Math.pow(Math.sin(u * Math.PI), 0.85);
+        const ripple = 1 + 0.22 * Math.sin(u * Math.PI * 5);
+        gustStrength01 = clamp(env * peak, 0, 1);
+        return dir * env * peak * ripple;
       }
-      return 0;
+      gustStrength01 = 0;
+      return Math.sin(simSec * 0.28) * 0.08;
+    }
+
+    function computeSyncedCloudVeil(simSec) {
+      // Manual cloud trigger
+      if (simSec >= manualCloudStartSim && simSec <= manualCloudStartSim + 11.0) {
+        const u = (simSec - manualCloudStartSim) / 11.0;
+        return { active: true, u: u, dim: Math.sin(u * Math.PI) };
+      }
+      const period = 64;
+      const cyc = Math.floor(simSec / period);
+      const localT = simSec - cyc * period;
+      const h = ((cyc * 2246822519) ^ ((frostSeed + 911) >>> 0)) >>> 0;
+      const start = 22 + (h % 18);
+      const dur = 11.5;
+      if (localT >= start && localT <= start + dur) {
+        const u = (localT - start) / dur;
+        return { active: true, u: u, dim: Math.sin(u * Math.PI) };
+      }
+      return { active: false, u: 0, dim: 0 };
+    }
+
+    function computePerchingBird(simSec) {
+      if (compact || sunBranches.length === 0) return null;
+      let u = -1;
+      let cycId = -1;
+      let bIdx = 0;
+      if (simSec >= manualBirdStartSim && simSec <= manualBirdStartSim + 9.2) {
+        u = (simSec - manualBirdStartSim) / 9.2;
+        cycId = 900000 + Math.floor(manualBirdStartSim);
+        bIdx = 0;
+      } else {
+        const period = 54;
+        const cyc = Math.floor(simSec / period);
+        const localT = simSec - cyc * period;
+        const h = ((cyc * 3266489917) ^ ((frostSeed + 4099) >>> 0)) >>> 0;
+        const start = 16 + (h % 16);
+        const dur = 9.2;
+        if (localT >= start && localT <= start + dur) {
+          u = (localT - start) / dur;
+          cycId = cyc;
+          bIdx = h % Math.min(3, sunBranches.length);
+        }
+      }
+      if (u < 0) return null;
+      return { u: u, cycId: cycId, branchIndex: bIdx };
     }
 
     function resize() {
@@ -112,7 +204,7 @@
       const worldH = (!compact && pan.wh > 0) ? pan.wh : height;
       const rand = mulberry32(frostSeed);
 
-      // 1. Komorebi (窗棂树影): World-space canopy boughs (including cross-bezel overhang!), Tyndall dust & drifting leaves
+      // 1. Komorebi (窗棂树影): World-space canopy boughs, Tyndall dust & drifting leaves
       sunBranches = [];
       const boughConfigs = [];
       if (compact) {
@@ -127,7 +219,6 @@
         for (let sIdx = 0; sIdx < scrList.length; sIdx++) {
           const sr = scrList[sIdx];
           if (sr.primary === false) {
-            // High-window / side-window airy corner boughs on Secondary Screens (keeps central clock 100% open & serene!)
             boughConfigs.push(
               { ax: sr.x + sr.w * 1.03, ay: sr.y - sr.h * 0.03, tx: sr.x + sr.w * 0.70, ty: sr.y + sr.h * 0.26, layer: 0 },
               { ax: sr.x + sr.w * 0.90, ay: sr.y - sr.h * 0.04, tx: sr.x + sr.w * 0.66, ty: sr.y + sr.h * 0.19, layer: 1 }
@@ -184,7 +275,7 @@
       }
 
       const screenMult = (!compact && pan.screens && pan.screens.length > 1) ? pan.screens.length : 1;
-      const moteCount = compact ? 8 : (26 * screenMult);
+      const moteCount = compact ? 8 : (28 * screenMult);
       sunMotes = [];
       for (let i = 0; i < moteCount; i++) {
         sunMotes.push({
@@ -198,7 +289,7 @@
         });
       }
 
-      const driftCount = compact ? 1 : (3 * screenMult + 1);
+      const driftCount = compact ? 1 : (3 * screenMult + 2);
       driftingLeaves = [];
       for (let i = 0; i < driftCount; i++) {
         driftingLeaves.push({
@@ -207,14 +298,15 @@
           len: (compact ? 8 : 21) + rand() * (compact ? 3 : 8),
           wid: (compact ? 3.2 : 7.8) + rand() * 2.5,
           vy: (compact ? 8 : 19) + rand() * 9,
-          vx: (compact ? 5 : 22) + rand() * 14,
+          vx: (compact ? 5 : 20) + rand() * 14,
           swayPhase: rand() * Math.PI * 2
         });
       }
+      detachedLeaves = [];
 
-      // 2. Mist micro-beads & gravity droplets (local viewport seeded by viewport offset so multi-screens never clone!)
+      // 2. Mist micro-beads (with healable clearTimer!) & stick-slip coalescing droplets
       const localRand = mulberry32((frostSeed ^ ((pan.vx * 73856093) | 0) ^ ((pan.vy * 19349663) | 0)) >>> 0);
-      const beadCount = compact ? 36 : 190;
+      const beadCount = compact ? 38 : 210;
       mistBeads = [];
       for (let i = 0; i < beadCount; i++) {
         mistBeads.push({
@@ -222,25 +314,30 @@
           y: localRand() * height,
           r: (compact ? 0.9 : 1.2) + localRand() * (compact ? 1.8 : 3.2),
           alpha: 0.24 + localRand() * 0.34,
-          phase: localRand() * Math.PI * 2
+          phase: localRand() * Math.PI * 2,
+          clearRemain: 0
         });
       }
 
-      const dropCount = compact ? 4 : 14;
+      const dropCount = compact ? 5 : 16;
       droplets = [];
       for (let i = 0; i < dropCount; i++) {
+        const baseR = (compact ? 2.2 : 3.6) + localRand() * (compact ? 1.8 : 3.8);
         droplets.push({
           x: width * (0.06 + localRand() * 0.88),
-          y: localRand() * height * 0.75,
-          r: (compact ? 2.4 : 4.0) + localRand() * (compact ? 1.8 : 4.2),
-          speed: (compact ? 9 : 18) + localRand() * (compact ? 12 : 30),
+          y: localRand() * height * 0.78,
+          r: baseR,
+          baseR: baseR,
+          speed: (compact ? 9 : 17) + localRand() * (compact ? 11 : 26),
           wobble: localRand() * Math.PI * 2,
-          wait: localRand() * 4.5,
-          trailLen: compact ? 10 : 36
+          wait: localRand() * 3.8,
+          slipTimer: 0.6 + localRand() * 1.6,
+          mergePulse: 0,
+          trailLen: compact ? 8 : 28
         });
       }
 
-      // 3. Pre-baked dual-pass fractal frost texture & vellum tracing-paper texture (local screen size = minimal VRAM!)
+      // 3. Pre-baked dual-pass fractal frost texture & vellum tracing-paper texture
       bakeFrostTexture(dark);
       bakeVellumTexture(dark);
     }
@@ -253,12 +350,10 @@
       const vctx = off.getContext('2d');
       vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Airy translucent Washi / vellum tracing paper (~56% opacity so frosted desktop breathes gently underneath)
       vctx.fillStyle = dark ? 'rgba(38, 42, 47, 0.58)' : 'rgba(238, 234, 226, 0.56)';
       vctx.fillRect(0, 0, width, height);
 
       const rand = mulberry32(((frostSeed + 31337) ^ ((pan.vx * 2654435) | 0)) >>> 0);
-      // Whisper-fine paper fibers
       const fiberCount = compact ? 70 : 380;
       vctx.lineCap = 'round';
       for (let i = 0; i < fiberCount; i++) {
@@ -284,7 +379,10 @@
       const ex = x + Math.cos(angle) * length;
       const ey = y + Math.sin(angle) * length;
 
-      // Pass 1: Cool glacial refraction shadow (critical for visibility over bright light-mode windows!)
+      if (depth === 1 && frostGlintPts.length < 44 && ex > 8 && ex < width - 8 && ey > 8 && ey < height - 8 && rand() < 0.28) {
+        frostGlintPts.push({ x: ex, y: ey, phase: rand() * Math.PI * 2, size: (compact ? 2.4 : 4.6) + rand() * 2.6 });
+      }
+
       fctx.beginPath();
       fctx.moveTo(x, y);
       fctx.lineTo(ex, ey);
@@ -294,7 +392,6 @@
         : 'rgba(84, 128, 166,' + (0.18 + depth * 0.11).toFixed(3) + ')';
       fctx.stroke();
 
-      // Pass 2: Crisp offset snow-white ice specular edge
       fctx.beginPath();
       fctx.moveTo(x - 0.8, y - 0.8);
       fctx.lineTo(ex - 0.8, ey - 0.8);
@@ -331,6 +428,7 @@
 
     function bakeFrostTexture(dark) {
       if (width <= 0 || height <= 0) return;
+      frostGlintPts = [];
       const off = document.createElement('canvas');
       off.width = Math.round(width * dpr);
       off.height = Math.round(height * dpr);
@@ -339,8 +437,6 @@
 
       const rand = mulberry32(((frostSeed + 7919) ^ ((pan.vx * 7385609) | 0)) >>> 0);
 
-      // Perimeter glacial frost gradient: keeps blurred desktop silhouettes perceptible in center
-      // while building unmistakable icy frost depth around all 4 edges & corners
       const cx = width * 0.5;
       const cy = height * 0.5;
       const maxR = Math.hypot(cx, cy);
@@ -357,7 +453,6 @@
       fctx.fillStyle = veilGrad;
       fctx.fillRect(0, 0, width, height);
 
-      // Crystalline ice facets (dual-tone dots near perimeter)
       const grainCount = compact ? 110 : 620;
       for (let i = 0; i < grainCount; i++) {
         const edgeBias = rand() < 0.78;
@@ -389,7 +484,6 @@
         fctx.fill();
       }
 
-      // Fractal 60-degree dendritic ice ferns growing inward from corners & all 4 edges
       fctx.lineCap = 'round';
       const minDim = Math.min(width, height);
       const maxDepth = compact ? 3 : 4;
@@ -453,6 +547,95 @@
       ctx.restore();
     }
 
+    function drawBirdSilhouette(x, y, flapPhase, headTilt, perched, facingDir) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(facingDir || 1, 1);
+      // Petite optical out-of-focus songbird shadow
+      ctx.beginPath();
+      ctx.ellipse(0, -8, 12.5, 6.8, -0.24, 0, Math.PI * 2);
+      ctx.fill();
+      // Tail feather
+      ctx.beginPath();
+      ctx.moveTo(-10, -5);
+      ctx.lineTo(-24, 1);
+      ctx.lineTo(-21, -4);
+      ctx.closePath();
+      ctx.fill();
+      // Head & tiny beak
+      ctx.save();
+      ctx.translate(10, -13);
+      ctx.rotate(headTilt || 0);
+      ctx.beginPath();
+      ctx.arc(0, 0, 5.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(4.8, -1.4);
+      ctx.lineTo(10.5, 0.2);
+      ctx.lineTo(4.8, 1.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      // Wings when arriving / departing
+      if (!perched) {
+        const wingY = Math.sin(flapPhase) * 16;
+        ctx.beginPath();
+        ctx.moveTo(-2, -10);
+        ctx.quadraticCurveTo(-8, -14 - wingY, 4, -12 - wingY * 1.15);
+        ctx.quadraticCurveTo(7, -10, 3, -8);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function renderBreathFogSpots(dtSec, dark, thawFrac) {
+      if (breathSpots.length === 0) return;
+      const fadeMult = 1 - thawFrac;
+      for (let i = breathSpots.length - 1; i >= 0; i--) {
+        const sp = breathSpots[i];
+        sp.age += dtSec;
+        if (sp.age >= sp.dur) {
+          breathSpots.splice(i, 1);
+          continue;
+        }
+        // Quick warm bloom (0..0.42s), soft lingering evaporation
+        const bloom = sp.age < 0.42 ? (sp.age / 0.42) : 1;
+        const evap = sp.age < 0.8 ? 1 : Math.pow(1 - (sp.age - 0.8) / (sp.dur - 0.8), 1.45);
+        const alpha = bloom * evap * fadeMult;
+        if (alpha <= 0.004) continue;
+
+        const r = sp.r * (0.72 + 0.34 * Math.pow(sp.age / sp.dur, 0.45));
+        ctx.save();
+        const g = ctx.createRadialGradient(sp.x, sp.y, r * 0.05, sp.x, sp.y, r);
+        if (dark) {
+          g.addColorStop(0, 'rgba(226, 236, 245,' + (0.30 * alpha).toFixed(3) + ')');
+          g.addColorStop(0.55, 'rgba(210, 224, 236,' + (0.16 * alpha).toFixed(3) + ')');
+        } else {
+          g.addColorStop(0, 'rgba(255, 255, 255,' + (0.52 * alpha).toFixed(3) + ')');
+          g.addColorStop(0.55, 'rgba(238, 244, 249,' + (0.26 * alpha).toFixed(3) + ')');
+        }
+        g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y, r * 1.14, r * 0.88, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tiny micro-condensation droplets inside breath spot
+        ctx.fillStyle = dark
+          ? 'rgba(240, 248, 255,' + (0.28 * alpha).toFixed(3) + ')'
+          : 'rgba(255, 255, 255,' + (0.62 * alpha).toFixed(3) + ')';
+        for (let k = 0; k < 7; k++) {
+          const ang = k * 0.92 + sp.seed;
+          const dist = r * (0.18 + ((k * 19) % 45) / 100);
+          ctx.beginPath();
+          ctx.arc(sp.x + Math.cos(ang) * dist, sp.y + Math.sin(ang) * dist * 0.78, 1.1 + (k % 2) * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
     function renderSunlight(simSec, nowMs, dtSec, dark, thawFrac) {
       const t = simSec;
       const elapsedSec = (nowMs - modeEnteredAt) / 1000;
@@ -467,6 +650,15 @@
 
       const b = breathCurve(t);
       const amp = mood === 'dnd' ? 0.45 : 1.0;
+
+      // Micro-Weather 1: Passing Cloud Veil
+      const cloudInfo = computeSyncedCloudVeil(t);
+      cloudDim01 = cloudInfo.dim;
+      const sunBrightMult = 1 - cloudDim01 * 0.40;
+      const warmth = getSolarWarmthShift();
+
+      // Micro-Weather 2: Perching Bird Silhouette on outer canopy branch
+      const birdEvt = computePerchingBird(t);
 
       ctx.save();
 
@@ -489,23 +681,43 @@
         ctx.fillRect(0, 0, width, height);
       }
 
-      // Panoramic directional sunlight / moonlight bloom anchored in unified world space
+      // Panoramic directional sunlight / moonlight bloom with subtle time-of-day warmth & cloud respiration
       const sunGlow = ctx.createRadialGradient(
         worldW * 0.18 - offX, worldH * 0.14 - offY, 10,
         worldW * 0.26 - offX, worldH * 0.24 - offY, Math.max(worldW, worldH) * 0.85
       );
       if (dark) {
-        sunGlow.addColorStop(0, 'rgba(236, 212, 182,' + ((deepSeal ? 0.14 : 0.10) * vis).toFixed(3) + ')');
+        const rCol = clamp(236 + warmth.r, 210, 255);
+        const gCol = clamp(212 + warmth.g, 195, 235);
+        const bCol = clamp(182 + warmth.b, 160, 215);
+        sunGlow.addColorStop(0, 'rgba(' + rCol + ',' + gCol + ',' + bCol + ',' + ((deepSeal ? 0.14 : 0.10) * vis * sunBrightMult).toFixed(3) + ')');
         sunGlow.addColorStop(0.48, 'rgba(138, 168, 204,' + ((deepSeal ? 0.06 : 0.04) * vis).toFixed(3) + ')');
       } else {
-        sunGlow.addColorStop(0, 'rgba(255, 250, 236,' + ((deepSeal ? 0.28 : 0.18) * vis).toFixed(3) + ')');
-        sunGlow.addColorStop(0.52, 'rgba(246, 234, 208,' + ((deepSeal ? 0.11 : 0.07) * vis).toFixed(3) + ')');
+        const rCol = clamp(255, 245, 255);
+        const gCol = clamp(250 + Math.min(4, warmth.g), 240, 255);
+        const bCol = clamp(236 + warmth.b, 216, 248);
+        sunGlow.addColorStop(0, 'rgba(' + rCol + ',' + gCol + ',' + bCol + ',' + ((deepSeal ? 0.29 : 0.19) * vis * sunBrightMult).toFixed(3) + ')');
+        sunGlow.addColorStop(0.52, 'rgba(246, 234, 208,' + ((deepSeal ? 0.11 : 0.07) * vis * sunBrightMult).toFixed(3) + ')');
       }
       sunGlow.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = sunGlow;
       ctx.fillRect(0, 0, width, height);
 
-      // 2. Panoramic Venetian Blind Louvers & Sunbeams (tilted 25 deg — pixel-aligned across all monitor bezels!)
+      // Soft drifting cloud shadow sweep when active
+      if (cloudInfo.active && cloudDim01 > 0.01) {
+        const cloudCX = lerp(-worldW * 0.2, worldW * 1.2, cloudInfo.u) - offX;
+        const cloudCY = lerp(worldH * 0.18, worldH * 0.58, cloudInfo.u) - offY;
+        const cloudR = Math.max(worldW, worldH) * 0.62;
+        const cg = ctx.createRadialGradient(cloudCX, cloudCY, cloudR * 0.08, cloudCX, cloudCY, cloudR);
+        cg.addColorStop(0, dark
+          ? 'rgba(12, 18, 28,' + (0.16 * cloudDim01 * vis).toFixed(3) + ')'
+          : 'rgba(148, 154, 162,' + (0.11 * cloudDim01 * vis).toFixed(3) + ')');
+        cg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = cg;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      // 2. Panoramic Venetian Blind Louvers & Sunbeams
       ctx.save();
       ctx.translate(worldW * 0.5 - offX, worldH * 0.5 - offY);
       ctx.rotate(-0.42);
@@ -521,7 +733,7 @@
         const slatShadowH = period - beamH;
 
         const bg = ctx.createLinearGradient(0, y0, 0, y0 + beamH);
-        const litAlpha = (deepSeal ? (dark ? 0.08 : 0.22) : (dark ? 0.06 : 0.15)) * vis;
+        const litAlpha = (deepSeal ? (dark ? 0.08 : 0.22) : (dark ? 0.06 : 0.15)) * vis * sunBrightMult;
         const litRgb = dark ? '242, 224, 198' : '255, 252, 242';
         bg.addColorStop(0, 'rgba(' + litRgb + ',0)');
         bg.addColorStop(0.18, 'rgba(' + litRgb + ',' + litAlpha.toFixed(3) + ')');
@@ -553,31 +765,61 @@
       ctx.fillRect(mullionX - mullionW, -diag * 0.65, mullionW * 2, diag * 1.3);
       ctx.restore();
 
-      // 3. Swaying World-Space Canopy Boughs (frustum-culled to local viewport!)
+      // 3. Swaying World-Space Canopy Boughs + Perching Bird Branch-Dip Collision
       for (let pass = 0; pass <= 1; pass++) {
         ctx.save();
         ctx.translate(-offX, -offY);
-        const penumbraBlur = compact ? (pass === 0 ? 3 : 1.5) : (pass === 0 ? 11 : 5);
+        const penumbraBlur = (compact ? (pass === 0 ? 3 : 1.5) : (pass === 0 ? 11 : 5)) + cloudDim01 * 2.5;
         for (let i = 0; i < sunBranches.length; i++) {
           const br = sunBranches[i];
           if (br.layer !== pass) continue;
-          const minBX = Math.min(br.ax, br.tx) - 90;
-          const maxBX = Math.max(br.ax, br.tx) + 90;
+          const minBX = Math.min(br.ax, br.tx) - 110;
+          const maxBX = Math.max(br.ax, br.tx) + 110;
           if (!compact && (maxBX < offX || minBX > offX + width)) continue;
+
+          // Compute branch dip when songbird lands or pushes off!
+          let birdDipY = 0;
+          let hasBirdHere = birdEvt && birdEvt.branchIndex === i;
+          if (hasBirdHere) {
+            const bu = birdEvt.u;
+            if (bu >= 0.18 && bu < 0.82) {
+              const landAge = (bu - 0.18) * 9.2;
+              birdDipY = 10.5 + Math.exp(-landAge * 2.8) * Math.sin(landAge * 9.5) * 9.5;
+              // Shake loose 2 fresh botanical leaves on the exact moment of landing!
+              if (lastSpawnedBirdCyc !== birdEvt.cycId) {
+                lastSpawnedBirdCyc = birdEvt.cycId;
+                for (let dl = 0; dl < 2; dl++) {
+                  detachedLeaves.push({
+                    x: lerp(br.ax, br.tx, 0.72 + dl * 0.14),
+                    y: lerp(br.ay, br.ty, 0.72 + dl * 0.14) + 10,
+                    vx: (18 + dl * 12) * (breezeVelX >= 0 ? 1 : -1),
+                    vy: 24 + dl * 8,
+                    len: 23 + dl * 5,
+                    wid: 8.4 + dl * 1.4,
+                    phase: dl * 2.1,
+                    age: 0
+                  });
+                }
+              }
+            } else if (bu >= 0.82) {
+              const pushAge = (bu - 0.82) * 9.2;
+              birdDipY = Math.exp(-pushAge * 3.2) * Math.cos(pushAge * 10.0) * 8.0;
+            }
+          }
 
           const wind = Math.sin(t * 0.85 + br.phase) * (compact ? 4 : 15)
             + Math.sin(t * 1.65 + br.phase * 1.7) * (compact ? 2 : 7)
-            + breezeVelX * (compact ? 7 : 32) * (pass === 1 ? 1.15 : 0.75);
-          const windY = Math.cos(t * 0.72 + br.phase) * (compact ? 2.5 : 9) + Math.abs(breezeVelX) * 6;
+            + breezeVelX * (compact ? 8 : 36) * (pass === 1 ? 1.18 : 0.78);
+          const windY = Math.cos(t * 0.72 + br.phase) * (compact ? 2.5 : 9) + Math.abs(breezeVelX) * 6 + birdDipY;
 
           const cx = br.cx + wind * 0.55;
           const cy = br.cy + windY * 0.55;
           const tx = br.tx + wind;
           const ty = br.ty + windY;
 
-          const shadowAlpha = pass === 0
-            ? (deepSeal ? (dark ? 0.15 : 0.08) : (dark ? 0.10 : 0.058)) * vis
-            : (deepSeal ? (dark ? 0.24 : 0.13) : (dark ? 0.16 : 0.095)) * vis;
+          const shadowAlpha = (pass === 0
+            ? (deepSeal ? (dark ? 0.15 : 0.08) : (dark ? 0.10 : 0.058))
+            : (deepSeal ? (dark ? 0.24 : 0.13) : (dark ? 0.16 : 0.095))) * vis * (1 - cloudDim01 * 0.18);
           const shadowRgb = dark ? '8, 12, 19' : (pass === 0 ? '114, 108, 90' : '78, 76, 62');
           const shadowCol = 'rgba(' + shadowRgb + ',' + shadowAlpha.toFixed(3) + ')';
 
@@ -593,6 +835,38 @@
           ctx.quadraticCurveTo(cx, cy, tx, ty);
           ctx.stroke();
 
+          // Render perching / arriving / departing bird shadow right on this bough
+          if (hasBirdHere) {
+            const bu = birdEvt.u;
+            const perchU = 0.74;
+            const invP = 1 - perchU;
+            const perchX = invP * invP * br.ax + 2 * invP * perchU * cx + perchU * perchU * tx;
+            const perchY = invP * invP * br.ay + 2 * invP * perchU * cy + perchU * perchU * ty;
+            const faceDir = br.tx >= br.ax ? 1 : -1;
+            let bx = perchX;
+            let by = perchY;
+            let perched = true;
+            let headTilt = 0;
+            if (bu < 0.18) {
+              const p = bu / 0.18;
+              const ease = 1 - Math.pow(1 - p, 2.2);
+              bx = lerp(perchX - faceDir * 140, perchX, ease);
+              by = lerp(perchY - 95, perchY, ease);
+              perched = false;
+            } else if (bu < 0.82) {
+              const stay = (bu - 0.18) / 0.64;
+              headTilt = Math.sin(stay * Math.PI * 3) > 0.35 ? 0.32 : (Math.sin(stay * Math.PI * 3) < -0.45 ? -0.24 : 0);
+              perched = true;
+            } else {
+              const p = (bu - 0.82) / 0.18;
+              const ease = p * p;
+              bx = lerp(perchX, perchX + faceDir * 165, ease);
+              by = lerp(perchY, perchY - 115, ease);
+              perched = false;
+            }
+            drawBirdSilhouette(bx, by, t * 24, headTilt, perched, faceDir);
+          }
+
           for (let k = 0; k < br.clusters.length; k++) {
             const cl = br.clusters[k];
             const u = cl.t;
@@ -603,7 +877,7 @@
             const dty = 2 * inv * (cy - br.ay) + 2 * u * (ty - cy);
             const bAng = Math.atan2(dty, dtx);
 
-            const twigDir = bAng + cl.twigAng + Math.sin(t * 1.1 + k) * 0.06 + breezeVelX * 0.12;
+            const twigDir = bAng + cl.twigAng + Math.sin(t * 1.1 + k) * 0.06 + breezeVelX * 0.14;
             const tipX = bx + Math.cos(twigDir) * cl.twigLen;
             const tipY = by + Math.sin(twigDir) * cl.twigLen;
 
@@ -616,8 +890,8 @@
             for (let j = 0; j < cl.leaves.length; j++) {
               const lf = cl.leaves[j];
               const flutterAng = twigDir + lf.fanAng
-                + Math.sin(t * (1.35 * lf.flutter) + lf.phase) * 0.15
-                + breezeVelX * 0.22 * lf.flutter;
+                + Math.sin(t * (1.35 * lf.flutter) + lf.phase) * (0.15 + gustStrength01 * 0.16)
+                + breezeVelX * 0.24 * lf.flutter;
               const foreshorten = 0.68 + 0.32 * Math.cos(t * 1.05 + lf.phase);
               drawBotanicalLeaf(tipX, tipY, flutterAng, lf.len, lf.wid, foreshorten);
             }
@@ -626,12 +900,34 @@
         ctx.restore();
       }
 
-      // 4. Closed-Form Cross-Screen Drifting Leaves (float seamlessly from Monitor 1 onto Monitor 2!)
+      // 3b. Detached Leaves shaken loose by perching bird or wind gust
+      for (let i = detachedLeaves.length - 1; i >= 0; i--) {
+        const dl = detachedLeaves[i];
+        dl.age += dtSec;
+        dl.x += (dl.vx + breezeVelX * 38 + Math.sin(dl.age * 2.2 + dl.phase) * 22) * dtSec;
+        dl.y += dl.vy * dtSec;
+        if (dl.y > worldH + 60 || dl.age > 24) {
+          detachedLeaves.splice(i, 1);
+          continue;
+        }
+        const lx = dl.x - offX;
+        const ly = dl.y - offY;
+        if (lx < -50 || lx > width + 50 || ly < -50 || ly > height + 50) continue;
+        const leafAlpha = (deepSeal ? (dark ? 0.25 : 0.14) : (dark ? 0.16 : 0.09)) * vis;
+        ctx.fillStyle = dark
+          ? 'rgba(10, 14, 22,' + leafAlpha.toFixed(3) + ')'
+          : 'rgba(88, 84, 68,' + leafAlpha.toFixed(3) + ')';
+        const rockAng = 0.5 + Math.sin(dl.age * 2.6 + dl.phase) * 0.72;
+        const tumble = 0.38 + 0.62 * Math.abs(Math.cos(dl.age * 2.4 + dl.phase));
+        drawBotanicalLeaf(lx, ly, rockAng, dl.len, dl.wid, tumble);
+      }
+
+      // 4. Closed-Form Cross-Screen Drifting Leaves
       const spanW = worldW + 120;
       const spanH = worldH + 90;
       for (let i = 0; i < driftingLeaves.length; i++) {
         const dl = driftingLeaves[i];
-        const gx = (((dl.x0 + dl.vx * t + Math.sin(t * 1.1 + dl.swayPhase) * (compact ? 8 : 28)) % spanW) + spanW) % spanW - 60;
+        const gx = (((dl.x0 + (dl.vx + breezeVelX * 14) * t + Math.sin(t * 1.1 + dl.swayPhase) * (compact ? 8 : 28)) % spanW) + spanW) % spanW - 60;
         const gy = (((dl.y0 + dl.vy * t) % spanH) + spanH) % spanH - 45;
         const lx = gx - offX;
         const ly = gy - offY;
@@ -646,7 +942,7 @@
         drawBotanicalLeaf(lx, ly, rockAng, dl.len, dl.wid, tumble);
       }
 
-      // 5. Closed-Form Cross-Screen Tyndall Dust Motes (frustum-culled!)
+      // 5. Closed-Form Cross-Screen Tyndall Dust Motes
       const mSpanW = worldW + 40;
       const mSpanH = worldH + 40;
       for (let i = 0; i < sunMotes.length; i++) {
@@ -658,7 +954,7 @@
         if (mx < -10 || mx > width + 10 || my < -10 || my > height + 10) continue;
 
         const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 + m.phase));
-        const ma = m.alpha * twinkle * vis;
+        const ma = m.alpha * twinkle * vis * sunBrightMult;
         ctx.fillStyle = dark
           ? 'rgba(248, 226, 190,' + (ma * 0.65).toFixed(3) + ')'
           : 'rgba(255, 252, 238,' + (ma * 0.95).toFixed(3) + ')';
@@ -668,6 +964,17 @@
       }
 
       ctx.restore();
+    }
+
+    function respawnDroplet(d, idx, t) {
+      d.y = -10 - (idx % 3) * 8;
+      d.x = width * (0.08 + (((idx * 0.173) + (t * 0.037)) % 0.84));
+      d.r = d.baseR;
+      d.speed = (compact ? 10 : 18) + ((idx * 7) % (compact ? 10 : 24));
+      d.trailLen = 0;
+      d.mergePulse = 0;
+      d.wait = 0.9 + (idx % 4) * 0.85;
+      d.slipTimer = 0.7 + (idx % 3) * 0.6;
     }
 
     function renderMist(simSec, nowMs, dtSec, dark, thawFrac) {
@@ -681,7 +988,6 @@
       const cy = height * 0.5;
       const maxR = Math.hypot(cx, cy);
 
-      // Cool-tinted condensation layer; stays airy & translucent in Sealed Mode
       const fogGrad = ctx.createRadialGradient(cx, cy, maxR * 0.08, cx, cy, maxR * 1.05);
       const density = deepSeal ? 1.12 : 0.88;
       if (dark) {
@@ -695,7 +1001,6 @@
       }
       ctx.save();
       if (thawFrac > 0) {
-        // Horizontal breeze sweep clears mist from left to right
         ctx.translate(thawFrac * width * 0.12, 0);
       }
       ctx.fillStyle = fogGrad;
@@ -718,10 +1023,16 @@
         ctx.fill();
       }
 
-      // Condensation micro-beads with subtle shadow edge so they're tangible on bright windows
+      // Condensation micro-beads (cleared along sliding droplet tracks and slowly re-condensing!)
       for (let i = 0; i < mistBeads.length; i++) {
         const mb = mistBeads[i];
-        const a = mb.alpha * visibility * (0.85 + 0.15 * Math.sin(t * 0.6 + mb.phase));
+        if (mb.clearRemain > 0) {
+          mb.clearRemain = Math.max(0, mb.clearRemain - dtSec);
+        }
+        const healFactor = mb.clearRemain > 0 ? clamp(1 - mb.clearRemain / 11.0, 0, 1) : 1;
+        if (healFactor < 0.04) continue;
+
+        const a = mb.alpha * healFactor * visibility * (0.85 + 0.15 * Math.sin(t * 0.6 + mb.phase));
         if (!dark) {
           ctx.fillStyle = 'rgba(84, 108, 128,' + (a * 0.34).toFixed(3) + ')';
           ctx.beginPath();
@@ -736,33 +1047,82 @@
         ctx.fill();
       }
 
-      // Realistic refracting gravity droplets with dark refractive shadow + lower bright caustic crescent + trail
+      // Droplet-Droplet Collision & Volume-Conserving Coalescence!
+      const maxDropR = compact ? 6.2 : 11.5;
+      const rCrit = compact ? 3.5 : 5.8;
+      for (let i = 0; i < droplets.length; i++) {
+        const di = droplets[i];
+        if (di.y < 0) continue;
+        for (let j = i + 1; j < droplets.length; j++) {
+          const dj = droplets[j];
+          if (dj.y < 0) continue;
+          const dist = Math.hypot(di.x - dj.x, di.y - dj.y);
+          if (dist < (di.r + dj.r) * 1.34) {
+            // Merge into whichever droplet is lower on the glass
+            const keep = di.y >= dj.y ? di : dj;
+            const absorbed = di.y >= dj.y ? dj : di;
+            const absIdx = di.y >= dj.y ? j : i;
+            keep.x = (keep.x * keep.r + absorbed.x * absorbed.r) / Math.max(1, keep.r + absorbed.r);
+            keep.r = Math.min(maxDropR, Math.hypot(keep.r, absorbed.r));
+            keep.wait = 0;
+            keep.mergePulse = 1.0;
+            keep.speed = Math.min(compact ? 38 : 78, Math.max(keep.speed, absorbed.speed) * 1.36 + 10);
+            respawnDroplet(absorbed, absIdx, t);
+          }
+        }
+      }
+
+      // Advance Stick-Slip Surface-Tension Droplets & Render
       for (let i = 0; i < droplets.length; i++) {
         const d = droplets[i];
+        if (d.mergePulse > 0) {
+          d.mergePulse = Math.max(0, d.mergePulse - dtSec * 3.2);
+        }
         if (d.wait > 0) {
           d.wait -= dtSec;
         } else {
-          const dy = d.speed * dtSec;
+          // Stick-slip: smaller droplets occasionally pause due to surface tension pinning
+          if (d.r < rCrit) {
+            d.slipTimer -= dtSec;
+            if (d.slipTimer <= 0) {
+              d.wait = 0.35 + (i % 3) * 0.38;
+              d.slipTimer = 0.8 + (i % 4) * 0.55;
+            }
+          }
+          const massMult = d.r >= rCrit ? (1.0 + (d.r - rCrit) * 0.18) : 0.74;
+          const dy = d.speed * massMult * dtSec;
           d.y += dy;
-          d.x += Math.sin(t * 1.4 + d.wobble) * 3.8 * dtSec;
-          d.trailLen = Math.min(compact ? 30 : 140, d.trailLen + dy * 0.90);
+          d.x += (Math.sin(t * 1.45 + d.wobble) * 4.2 + breezeVelX * 3.2) * dtSec;
+          d.trailLen = Math.min(compact ? 34 : 156, d.trailLen + dy * 0.92);
+
+          // Sweep & absorb nearby micro-beads along the droplet's path!
+          if (!compact && dy > 0.05) {
+            const sweepR = d.r * 1.55;
+            for (let bIdx = 0; bIdx < mistBeads.length; bIdx += 2) {
+              const mb = mistBeads[bIdx];
+              if (mb.clearRemain <= 1.0 && Math.abs(mb.x - d.x) < sweepR && Math.abs(mb.y - d.y) < sweepR) {
+                mb.clearRemain = 11.0;
+                d.r = Math.min(maxDropR, d.r + 0.045);
+              }
+            }
+          }
+
           if (d.y > height + 24) {
-            d.y = -12;
-            d.x = width * (0.08 + ((i * 0.17 + (t * 0.03)) % 0.84));
-            d.trailLen = 0;
-            d.wait = 1.0 + (i % 4) * 1.0;
+            respawnDroplet(d, i, t);
           }
         }
 
-        // Visible damp track left by sliding droplet
+        if (d.y < -6) continue;
+
+        // Visible damp cleared track left by sliding droplet
         if (d.trailLen > 4) {
           const tg = ctx.createLinearGradient(d.x, d.y - d.trailLen, d.x, d.y);
           tg.addColorStop(0, 'rgba(90, 114, 136, 0)');
           tg.addColorStop(1, dark
-            ? 'rgba(180, 206, 224,' + (0.24 * visibility).toFixed(3) + ')'
-            : 'rgba(104, 128, 150,' + (0.28 * visibility).toFixed(3) + ')');
+            ? 'rgba(180, 206, 224,' + (0.25 * visibility).toFixed(3) + ')'
+            : 'rgba(104, 128, 150,' + (0.29 * visibility).toFixed(3) + ')');
           ctx.strokeStyle = tg;
-          ctx.lineWidth = d.r * 0.78;
+          ctx.lineWidth = d.r * 0.82;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(d.x, d.y - d.trailLen);
@@ -770,20 +1130,24 @@
           ctx.stroke();
         }
 
+        const wobbleStretch = d.mergePulse > 0 ? Math.sin(d.mergePulse * Math.PI * 3) * 0.22 * d.mergePulse : 0;
+        const rx = d.r * (0.88 + wobbleStretch);
+        const ry = d.r * (1.16 - wobbleStretch * 0.8);
+
         // 1) Refractive shadow underneath droplet
         ctx.fillStyle = dark
           ? 'rgba(8, 16, 26,' + (0.45 * visibility).toFixed(3) + ')'
           : 'rgba(66, 90, 114,' + (0.30 * visibility).toFixed(3) + ')';
         ctx.beginPath();
-        ctx.ellipse(d.x + 1.0, d.y + 1.6, d.r * 0.90, d.r * 1.18, 0, 0, Math.PI * 2);
+        ctx.ellipse(d.x + 1.0, d.y + 1.6, rx * 1.02, ry * 1.02, 0, 0, Math.PI * 2);
         ctx.fill();
 
         // 2) Glassy water body
         ctx.fillStyle = dark
-          ? 'rgba(210, 232, 248,' + (0.34 * visibility).toFixed(3) + ')'
-          : 'rgba(232, 244, 252,' + (0.72 * visibility).toFixed(3) + ')';
+          ? 'rgba(210, 232, 248,' + (0.35 * visibility).toFixed(3) + ')'
+          : 'rgba(232, 244, 252,' + (0.73 * visibility).toFixed(3) + ')';
         ctx.beginPath();
-        ctx.ellipse(d.x, d.y, d.r * 0.88, d.r * 1.16, 0, 0, Math.PI * 2);
+        ctx.ellipse(d.x, d.y, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
 
         // 3) Subtle rim outline + luminous bottom caustic arc + top specular glint
@@ -796,12 +1160,12 @@
         ctx.strokeStyle = 'rgba(255, 255, 255,' + (0.92 * visibility).toFixed(3) + ')';
         ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.arc(d.x, d.y + d.r * 0.24, d.r * 0.56, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.arc(d.x, d.y + ry * 0.21, rx * 0.62, 0.15 * Math.PI, 0.85 * Math.PI);
         ctx.stroke();
 
         ctx.fillStyle = 'rgba(255, 255, 255,' + (0.90 * visibility).toFixed(3) + ')';
         ctx.beginPath();
-        ctx.arc(d.x - d.r * 0.26, d.y - d.r * 0.36, Math.max(0.8, d.r * 0.22), 0, Math.PI * 2);
+        ctx.arc(d.x - rx * 0.28, d.y - ry * 0.32, Math.max(0.8, d.r * 0.22), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -823,7 +1187,6 @@
 
       ctx.save();
       ctx.globalAlpha = vis;
-      // Panoramic continuous vitality ribbon flowing seamlessly across all connected monitors!
       for (let layer = 0; layer < 2; layer++) {
         ctx.strokeStyle = layer === 0
           ? (dark ? 'rgba(156, 216, 248, 0.44)' : 'rgba(72, 126, 168, 0.36)')
@@ -876,7 +1239,7 @@
         { x: 0.40, y: 0.66, r: 0.34, warm: false, sp: 0.27 }
       ];
       clouds.forEach(function (c, i) {
-        const px = (worldW * c.x + Math.sin(t * c.sp + i * 2.1) * (worldW * 0.06)) - offX;
+        const px = (worldW * c.x + Math.sin(t * c.sp + i * 2.1) * (worldW * 0.06) + breezeVelX * 26) - offX;
         const py = (worldH * c.y + Math.cos(t * (c.sp * 0.85) + i * 1.4) * (worldH * 0.055)) - offY;
         const pr = Math.min(worldW, worldH) * c.r;
         const g = ctx.createRadialGradient(px, py, 0, px, py, pr);
@@ -908,6 +1271,26 @@
       ctx.restore();
     }
 
+    function drawSixRayStarGlint(x, y, size, alpha, dark) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.strokeStyle = dark
+        ? 'rgba(232, 248, 255,' + alpha.toFixed(3) + ')'
+        : 'rgba(255, 255, 255,' + Math.min(1, alpha * 1.25).toFixed(3) + ')';
+      ctx.lineWidth = 1.05;
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 3; k++) {
+        const ang = (k * Math.PI) / 3;
+        const dx = Math.cos(ang) * size;
+        const dy = Math.sin(ang) * size;
+        ctx.beginPath();
+        ctx.moveTo(-dx, -dy);
+        ctx.lineTo(dx, dy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     function renderFrost(simSec, nowMs, dark, thawFrac) {
       if (!frostOffscreen) return;
       const elapsedSec = (nowMs - modeEnteredAt) / 1000;
@@ -923,9 +1306,11 @@
       // Panoramic iridescent aurora shimmer sweeping continuously from Monitor 1 across Monitor 2!
       const t = simSec;
       const sweepPos = ((t * 0.12) % 1.8) - 0.4;
+      const sweepCenterLocalX = worldW * sweepPos - offX;
+      const sweepHalfW = worldW * 0.22;
       const sweepGrad = ctx.createLinearGradient(
-        worldW * (sweepPos - 0.22) - offX, 0,
-        worldW * (sweepPos + 0.22) - offX, height * 0.85
+        sweepCenterLocalX - sweepHalfW, 0,
+        sweepCenterLocalX + sweepHalfW, height * 0.85
       );
       const shimPeak = (deepSeal ? 0.22 : 0.08) * easedGrow * (1 - thawFrac);
       sweepGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
@@ -939,8 +1324,20 @@
       ctx.fillStyle = sweepGrad;
       ctx.fillRect(0, 0, width, height);
 
+      // Specular 6-ray crystalline glints illuminated right as the aurora sweep crosses fractal tips!
+      const sparkleVis = easedGrow * (1 - thawFrac);
+      for (let gIdx = 0; gIdx < frostGlintPts.length; gIdx++) {
+        const gp = frostGlintPts[gIdx];
+        const distToSweep = Math.abs(gp.x - sweepCenterLocalX);
+        const sweepBoost = distToSweep < sweepHalfW ? (1 - distToSweep / Math.max(1, sweepHalfW)) : 0;
+        const naturalTwinkle = Math.max(0, Math.sin(t * 1.35 + gp.phase) - 0.55) * 1.4;
+        const glintA = clamp((sweepBoost * 0.78 + naturalTwinkle * 0.45) * sparkleVis, 0, 0.92);
+        if (glintA > 0.08) {
+          drawSixRayStarGlint(gp.x, gp.y, gp.size * (0.7 + glintA * 0.45), glintA, dark);
+        }
+      }
+
       if (deepSeal && !compact) {
-        const sparkleVis = easedGrow * (1 - thawFrac);
         for (let s = 0; s < 24; s++) {
           const sx = (((s * 0.137 + pan.vx * 0.0003) + t * (0.008 + (s % 3) * 0.004)) % 1) * width;
           const sy = (((s * 0.219) + t * (0.014 + (s % 4) * 0.005)) % 1) * height;
@@ -987,6 +1384,7 @@
     }
 
     let lastFrameMs = performance.now();
+    let lastSimSec = 0;
 
     function update(nowMs) {
       resize();
@@ -1001,7 +1399,8 @@
       const simSec = (!compact && pan.originMs > 0)
         ? Math.max(0, (Date.now() - pan.originMs) / 1000)
         : (nowMs / 1000);
-      breezeVelX = computeSyncedBreeze(simSec);
+      lastSimSec = simSec;
+      breezeVelX = computeSyncedBreeze(simSec, nowMs);
 
       let thawFrac = 0;
       if (thawing) {
@@ -1021,6 +1420,22 @@
       } else {
         renderSunlight(simSec, nowMs, dtSec, dark, thawFrac);
       }
+
+      // Layer localized breath-condensation puffs on any glass backdrop
+      renderBreathFogSpots(dtSec, dark, thawFrac);
+    }
+
+    function spawnBreathFogSpot(localX, localY, radius) {
+      if (width <= 0 || height <= 0) return;
+      if (breathSpots.length >= 6) breathSpots.shift();
+      breathSpots.push({
+        x: clamp(localX, 24, width - 24),
+        y: clamp(localY, 24, height - 24),
+        r: radius || (compact ? 26 : 64),
+        age: 0,
+        dur: 5.4,
+        seed: (breathSpots.length * 1.73) + (lastSimSec % 6.28)
+      });
     }
 
     return {
@@ -1058,6 +1473,42 @@
         if (meta.deepSeal !== undefined) deepSeal = Boolean(meta.deepSeal);
         if (meta.easterEgg !== undefined) easterEgg = meta.easterEgg;
         if (meta.mood !== undefined) mood = meta.mood;
+      },
+      getAtmosphereState: function () {
+        return {
+          mode: mode,
+          windX: breezeVelX,
+          gust01: gustStrength01,
+          cloudDim01: cloudDim01
+        };
+      },
+      spawnBreathFogSpot: spawnBreathFogSpot,
+      triggerWeatherEvent: function (kind) {
+        const now = performance.now();
+        if (kind === 'gust') {
+          manualGustDir = Math.random() < 0.5 ? 1 : -1;
+          manualGustUntil = now + 5500;
+        } else if (kind === 'cloud') {
+          manualCloudStartSim = lastSimSec;
+        } else if (kind === 'bird') {
+          manualBirdStartSim = lastSimSec;
+          lastSpawnedBirdCyc = -1;
+        } else if (kind === 'merge_drop' && droplets.length >= 2) {
+          const d0 = droplets[0];
+          const d1 = droplets[1];
+          d0.x = width * 0.48;
+          d0.y = height * 0.34;
+          d0.r = compact ? 3.2 : 5.4;
+          d0.wait = 0;
+          d0.speed = compact ? 14 : 24;
+          d1.x = d0.x + 2;
+          d1.y = d0.y - d0.r * 1.6;
+          d1.r = compact ? 3.6 : 6.2;
+          d1.wait = 0;
+          d1.speed = compact ? 26 : 52;
+        } else if (kind === 'breath_fog') {
+          spawnBreathFogSpot(width * 0.5, height * 0.78, compact ? 28 : 68);
+        }
       },
       startThaw: function () {
         if (!thawing) {

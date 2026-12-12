@@ -576,28 +576,28 @@ test('Hybrid Curated + Compositional Copy & Modular Action Engine produces rich,
   assert.ok(followupPoseCount >= 50);
 });
 
-test('Dual-Universe Roaming Stage: ZERO shared archetypes between Geometric & Sketch, rhythmic multi-companion visits, and >2.5h (144 stories + 16 copy rotations) with ZERO repeats', () => {
-  assert.equal(RoamingStage.GEOMETRIC_ARCHETYPES.length, 72);
-  assert.equal(RoamingStage.SKETCH_ARCHETYPES.length, 72);
+test('Dual-Universe Roaming Stage: ZERO shared archetypes between Geometric & Sketch, rhythmic multi-companion visits, and >3.5h (192 stories + 16 copy rotations) with ZERO repeats', () => {
+  assert.equal(RoamingStage.GEOMETRIC_ARCHETYPES.length, 96);
+  assert.equal(RoamingStage.SKETCH_ARCHETYPES.length, 96);
 
   const geoSet = new Set(RoamingStage.GEOMETRIC_ARCHETYPES);
   const skSet = new Set(RoamingStage.SKETCH_ARCHETYPES);
-  assert.equal(geoSet.size, 72, 'All 72 Geometric archetypes are unique');
-  assert.equal(skSet.size, 72, 'All 72 Sketch archetypes are unique');
+  assert.equal(geoSet.size, 96, 'All 96 Geometric archetypes are unique');
+  assert.equal(skSet.size, 96, 'All 96 Sketch archetypes are unique');
 
   for (const id of geoSet) {
     assert.equal(skSet.has(id), false, `Zero overlap allowed between themes, found shared: ${id}`);
   }
 
-  // Simulate > 2.6 hours (144 consecutive story cycles) for BOTH themes -> 0 repeated story keys & early companion visits!
+  // Simulate > 3.5 hours (192 consecutive story cycles) for BOTH themes -> 0 repeated story keys & early companion visits!
   const stage = RoamingStage.create(null);
   for (const theme of ['geometric', 'sketch']) {
-    const first72Ids = new Set();
-    const full144Keys = new Set();
+    const first96Ids = new Set();
+    const full192Keys = new Set();
     let firstSocialIndex = -1;
     let socialCount = 0;
     let prevId = '';
-    for (let i = 0; i < 144; i++) {
+    for (let i = 0; i < 192; i++) {
       const card = stage._drawNextCardForTest(theme);
       assert.notEqual(card.id, prevId, 'Never repeats adjacent archetype even across pass boundary');
       prevId = card.id;
@@ -605,12 +605,12 @@ test('Dual-Universe Roaming Stage: ZERO shared archetypes between Geometric & Sk
         socialCount += 1;
         if (firstSocialIndex === -1) firstSocialIndex = i;
       }
-      if (i < 72) first72Ids.add(card.id);
-      full144Keys.add(card.key);
+      if (i < 96) first96Ids.add(card.id);
+      full192Keys.add(card.key);
     }
-    assert.equal(first72Ids.size, 72, `${theme}: First pass plays all 72 distinct archetypes before any variant`);
-    assert.equal(full144Keys.size, 144, `${theme}: Full >2.6h (144 stories) has 0 repeated stories`);
-    assert.equal(socialCount, 24, `${theme}: 24 companion social stories across 2 passes`);
+    assert.equal(first96Ids.size, 96, `${theme}: First pass plays all 96 distinct archetypes before any variant`);
+    assert.equal(full192Keys.size, 192, `${theme}: Full >3.5h (192 stories) has 0 repeated stories`);
+    assert.equal(socialCount, 32, `${theme}: 32 companion social stories across 2 passes`);
     assert.ok(firstSocialIndex >= 0 && firstSocialIndex <= 1, `${theme}: First companion story appears within first 2 stories (got ${firstSocialIndex})`);
   }
 
@@ -628,6 +628,77 @@ test('Dual-Universe Roaming Stage: ZERO shared archetypes between Geometric & Sk
       quotes.add(q);
     }
     assert.equal(quotes.size, 16, `${theme}: 160 minutes of Sealed Copy rotations has 0 repeats`);
+  }
+});
+
+test('FEAT-002 Continuity, Persistent Prop Collisions, Breath-Fog Coupling & All 192 Archetypes Simulation Smoke Check', () => {
+  // 1. Resting -> Sealed Stage Handoff & Multi-Act Continuous Chaining (no mandatory sleep after Act 1!)
+  const stage = RoamingStage.create(null);
+  stage.setTheme('sketch');
+  stage.handoffFromStage({ x: 640, y: 360, facing: 1 });
+  let info = stage.getInspectorState();
+  assert.equal(info.story, 'stage_handoff');
+  assert.equal(info.worldX, 640);
+  assert.equal(info.worldY, 360);
+
+  // Step past 3.6s handoff descent -> enters Act 1 directly without sleep_dwell!
+  stage._stepDeterministicForTest(200);
+  info = stage.getInspectorState();
+  assert.notEqual(info.story, 'stage_handoff');
+  assert.notEqual(info.story, 'sleep_dwell');
+  assert.equal(info.actsSinceRest, 1);
+  const act1Story = info.story;
+
+  // Step until Act 1 finishes (~45s) -> transitions directly into Act 2 (actsSinceRest === 2), NOT sleep_dwell!
+  for (let batch = 0; batch < 30 && stage.getInspectorState().story === act1Story; batch++) {
+    stage._stepDeterministicForTest(100);
+  }
+  info = stage.getInspectorState();
+  assert.notEqual(info.story, 'sleep_dwell', 'Chains directly from Act 1 into Act 2 without forced 20s sleep');
+  assert.equal(info.actsSinceRest, 2);
+
+  // 2. Persistent Prop Remnant Cap (<= 3) & Emergent Actor Collision Momentum Transfer
+  stage.playStoryNow('sk_frisbee_diving_catch', 0, { preservePose: true, harvestRemnant: false });
+  // Drop an acorn directly in the protagonist's movement path
+  const startSnap = stage.getInspectorState();
+  stage._stepDeterministicForTest(80);
+  const movingSnap = stage.getInspectorState();
+  const moveDir = movingSnap.worldX >= startSnap.worldX ? 1 : -1;
+  stage.spawnPersistentPropForTest('acorn', movingSnap.worldX + moveDir * 14, movingSnap.worldY);
+  stage._stepDeterministicForTest(40);
+  const afterHit = stage.getInspectorState();
+  assert.ok(afterHit.collisionCountTotal >= 1, 'Walking through persistent acorn triggers emergent collision');
+  assert.ok(afterHit.persistentPropsCount <= 3, 'Persistent props strictly capped at <= 3');
+
+  // Verify cap of 3 persistent props
+  stage.spawnPersistentPropForTest('puddle', 300, 650);
+  stage.spawnPersistentPropForTest('leaf', 450, 650);
+  stage.spawnPersistentPropForTest('daisy', 600, 650);
+  stage.spawnPersistentPropForTest('mound', 750, 650);
+  assert.equal(stage.getInspectorState().persistentPropsCount, 3, 'Never exceeds 3 persistent props on screen');
+
+  // 3. Cross-Layer Glass Breath-Fog Callback during `sk_glass_breath_fog_doodle`
+  let breathPuffs = 0;
+  stage.setBreathFogCallback((lx, ly, r) => {
+    assert.ok(Number.isFinite(lx) && Number.isFinite(ly) && r > 0);
+    breathPuffs += 1;
+  });
+  stage._forceStory('sk_glass_breath_fog_doodle', 0);
+  stage._stepDeterministicForTest(950);
+  assert.ok(breathPuffs >= 1, 'Closeup glass sniff emits breath-condensation puff to optical canvas');
+
+  // 4. Smoke-execute ALL 96 Sketch + 96 Geometric archetypes to guarantee valid finite kinematics
+  for (const id of RoamingStage.SKETCH_ARCHETYPES) {
+    stage.setTheme('sketch');
+    stage._forceStory(id, 0);
+    const snap = stage._stepDeterministicForTest(160);
+    assert.ok(Number.isFinite(snap.worldX) && Number.isFinite(snap.worldY), `Sketch ${id} produced finite coordinates`);
+  }
+  for (const id of RoamingStage.GEOMETRIC_ARCHETYPES) {
+    stage.setTheme('geometric');
+    stage._forceStory(id, 0);
+    const snap = stage._stepDeterministicForTest(160);
+    assert.ok(Number.isFinite(snap.worldX) && Number.isFinite(snap.worldY), `Geometric ${id} produced finite coordinates`);
   }
 });
 

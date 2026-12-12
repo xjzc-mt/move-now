@@ -3,6 +3,10 @@
 
   let instanceSeq = 0;
 
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : (v > hi ? hi : v);
+  }
+
   function makeSpring(initial, stiffness, damping) {
     return { x: initial, v: 0, target: initial, k: stiffness || 18, c: damping || 7.5 };
   }
@@ -14,7 +18,9 @@
     return s.x;
   }
 
-  function createGeometricRenderer(container) {
+  function createGeometricRenderer(container, options) {
+    const opts = options || {};
+    const compact = Boolean(opts.compact);
     const filterId = 'mn-geo-soft-' + (++instanceSeq);
 
     container.innerHTML =
@@ -26,14 +32,17 @@
       '  </defs>' +
       '  <ellipse class="geo-shadow" cx="130" cy="194" rx="56" ry="10.5" fill="currentColor" opacity="0.08" />' +
       '  <circle class="geo-aura" cx="130" cy="118" r="72" fill="var(--halo-primary)" filter="url(#' + filterId + ')" />' +
-      '  <!-- Geometric-exclusive concentric Zen breath & levitation rings -->' +
+      '  <!-- Geometric-exclusive concentric Zen breath & ripple rings -->' +
       '  <circle class="geo-zen-ring" cx="130" cy="118" r="82" fill="none" stroke="var(--accent)" stroke-width="1.4" opacity="0" />' +
+      '  <ellipse class="geo-ground-ripple" cx="130" cy="194" rx="44" ry="8" fill="none" stroke="var(--accent)" stroke-width="1.5" opacity="0" />' +
       '  <ellipse class="geo-levitate-halo" cx="130" cy="34" rx="22" ry="6" fill="none" stroke="var(--accent-secondary, var(--accent))" stroke-width="2" opacity="0" />' +
+      '  <!-- Back-pass orbital satellite moon (passes behind torso!) -->' +
+      '  <circle class="geo-moon-back" cx="130" cy="110" r="6.5" fill="var(--accent-secondary, #689F8B)" opacity="0" />' +
       '  <g class="geo-feet-group" opacity="0">' +
       '    <ellipse class="geo-foot-l" cx="110" cy="189" rx="11" ry="6.5" fill="var(--accent)" />' +
       '    <ellipse class="geo-foot-r" cx="150" cy="189" rx="11" ry="6.5" fill="var(--accent)" />' +
       '  </g>' +
-      '  <!-- Floating inspiration dust mote (tracked by eyes & head in mote_track) -->' +
+      '  <!-- Floating inspiration dust mote -->' +
       '  <g class="geo-mote-group" opacity="0">' +
       '    <circle class="geo-mote-halo" cx="130" cy="54" r="9" fill="var(--accent)" opacity="0.22" />' +
       '    <circle class="geo-mote-dot" cx="130" cy="54" r="3.2" fill="var(--accent)" opacity="0.88" />' +
@@ -46,6 +55,11 @@
       '    <path class="geo-torso" d="M130 46 C172 46, 196 78, 196 122 C196 166, 172 184, 130 184 C88 184, 64 166, 64 122 C64 78, 88 46, 130 46 Z" fill="var(--accent)" />' +
       '    <!-- Subtle matte top highlight -->' +
       '    <path d="M98 62 C114 54, 144 54, 158 61" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.22" />' +
+      '    <!-- Balanced Zen stone on head -->' +
+      '    <g class="geo-head-stone" opacity="0">' +
+      '      <ellipse cx="130" cy="40" rx="14" ry="5.6" fill="var(--accent-secondary, #689F8B)" />' +
+      '      <ellipse cx="130" cy="31" rx="9" ry="4.0" fill="var(--sketch-paper, #F4EFE6)" />' +
+      '    </g>' +
       '    <!-- Face group -->' +
       '    <g class="geo-face">' +
       '      <g class="geo-eyes-open">' +
@@ -64,6 +78,10 @@
       '      </g>' +
       '      <path class="geo-mouth" d="M124 122 Q130 126 136 122" fill="none" stroke="var(--ink)" stroke-width="2.6" stroke-linecap="round" opacity="0.76" />' +
       '    </g>' +
+      '    <!-- Floating Prism Crystal between palms -->' +
+      '    <g class="geo-prism-gem" opacity="0">' +
+      '      <polygon points="130,126 142,147 118,147" fill="var(--sketch-paper, #FFFDF9)" fill-opacity="0.78" stroke="var(--ink)" stroke-width="1.8" stroke-linejoin="round" />' +
+      '    </g>' +
       '    <!-- Tea / Water cup -->' +
       '    <g class="geo-cup" opacity="0">' +
       '      <rect x="117" y="138" width="26" height="22" rx="6" fill="var(--sketch-paper)" stroke="var(--ink)" stroke-width="2.2" />' +
@@ -72,13 +90,20 @@
       '      <path class="geo-steam-2" d="M134 133 Q137 125 133 118" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-linecap="round" opacity="0.45" />' +
       '    </g>' +
       '  </g>' +
+      '  <!-- Front-pass orbital satellite moon (passes in front of torso!) -->' +
+      '  <circle class="geo-moon-front" cx="130" cy="126" r="7.5" fill="var(--accent-secondary, #689F8B)" opacity="0" />' +
       '</svg>';
 
     const bodyGroup = container.querySelector('.geo-body-group');
     const shadow = container.querySelector('.geo-shadow');
     const aura = container.querySelector('.geo-aura');
     const zenRing = container.querySelector('.geo-zen-ring');
+    const groundRipple = container.querySelector('.geo-ground-ripple');
     const levitateHalo = container.querySelector('.geo-levitate-halo');
+    const moonBack = container.querySelector('.geo-moon-back');
+    const moonFront = container.querySelector('.geo-moon-front');
+    const headStone = container.querySelector('.geo-head-stone');
+    const prismGem = container.querySelector('.geo-prism-gem');
     const feetGroup = container.querySelector('.geo-feet-group');
     const footL = container.querySelector('.geo-foot-l');
     const footR = container.querySelector('.geo-foot-r');
@@ -101,7 +126,7 @@
     let state = { pose: 'calm', anchorPose: null, autonomous: false, mood: 'calm', easterEgg: null };
     let lastFrameMs = performance.now();
 
-    // Spring-damper channels (ultra-low CPU: ~15 floats/frame < 0.03ms)
+    // Spring-damper channels
     const spPosX = makeSpring(0, 12, 6.2);
     const spPosY = makeSpring(0, 20, 7.8);
     const spRot = makeSpring(0, 16, 6.8);
@@ -112,26 +137,36 @@
     const spCup = makeSpring(0, 14, 6.5);
     const spMote = makeSpring(0, 10, 5.5);
     const spStandFeet = makeSpring(0, 12, 6.2);
+    const spHeadStone = makeSpring(0, 12, 6.0);
+    const spPrism = makeSpring(0, 12, 6.0);
+    const spOrbit = makeSpring(0, 10, 5.8);
 
     // Modular Left & Right Arm control points [cx1, cy1, ex, ey]
     const spArmL = [makeSpring(56, 20, 7.5), makeSpring(136, 20, 7.5), makeSpring(68, 20, 7.5), makeSpring(166, 20, 7.5)];
     const spArmR = [makeSpring(204, 20, 7.5), makeSpring(136, 20, 7.5), makeSpring(192, 20, 7.5), makeSpring(166, 20, 7.5)];
 
-    // Autonomous Markov Brain state (crisp 3.8~7.0s organic beats so motion is immediately vivid!)
+    // Expanded 17-Behavior Autonomous Markov Brain (active both in `autonomous: true` and `pose === 'calm'`)
     const AUTO_POOL = [
-      { pose: 'guardian', weight: 2.0, minSec: 4.0, maxSec: 6.8 },
-      { pose: 'patrol_scan', weight: 1.8, minSec: 3.8, maxSec: 6.2 },
-      { pose: 'cheek_rest', weight: 1.6, minSec: 4.2, maxSec: 6.8 },
-      { pose: 'mote_track', weight: 1.8, minSec: 4.5, maxSec: 7.2 },
-      { pose: 'nod_doze', weight: 1.4, minSec: 4.2, maxSec: 6.5 },
-      { pose: 'asym_stretch', weight: 1.5, minSec: 3.8, maxSec: 5.8 },
-      { pose: 'tea_blow', weight: 1.6, minSec: 4.5, maxSec: 7.0 },
-      { pose: 'shoulder_roll', weight: 1.1, minSec: 3.6, maxSec: 5.5 },
-      { pose: 'walk', weight: 1.5, minSec: 4.2, maxSec: 6.5 },
-      { pose: 'happy_squint', weight: 1.1, minSec: 3.4, maxSec: 5.2 }
+      { pose: 'patrol_scan', weight: 1.8, minSec: 4.0, maxSec: 6.2 },
+      { pose: 'zero_g_float', weight: 1.7, minSec: 4.6, maxSec: 7.0 },
+      { pose: 'cheek_rest', weight: 1.6, minSec: 4.2, maxSec: 6.6 },
+      { pose: 'mote_track', weight: 1.7, minSec: 4.5, maxSec: 7.0 },
+      { pose: 'orbit_moons', weight: 1.5, minSec: 5.0, maxSec: 7.4 },
+      { pose: 'jelly_bounce', weight: 1.4, minSec: 3.4, maxSec: 4.8 },
+      { pose: 'zen_stone_balance', weight: 1.4, minSec: 4.6, maxSec: 6.8 },
+      { pose: 'prism_bloom', weight: 1.3, minSec: 4.4, maxSec: 6.6 },
+      { pose: 'curious_peek', weight: 1.5, minSec: 3.8, maxSec: 5.8 },
+      { pose: 'asym_stretch', weight: 1.4, minSec: 3.8, maxSec: 5.8 },
+      { pose: 'tea_blow', weight: 1.4, minSec: 4.6, maxSec: 7.0 },
+      { pose: 'pancake_melt', weight: 1.2, minSec: 4.2, maxSec: 6.2 },
+      { pose: 'nod_doze', weight: 1.1, minSec: 4.2, maxSec: 6.4 },
+      { pose: 'shoulder_roll', weight: 1.1, minSec: 3.6, maxSec: 5.4 },
+      { pose: 'walk', weight: 1.3, minSec: 4.2, maxSec: 6.2 },
+      { pose: 'happy_squint', weight: 1.1, minSec: 3.4, maxSec: 5.0 },
+      { pose: 'guardian', weight: 1.3, minSec: 4.0, maxSec: 6.5 }
     ];
-    let brainPose = 'guardian';
-    let brainSwitchAt = 0;
+    let brainPose = 'patrol_scan';
+    let brainSwitchAt = performance.now() + 3800;
     let lastAnchorKey = '';
     let strollTargetX = 0;
     let asymSide = 1;
@@ -164,11 +199,11 @@
       const dur = chosen.minSec + Math.random() * (chosen.maxSec - chosen.minSec);
       brainSwitchAt = nowMs + dur * 1000;
 
-      // Randomize physical parameters per improvisation so no two loops ever match!
+      const maxWander = compact ? 12 : 46;
       if (brainPose === 'walk') {
-        strollTargetX = (Math.random() - 0.5) * 64;
-      } else if (Math.random() < 0.35) {
-        strollTargetX *= 0.4;
+        strollTargetX = (Math.random() - 0.5) * maxWander;
+      } else if (Math.random() < 0.4) {
+        strollTargetX *= 0.35;
       }
       asymSide = Math.random() < 0.5 ? 1 : -1;
       moteSeedPhase = Math.random() * Math.PI * 2;
@@ -194,28 +229,33 @@
       lastFrameMs = nowMs;
       const t = nowMs / 1000;
 
-      // Autonomous Markov orchestration
-      if (state.autonomous) {
-        if (nowMs >= brainSwitchAt) {
-          pickNextBrainBehavior(nowMs);
-        }
-      }
-      const activePose = state.autonomous ? brainPose : (state.pose || 'calm');
       const isDnd = state.mood === 'dnd';
       const isTired = state.mood === 'tired';
       const isRefreshed = state.mood === 'refreshed';
+      const rawPose = state.pose || 'calm';
+      const runAuto = !isDnd && (state.autonomous || rawPose === 'calm');
+
+      if (runAuto && nowMs >= brainSwitchAt) {
+        pickNextBrainBehavior(nowMs);
+      }
+      const activePose = isDnd ? 'guardian' : (runAuto ? brainPose : rawPose);
 
       const b = breathCurve(t, isDnd ? 0.78 : 1.0);
       const amp = isDnd ? 0.45 : (activePose === 'breath' ? 1.32 : 1.0);
 
       // Default neutral targets
-      let targetX = state.autonomous ? strollTargetX : 0;
+      let targetX = runAuto ? strollTargetX : 0;
       let targetY = -b * 4.8 * amp;
       let targetRot = 0;
       let targetSX = 1 + (0.5 - b) * 0.030 * amp;
       let targetSY = 1 + (b - 0.5) * 0.042 * amp;
       let targetCup = (activePose === 'tea' || activePose === 'tea_blow' || activePose === 'water' || state.easterEgg === 'tea') ? 1 : 0;
       let targetMote = (activePose === 'mote_track' || activePose === 'butterfly' || state.easterEgg === 'mote') ? 1 : 0;
+      let targetStone = activePose === 'zen_stone_balance' ? 1 : 0;
+      let targetPrism = activePose === 'prism_bloom' ? 1 : 0;
+      let targetOrbit = activePose === 'orbit_moons' ? 1 : 0;
+      let rippleAlpha = 0;
+      let rippleRx = 44;
 
       // Micro gaze wander
       if (nowMs >= nextSaccadeAt) {
@@ -246,8 +286,82 @@
         targetRot = Math.sin(t * 0.31) * 2.4;
         armL = [62, 144, 82, 170];
         armR = [198, 144, 178, 170];
+      } else if (activePose === 'zero_g_float') {
+        const floatWave = 0.5 + 0.5 * Math.sin(t * 1.15);
+        targetY = -16 - floatWave * 12;
+        targetRot = Math.sin(t * 0.65) * 4.2;
+        targetSX = 0.98 + floatWave * 0.025;
+        targetSY = 1.03 + floatWave * 0.025;
+        targetGY = -2.2;
+        armL = [44, 122 - floatWave * 10, 56, 142 - floatWave * 8];
+        armR = [216, 122 - floatWave * 10, 204, 142 - floatWave * 8];
+      } else if (activePose === 'jelly_bounce') {
+        const cyc = (t * 0.95) % 1;
+        if (cyc < 0.28) {
+          // Soft squash anticipation
+          const p = Math.sin((cyc / 0.28) * Math.PI * 0.5);
+          targetY = p * 7.5;
+          targetSX = 1 + p * 0.13;
+          targetSY = 1 - p * 0.11;
+          armL = [50, 146, 62, 172];
+          armR = [210, 146, 198, 172];
+        } else if (cyc < 0.68) {
+          // Weightless parabolic hop
+          const air = Math.sin(((cyc - 0.28) / 0.40) * Math.PI);
+          targetY = -air * 26;
+          targetSX = 1 - air * 0.07;
+          targetSY = 1 + air * 0.09;
+          targetGY = -air * 3.5;
+          armL = [46, 98 - air * 18, 62, 76 - air * 14];
+          armR = [214, 98 - air * 18, 198, 76 - air * 14];
+        } else {
+          // Elastic landing ripple
+          const rest = (cyc - 0.68) / 0.32;
+          const damp = Math.sin(rest * Math.PI * 2) * (1 - rest) * 0.06;
+          targetSX = 1 + damp;
+          targetSY = 1 - damp;
+          rippleAlpha = (1 - rest) * 0.36;
+          rippleRx = 42 + rest * 36;
+        }
+      } else if (activePose === 'orbit_moons') {
+        const ang = t * 1.65;
+        targetGX = Math.cos(ang) * 6.5;
+        targetGY = Math.sin(ang) * 2.2 - 1.0;
+        targetRot = Math.cos(ang) * 3.2;
+        targetY = -5 - b * 4;
+        armL = [52, 126, 68, 152];
+        armR = [208, 126, 192, 152];
+      } else if (activePose === 'zen_stone_balance') {
+        targetY = -2 - b * 2.5;
+        targetRot = Math.sin(t * 0.85) * 2.0;
+        targetGY = -3.8;
+        armL = [76, 134, 114, 138];
+        armR = [184, 134, 146, 138];
+      } else if (activePose === 'prism_bloom') {
+        targetY = -6 - b * 4;
+        targetGY = 2.6;
+        armL = [74, 138, 108, 142];
+        armR = [186, 138, 152, 142];
+      } else if (activePose === 'curious_peek') {
+        const side = asymSide;
+        targetX = side * (compact ? 6 : 14);
+        targetRot = side * 10.5;
+        targetGX = side * 7.2;
+        targetGY = -2.2;
+        if (side > 0) {
+          armL = [62, 144, 82, 168];
+          armR = [208, 86, 166, 78];
+        } else {
+          armL = [52, 86, 94, 78];
+          armR = [198, 144, 178, 168];
+        }
+      } else if (activePose === 'pancake_melt') {
+        targetY = 9.5 - b * 1.8;
+        targetSX = 1.15 + (0.5 - b) * 0.03;
+        targetSY = 0.86 + b * 0.03;
+        armL = [46, 154, 58, 176];
+        armR = [214, 154, 202, 176];
       } else if (activePose === 'nod_doze') {
-        // Slowly nods forward drowsily, then gently perks back up!
         const nodCycle = (t * 0.55) % 4.0;
         const nodDrop = nodCycle < 2.8 ? (nodCycle / 2.8) : Math.max(0, 1 - (nodCycle - 2.8) * 3.2);
         targetRot = nodDrop * 7.5;
@@ -261,8 +375,8 @@
         targetGY = -1.2;
         targetRot = scan * 3.8;
       } else if (activePose === 'mote_track' || activePose === 'butterfly') {
-        targetGX = Math.max(-8.5, Math.min(8.5, (mx - 130) * 0.11));
-        targetGY = Math.max(-6.5, Math.min(4.5, (my - 102) * 0.10));
+        targetGX = clamp((mx - 130) * 0.11, -8.5, 8.5);
+        targetGY = clamp((my - 102) * 0.10, -6.5, 4.5);
         targetRot = (mx - 130) * 0.055;
       } else if (activePose === 'head_cock') {
         const side = Math.sin(t * 1.15) >= 0 ? 1 : -1;
@@ -270,7 +384,6 @@
         targetGX = side * 4.5;
         targetGY = -1.5;
       } else if (activePose === 'paw_groom') {
-        // Warm palms covering eyes / rubbing temples gently!
         const rub = Math.sin(t * 2.8) * 3.5;
         armL = [72, 98 + rub, 108, 106];
         armR = [188, 98 - rub, 152, 106];
@@ -281,7 +394,6 @@
         armR = [214, 96 - rub, 186, 86 - rub * 0.5];
         targetY = -2.5;
       } else if (activePose === 'hug_self') {
-        // Warmly crossing arms over opposite shoulders with gentle slow sway
         const sway = Math.sin(t * 0.95) * 4.2;
         targetRot = sway;
         targetSX = 0.97 + b * 0.025;
@@ -302,18 +414,15 @@
         targetSY = 1.04 + b * 0.045;
         targetGY = -2.8;
         if (side > 0) {
-          // Right arm arches overhead toward the left!
           armL = [54, 142, 74, 166];
           armR = [212, 64 - lift, 118, 26 - lift * 0.5];
         } else {
-          // Left arm arches overhead toward the right!
           armL = [48, 64 - lift, 142, 26 - lift * 0.5];
           armR = [206, 142, 186, 166];
         }
       } else if (activePose === 'arm_circle') {
-        // Wide, meditative 360-degree halo sweep around torso
         const ang = (t * 0.78) % (Math.PI * 2);
-        const up = -Math.cos(ang); // -1 at bottom -> +1 overhead -> -1 at bottom
+        const up = -Math.cos(ang);
         const out = Math.sin(ang);
         const reachY = 108 - up * 74;
         const spreadX = 38 + Math.abs(out) * 32;
@@ -345,7 +454,6 @@
         armL = [54, 72 - lift, 106, 24 - lift * 0.5];
         armR = [206, 72 - lift, 154, 24 - lift * 0.5];
       } else if (activePose === 'table_bow') {
-        // Gentle standing spinal lengthening bow (arms reaching forward horizontally, spine flat & calm)
         const reach = 6 + b * 8;
         targetX = -14;
         targetY = -6 + b * 2;
@@ -372,7 +480,6 @@
           armR = [172, 134, 92, 138];
         }
       } else if (activePose === 'tiptoe_lift') {
-        // Geometric Spirit anti-gravity hover: floats smoothly upward into weightless equilibrium!
         const rise = Math.pow(0.5 - 0.5 * Math.cos(t * 1.35), 1.3);
         targetY = -12 - rise * 22;
         targetSY = 1.03 + rise * 0.045;
@@ -380,7 +487,6 @@
         armL = [48, 128 - rise * 10, 62, 148 - rise * 8];
         armR = [212, 128 - rise * 10, 198, 148 - rise * 8];
       } else if (activePose === 'wrist_shake') {
-        // Soft-body elastic ripple wave through floating hands
         const w1 = Math.sin(t * 5.2) * 12;
         const w2 = Math.cos(t * 5.2) * 8;
         armL = [42, 106 + w2, 46 + w1, 80 - w2];
@@ -404,14 +510,14 @@
         targetY = -4 - b * 3.5;
       } else if (activePose === 'walk' || activePose === 'sniff') {
         const step = Math.sin(t * 2.8);
-        targetX = (state.autonomous ? strollTargetX : 0) + Math.sin(t * 1.15) * 24;
+        targetX = (runAuto ? strollTargetX : 0) + Math.sin(t * 1.15) * (compact ? 8 : 24);
         targetY = -8 - Math.abs(step) * 7.5;
         targetRot = step * 4.2;
         armL = [54, 134 + step * 13, 68, 162 + step * 9];
         armR = [206, 134 - step * 13, 192, 162 - step * 9];
       }
 
-      const showStandingFeet = ['walk', 'sniff', 'table_bow', 'side_bend_l', 'side_bend_r'].includes(activePose) ? 1 : 0;
+      const showStandingFeet = ['walk', 'sniff', 'table_bow', 'side_bend_l', 'side_bend_r', 'curious_peek'].includes(activePose) ? 1 : 0;
 
       if (targetCup > 0.5) {
         armL = [82, 146, 116, 148];
@@ -433,6 +539,9 @@
       spCup.target = targetCup;
       spMote.target = targetMote;
       spStandFeet.target = showStandingFeet;
+      spHeadStone.target = targetStone;
+      spPrism.target = targetPrism;
+      spOrbit.target = targetOrbit;
       setArmTargets(armL, armR);
 
       const px = stepSpring(spPosX, dt);
@@ -442,9 +551,12 @@
       const sy = stepSpring(spScaleY, dt);
       const gx = stepSpring(spGazeX, dt);
       const gy = stepSpring(spGazeY, dt);
-      const cupVal = Math.max(0, Math.min(1, stepSpring(spCup, dt)));
-      const moteVal = Math.max(0, Math.min(1, stepSpring(spMote, dt)));
-      const feetVal = Math.max(0, Math.min(1, stepSpring(spStandFeet, dt)));
+      const cupVal = clamp(stepSpring(spCup, dt), 0, 1);
+      const moteVal = clamp(stepSpring(spMote, dt), 0, 1);
+      const feetVal = clamp(stepSpring(spStandFeet, dt), 0, 1);
+      const stoneVal = clamp(stepSpring(spHeadStone, dt), 0, 1);
+      const prismVal = clamp(stepSpring(spPrism, dt), 0, 1);
+      const orbitVal = clamp(stepSpring(spOrbit, dt), 0, 1);
 
       if (feetGroup) {
         feetGroup.setAttribute('opacity', feetVal.toFixed(2));
@@ -469,19 +581,58 @@
       armRight.setAttribute('d', 'M188 128 C' + r0.toFixed(1) + ' ' + r1.toFixed(1) + ', ' + (r0 - 2).toFixed(1) + ' ' + (r3 - 8).toFixed(1) + ', ' + r2.toFixed(1) + ' ' + r3.toFixed(1));
 
       shadow.setAttribute('cx', (130 + px * 0.92).toFixed(1));
-      shadow.setAttribute('rx', Math.max(42, 56 + py * 0.6).toFixed(1));
+      shadow.setAttribute('rx', Math.max(36, 56 * sx + py * 0.7).toFixed(1));
       aura.setAttribute('cx', (130 + px * 0.6).toFixed(1));
-      aura.setAttribute('r', (68 + b * 12 * amp).toFixed(1));
+      aura.setAttribute('r', (68 + b * 12 * amp + prismVal * 10).toFixed(1));
+
+      if (groundRipple) {
+        groundRipple.setAttribute('opacity', rippleAlpha.toFixed(2));
+        if (rippleAlpha > 0.01) {
+          groundRipple.setAttribute('cx', (130 + px).toFixed(1));
+          groundRipple.setAttribute('rx', rippleRx.toFixed(1));
+        }
+      }
 
       if (zenRing) {
-        const showZen = (activePose === 'breath' || activePose === 'hug_self' || activePose === 'arm_circle');
+        const showZen = (activePose === 'breath' || activePose === 'hug_self' || activePose === 'arm_circle' || activePose === 'prism_bloom');
         zenRing.setAttribute('opacity', showZen ? (0.14 + b * 0.22).toFixed(2) : '0');
         zenRing.setAttribute('r', (74 + b * 24).toFixed(1));
       }
       if (levitateHalo) {
-        const showCrown = (activePose === 'tiptoe_lift' || activePose === 'stretch_up');
+        const showCrown = (activePose === 'tiptoe_lift' || activePose === 'stretch_up' || activePose === 'zero_g_float');
         levitateHalo.setAttribute('opacity', showCrown ? (0.28 + b * 0.28).toFixed(2) : '0');
+        levitateHalo.setAttribute('cx', (130 + px * 0.85).toFixed(1));
         levitateHalo.setAttribute('cy', (34 + py * 0.85 - b * 4).toFixed(1));
+      }
+
+      if (headStone) {
+        headStone.setAttribute('opacity', stoneVal.toFixed(2));
+        if (stoneVal > 0.04) {
+          headStone.setAttribute('transform', 'translate(' + (Math.sin(t * 2.4) * 1.6).toFixed(1) + ', 0)');
+        }
+      }
+      if (prismGem) {
+        prismGem.setAttribute('opacity', prismVal.toFixed(2));
+        if (prismVal > 0.04) {
+          prismGem.setAttribute('transform', 'translate(0, ' + (Math.sin(t * 2.2) * 3.5).toFixed(1) + ')');
+        }
+      }
+      if (moonBack && moonFront) {
+        if (orbitVal > 0.04) {
+          const ang = t * 1.65;
+          const ox = 130 + px + Math.cos(ang) * 84;
+          const oy = 118 + py + Math.sin(ang) * 22;
+          const inFront = Math.sin(ang) >= 0;
+          moonFront.setAttribute('opacity', inFront ? (orbitVal * 0.88).toFixed(2) : '0');
+          moonBack.setAttribute('opacity', !inFront ? (orbitVal * 0.58).toFixed(2) : '0');
+          const targetEl = inFront ? moonFront : moonBack;
+          targetEl.setAttribute('cx', ox.toFixed(1));
+          targetEl.setAttribute('cy', oy.toFixed(1));
+          targetEl.setAttribute('r', (6.4 + Math.sin(ang) * 1.5).toFixed(1));
+        } else {
+          moonFront.setAttribute('opacity', '0');
+          moonBack.setAttribute('opacity', '0');
+        }
       }
 
       moteGroup.setAttribute('opacity', moteVal.toFixed(2));
@@ -503,11 +654,11 @@
       const blinking = nowMs < blinkEndAt;
 
       const dozeClosed = activePose === 'nod_doze' && ((t * 0.55) % 4.0) < 2.7;
-      if (isDnd || activePose === 'breath' || activePose === 'paw_groom' || activePose === 'guardian' || dozeClosed || blinking) {
+      if (isDnd || activePose === 'breath' || activePose === 'paw_groom' || activePose === 'guardian' || activePose === 'zen_stone_balance' || dozeClosed || blinking) {
         eyesOpen.setAttribute('opacity', '0');
         eyesHappy.setAttribute('opacity', '0');
         eyesClosed.setAttribute('opacity', '1');
-      } else if (isRefreshed || activePose === 'happy_squint' || activePose === 'guardian_wake' || activePose === 'tea_blow') {
+      } else if (isRefreshed || activePose === 'happy_squint' || activePose === 'guardian_wake' || activePose === 'tea_blow' || activePose === 'pancake_melt' || activePose === 'prism_bloom') {
         eyesOpen.setAttribute('opacity', '0');
         eyesHappy.setAttribute('opacity', '1');
         eyesClosed.setAttribute('opacity', '0');
@@ -535,12 +686,20 @@
           const anchorKey = (state.anchorPose || '') + '|' + (state.anchorToken || '');
           if (!prevAuto || (state.anchorPose && anchorKey !== lastAnchorKey)) {
             lastAnchorKey = anchorKey;
-            brainPose = state.anchorPose || 'guardian';
+            brainPose = state.anchorPose || 'patrol_scan';
             const startDelay = brainPose === 'guardian' ? (3200 + Math.random() * 1800) : (4800 + Math.random() * 2000);
             brainSwitchAt = performance.now() + startDelay;
-            if (brainPose === 'walk') strollTargetX = (Math.random() - 0.5) * 60;
+            if (brainPose === 'walk') strollTargetX = (Math.random() - 0.5) * (compact ? 12 : 46);
           }
         }
+      },
+      getHandoffSnapshot: function () {
+        return {
+          theme: 'geometric',
+          pose: state.pose || brainPose,
+          facing: spGazeX.x >= -0.2 ? 1 : -1,
+          levitate: spPosY.x < -12 ? 1 : 0
+        };
       },
       update: update
     };

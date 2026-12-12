@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="sketch">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MoveNow 剧场导演预览台 · Stage Playground</title>
+  <link rel="stylesheet" href="../src/ui/themes/themes.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: #ECE7DF;
+      color: #2E2C29;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+    }
+    body.force-dark {
+      background: #171A1E;
+      color: #EAE5DC;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      padding: 10px 16px;
+      background: rgba(248, 245, 239, 0.92);
+      border-bottom: 1px solid rgba(60, 56, 48, 0.12);
+      backdrop-filter: blur(14px);
+      z-index: 20;
+      font-size: 12.5px;
+    }
+    body.force-dark .toolbar {
+      background: rgba(28, 31, 36, 0.92);
+      border-bottom-color: rgba(255, 255, 255, 0.10);
+    }
+    .group {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding-right: 10px;
+      border-right: 1px solid rgba(120, 114, 104, 0.20);
+    }
+    .group:last-child { border-right: none; }
+    .label {
+      font-weight: 600;
+      opacity: 0.68;
+      margin-right: 2px;
+    }
+    button, select {
+      font: inherit;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(90, 84, 74, 0.22);
+      background: rgba(255, 255, 255, 0.78);
+      color: inherit;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    body.force-dark button, body.force-dark select {
+      background: rgba(46, 50, 58, 0.85);
+      border-color: rgba(255, 255, 255, 0.15);
+      color: #EAE5DC;
+    }
+    button:hover, select:hover {
+      background: rgba(255, 255, 255, 0.98);
+    }
+    body.force-dark button:hover {
+      background: rgba(64, 70, 80, 0.95);
+    }
+    button.active {
+      background: #C97A5B;
+      border-color: #C97A5B;
+      color: #FFFDF9;
+      font-weight: 600;
+    }
+    select { max-width: 250px; }
+
+    .stage-workspace {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+      gap: 14px;
+      padding: 14px;
+      overflow: hidden;
+    }
+    .monitor-frame {
+      flex: 1;
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.12);
+      border: 1px solid rgba(80, 74, 66, 0.16);
+      background: linear-gradient(135deg, #DED8CE 0%, #CFC8BC 100%);
+    }
+    body.force-dark .monitor-frame {
+      background: linear-gradient(135deg, #20252C 0%, #171B20 100%);
+      border-color: rgba(255, 255, 255, 0.12);
+    }
+    .monitor-frame.secondary-screen {
+      flex: 0.86;
+    }
+    .monitor-frame[hidden] { display: none; }
+    .monitor-badge {
+      position: absolute;
+      top: 12px;
+      left: 14px;
+      z-index: 12;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.22);
+      color: rgba(255, 255, 255, 0.88);
+      pointer-events: none;
+    }
+
+    /* Simulated Desktop Wallpaper Grid beneath Frosted Optics */
+    .fake-desktop {
+      position: absolute;
+      inset: 0;
+      opacity: 0.42;
+      background:
+        radial-gradient(circle at 22% 28%, rgba(218, 152, 114, 0.35), transparent 44%),
+        radial-gradient(circle at 76% 68%, rgba(110, 162, 144, 0.32), transparent 48%);
+      pointer-events: none;
+    }
+
+    canvas.layer-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+
+    .clock-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 4;
+      transform: translateY(-6%);
+      transition: opacity 0.55s ease;
+    }
+    .clock-digits {
+      font-size: clamp(64px, 9vw, 116px);
+      font-weight: 300;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.84;
+    }
+    .clock-caption {
+      margin-top: 8px;
+      font-size: 13.5px;
+      opacity: 0.62;
+    }
+
+    /* Simulated Resting Center SVG Stage (for testing 1-shot handoff & SVG rig poses) */
+    .rest-center-box {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 8;
+      pointer-events: none;
+    }
+    .rest-center-box[hidden] { display: none; }
+    .rest-svg-mount {
+      width: 250px;
+      height: 216px;
+    }
+    .rest-pose-caption {
+      margin-top: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      opacity: 0.78;
+    }
+
+    .hud-bar {
+      position: absolute;
+      right: 14px;
+      bottom: 12px;
+      z-index: 15;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: rgba(24, 26, 30, 0.72);
+      color: #F2EEE6;
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="group">
+      <span class="label">主题</span>
+      <button data-theme-btn="sketch" class="active">简笔日常</button>
+      <button data-theme-btn="geometric">几何生灵</button>
+      <button data-theme-btn="nature_window">自然视窗</button>
+    </div>
+
+    <div class="group">
+      <span class="label">舞台层</span>
+      <button id="modeTheatreBtn" class="active">封存漫游剧场</button>
+      <button id="modeRigBtn">日常/休息骨架</button>
+      <button id="handoffDemoBtn" title="演示从休息倒计时中央舞台直接跳下草地进入封存漫游">演练「休息→封存」接力</button>
+    </div>
+
+    <div class="group" id="theatreControls">
+      <span class="label">点播幕次</span>
+      <select id="storySelect"></select>
+      <button id="nextChainBtn" title="保留场上遗留道具并从当前姿态平滑接力下一幕">无缝接下一幕</button>
+      <button id="dualScreenBtn">双屏跨屏模拟</button>
+    </div>
+
+    <div class="group" id="rigControls" style="display:none;">
+      <span class="label">骨架姿态</span>
+      <select id="rigPoseSelect">
+        <option value="calm">自治微生命循环 (calm)</option>
+        <option value="lean_back">托后脑舒展 (lean_back)</option>
+        <option value="chest_open">背后展肩 (chest_open)</option>
+        <option value="neck_tilt_l">左侧慢倾颈 (neck_tilt_l)</option>
+        <option value="neck_tilt_r">右侧慢倾颈 (neck_tilt_r)</option>
+        <option value="head_cock">好奇歪头 (head_cock)</option>
+        <option value="wrist_shake">松腕抖手 (wrist_shake)</option>
+        <option value="arm_circle">大绕环 (arm_circle)</option>
+        <option value="paw_groom">揉眼/洗脸 (paw_groom)</option>
+        <option value="water">温水茶歇 (water)</option>
+        <option value="gaze">窗边远眺 (gaze)</option>
+        <option value="butterfly">追蝶/微尘 (butterfly)</option>
+        <option value="walk">轻快漫步 (walk)</option>
+        <option value="tiptoe_lift">踮脚/微浮 (tiptoe_lift)</option>
+        <option value="zero_g_float">几何·失重悬浮 (zero_g_float)</option>
+        <option value="jelly_bounce">几何·果冻轻弹 (jelly_bounce)</option>
+        <option value="orbit_moons">几何·双星环绕 (orbit_moons)</option>
+        <option value="zen_stone_balance">几何·顶石平衡 (zen_stone_balance)</option>
+        <option value="prism_bloom">几何·棱镜微光 (prism_bloom)</option>
+        <option value="pancake_melt">几何·舒芙蕾摊平 (pancake_melt)</option>
+        <option value="breath">闭目深呼吸 (breath)</option>
+      </select>
+    </div>
+
+    <div class="group" id="collisionControls">
+      <span class="label">投喂碰撞物</span>
+      <button data-prop="roll">+ 松果/晶球</button>
+      <button data-prop="ground">+ 水洼/音叉</button>
+      <button data-prop="calm">+ 秋叶/禅石</button>
+    </div>
+
+    <div class="group">
+      <span class="label">光学与微气象</span>
+      <select id="opticsSelect">
+        <option value="auto">随主题默认底纹</option>
+        <option value="sunlight">窗棂树影 (Sunlight)</option>
+        <option value="mist">凝雾滑滴 (Mist)</option>
+        <option value="frost">冰晶霜花 (Frost)</option>
+      </select>
+      <button data-weather="gust">吹一阵风</button>
+      <button data-weather="cloud">云影过境</button>
+      <button data-weather="bird">飞鸟惊叶</button>
+      <button data-weather="merge_drop">水珠融合</button>
+      <button data-weather="breath_fog">哈气白雾</button>
+    </div>
+
+    <div class="group">
+      <span class="label">倍速</span>
+      <button data-speed="1" class="active">1x</button>
+      <button data-speed="2">2x</button>
+      <button data-speed="4">4x</button>
+    </div>
+  </header>
+
+  <main class="stage-workspace">
+    <!-- Primary Monitor -->
+    <section class="monitor-frame" id="primaryFrame">
+      <span class="monitor-badge">主屏 Primary</span>
+      <div class="fake-desktop"></div>
+      <canvas class="layer-canvas" id="priOpticsCanvas"></canvas>
+      <canvas class="layer-canvas" id="priRoamingCanvas"></canvas>
+
+      <div class="clock-overlay" id="priClockOverlay">
+        <div class="clock-digits" id="priClock">14:58</div>
+        <div class="clock-caption">桌面小憩封存中 · 剧场导演预览台</div>
+      </div>
+
+      <div class="rest-center-box" id="restCenterBox" hidden>
+        <div class="rest-svg-mount" id="restSvgMount"></div>
+        <div class="rest-pose-caption" id="restPoseCaption">连续参数化骨架实时预览</div>
+      </div>
+
+      <div class="hud-bar" id="hudBar">初始化中...</div>
+    </section>
+
+    <!-- Secondary Monitor (Toggled for Cross-Screen Excursion Preview) -->
+    <section class="monitor-frame secondary-screen" id="secondaryFrame" hidden>
+      <span class="monitor-badge">副屏 Secondary (跨屏锁步联动)</span>
+      <div class="fake-desktop"></div>
+      <canvas class="layer-canvas" id="secOpticsCanvas"></canvas>
+      <canvas class="layer-canvas" id="secRoamingCanvas"></canvas>
+      <div class="clock-overlay">
+        <div class="clock-digits" id="secClock">14:58</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../src/ui/themes/geometric.js"></script>
+  <script src="../src/ui/themes/sketch.js"></script>
+  <script src="../src/ui/themes/nature-window.js"></script>
+  <script src="../src/ui/themes/roaming-stage.js"></script>
+  <script src="../src/ui/themes/theme-stage.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      let activeTheme = 'sketch';
+      let stageMode = 'theatre'; // 'theatre' | 'rig'
+      let dualScreen = false;
+      let speedMult = 1;
+      let opticsOverride = 'auto';
+      let handoffTimer = null;
+
+      const priFrame = document.getElementById('primaryFrame');
+      const secFrame = document.getElementById('secondaryFrame');
+      const priOptics = window.MoveNowNatureOptics.createCanvas(document.getElementById('priOpticsCanvas'), { compact: false, mode: 'vellum', deepSeal: true });
+      const secOptics = window.MoveNowNatureOptics.createCanvas(document.getElementById('secOpticsCanvas'), { compact: false, mode: 'vellum', deepSeal: true });
+      const priRoam = window.MoveNowRoamingStage.create(document.getElementById('priRoamingCanvas'));
+      const secRoam = window.MoveNowRoamingStage.create(document.getElementById('secRoamingCanvas'));
+      const svgStage = window.MoveNowThemeStage.mount(document.getElementById('restSvgMount'), { showBreathLabel: true });
+
+      priRoam.setBreathFogCallback(function (lx, ly, r) {
+        priOptics.spawnBreathFogSpot(lx, ly, r);
+      });
+
+      const storySelect = document.getElementById('storySelect');
+      const rigPoseSelect = document.getElementById('rigPoseSelect');
+      const opticsSelect = document.getElementById('opticsSelect');
+      const restCenterBox = document.getElementById('restCenterBox');
+      const priClockOverlay = document.getElementById('priClockOverlay');
+      const hudBar = document.getElementById('hudBar');
+
+      function resolveOpticsMode() {
+        if (opticsOverride !== 'auto') return opticsOverride;
+        if (activeTheme === 'nature_window') return 'sunlight';
+        return activeTheme === 'sketch' ? 'vellum' : 'warm_matte';
+      }
+
+      function syncPanoramicTopology() {
+        const r1 = priFrame.getBoundingClientRect();
+        const w1 = Math.max(400, Math.round(r1.width));
+        const h1 = Math.max(300, Math.round(r1.height));
+        const seed = 20261212;
+        if (!dualScreen) {
+          const singlePan = { isPrimary: true, vx: 0, vy: 0, vw: w1, vh: h1, ww: w1, wh: h1, seed: seed, originMs: 0, screens: [{ x: 0, y: 0, w: w1, h: h1, primary: true }] };
+          priRoam.setPanoramic(singlePan);
+          priOptics.setPanoramic(singlePan);
+        } else {
+          const r2 = secFrame.getBoundingClientRect();
+          const w2 = Math.max(360, Math.round(r2.width));
+          const h2 = Math.max(300, Math.round(r2.height));
+          const screens = [
+            { x: 0, y: 0, w: w1, h: h1, primary: true },
+            { x: w1, y: 0, w: w2, h: h2, primary: false }
+          ];
+          const originMs = Date.now();
+          const ww = w1 + w2;
+          const wh = Math.max(h1, h2);
+          priRoam.setPanoramic({ isPrimary: true, vx: 0, vy: 0, vw: w1, vh: h1, ww: ww, wh: wh, seed: seed, originMs: originMs, screens: screens });
+          secRoam.setPanoramic({ isPrimary: false, vx: w1, vy: 0, vw: w2, vh: h2, ww: ww, wh: wh, seed: seed, originMs: originMs, screens: screens });
+          priOptics.setPanoramic({ vx: 0, vy: 0, ww: ww, wh: wh, seed: seed, originMs: originMs, screens: screens });
+          secOptics.setPanoramic({ vx: w1, vy: 0, ww: ww, wh: wh, seed: seed, originMs: originMs, screens: screens });
+        }
+      }
+
+      function populateStoryDropdown() {
+        storySelect.innerHTML = '';
+        if (activeTheme === 'nature_window') {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = '自然视窗光学微气象（右侧按钮触发）';
+          storySelect.appendChild(opt);
+          return;
+        }
+        const list = activeTheme === 'sketch'
+          ? window.MoveNowRoamingStage.SKETCH_ARCHETYPES
+          : window.MoveNowRoamingStage.GEOMETRIC_ARCHETYPES;
+        const excSet = window.MoveNowRoamingStage.CROSS_SCREEN_EXCURSION_SET;
+
+        list.forEach(function (id, idx) {
+          const opt = document.createElement('option');
+          opt.value = id;
+          const isSocial = id.indexOf('_social_') !== -1;
+          const isNew = (idx >= 60 && idx < 80) || idx >= 92;
+          const isExc = excSet.has(id);
+          const tags = [];
+          if (isNew) tags.push('新');
+          if (isSocial) tags.push('群像');
+          if (isExc) tags.push('跨屏');
+          opt.textContent = (idx + 1) + '. ' + id + (tags.length ? ' [' + tags.join('·') + ']' : '');
+          storySelect.appendChild(opt);
+        });
+      }
+
+      function applyThemeAndMode() {
+        document.documentElement.setAttribute('data-theme', activeTheme);
+        const optMode = resolveOpticsMode();
+        priOptics.setMode(optMode, { deepSeal: true });
+        secOptics.setMode(optMode, { deepSeal: true });
+
+        document.getElementById('theatreControls').style.display = stageMode === 'theatre' ? 'inline-flex' : 'none';
+        document.getElementById('rigControls').style.display = stageMode === 'rig' ? 'inline-flex' : 'none';
+        document.getElementById('collisionControls').style.display = (stageMode === 'theatre' && activeTheme !== 'nature_window') ? 'inline-flex' : 'none';
+
+        if (stageMode === 'rig') {
+          priRoam.setActive(false);
+          secRoam.setActive(false);
+          priClockOverlay.style.opacity = '0.12';
+          restCenterBox.hidden = false;
+          svgStage.setState({ theme: activeTheme, natureStyle: optMode, pose: rigPoseSelect.value, mood: 'calm' });
+        } else {
+          restCenterBox.hidden = true;
+          priClockOverlay.style.opacity = '1';
+          if (activeTheme === 'nature_window') {
+            priRoam.setActive(false);
+            secRoam.setActive(false);
+          } else {
+            syncPanoramicTopology();
+            priRoam.setActive(true, activeTheme, { ambientOnly: false });
+            priRoam.setTheme(activeTheme);
+            priRoam.setTimeScale(speedMult);
+            if (dualScreen) {
+              secRoam.setActive(true, activeTheme, { ambientOnly: false });
+              secRoam.setTheme(activeTheme);
+            } else {
+              secRoam.setActive(false);
+            }
+          }
+        }
+      }
+
+      document.querySelectorAll('[data-theme-btn]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-theme-btn]').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          activeTheme = btn.getAttribute('data-theme-btn');
+          populateStoryDropdown();
+          applyThemeAndMode();
+        });
+      });
+
+      document.getElementById('modeTheatreBtn').addEventListener('click', function () {
+        stageMode = 'theatre';
+        this.classList.add('active');
+        document.getElementById('modeRigBtn').classList.remove('active');
+        applyThemeAndMode();
+      });
+
+      document.getElementById('modeRigBtn').addEventListener('click', function () {
+        stageMode = 'rig';
+        this.classList.add('active');
+        document.getElementById('modeTheatreBtn').classList.remove('active');
+        applyThemeAndMode();
+      });
+
+      rigPoseSelect.addEventListener('change', function () {
+        svgStage.setState({ theme: activeTheme, natureStyle: resolveOpticsMode(), pose: rigPoseSelect.value, mood: 'calm' });
+        document.getElementById('restPoseCaption').textContent = '当前姿态：' + rigPoseSelect.value + '（平滑弹簧插值，零重影）';
+      });
+
+      storySelect.addEventListener('change', function () {
+        if (!storySelect.value || activeTheme === 'nature_window') return;
+        priRoam.playStoryNow(storySelect.value, 0, { preservePose: true, harvestRemnant: true });
+        if (dualScreen) secRoam.playStoryNow(storySelect.value, 0, { preservePose: true, harvestRemnant: true });
+      });
+
+      document.getElementById('nextChainBtn').addEventListener('click', function () {
+        if (activeTheme === 'nature_window') return;
+        const nextIdx = (storySelect.selectedIndex + 1) % storySelect.options.length;
+        storySelect.selectedIndex = nextIdx;
+        const id = storySelect.value;
+        priRoam.playStoryNow(id, 0, { preservePose: true, harvestRemnant: true });
+        if (dualScreen) secRoam.playStoryNow(id, 0, { preservePose: true, harvestRemnant: true });
+      });
+
+      document.getElementById('dualScreenBtn').addEventListener('click', function () {
+        dualScreen = !dualScreen;
+        this.classList.toggle('active', dualScreen);
+        secFrame.hidden = !dualScreen;
+        requestAnimationFrame(function () {
+          syncPanoramicTopology();
+          applyThemeAndMode();
+        });
+      });
+
+      document.getElementById('handoffDemoBtn').addEventListener('click', function () {
+        if (activeTheme === 'nature_window') {
+          activeTheme = 'sketch';
+          document.querySelectorAll('[data-theme-btn]').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-theme-btn') === 'sketch');
+          });
+          populateStoryDropdown();
+        }
+        if (handoffTimer) clearTimeout(handoffTimer);
+        stageMode = 'theatre';
+        document.getElementById('modeTheatreBtn').classList.add('active');
+        document.getElementById('modeRigBtn').classList.remove('active');
+
+        priRoam.setActive(false);
+        priClockOverlay.style.opacity = '0';
+        restCenterBox.hidden = false;
+        svgStage.setState({ theme: activeTheme, pose: 'stretch_up', mood: 'calm' });
+        document.getElementById('restPoseCaption').textContent = '休息最后 1.8 秒… 即将一镜到底走下中央舞台！';
+
+        handoffTimer = setTimeout(function () {
+          const frameRect = priFrame.getBoundingClientRect();
+          const mountRect = document.getElementById('restSvgMount').getBoundingClientRect();
+          const hx = (mountRect.left - frameRect.left) + mountRect.width * 0.5;
+          const hy = (mountRect.top - frameRect.top) + mountRect.height * 0.79;
+          const snap = svgStage.getHandoffSnapshot();
+          restCenterBox.hidden = true;
+          priClockOverlay.style.opacity = '1';
+          priRoam.setActive(true, activeTheme, {
+            ambientOnly: false,
+            handoff: { x: hx, y: hy, facing: snap.facing || 1 }
+          });
+          priRoam.setTimeScale(speedMult);
+        }, 1800);
+      });
+
+      document.querySelectorAll('[data-prop]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (activeTheme === 'nature_window') return;
+          const slot = btn.getAttribute('data-prop');
+          let kind;
+          if (activeTheme === 'sketch') {
+            kind = slot === 'roll' ? 'acorn' : (slot === 'ground' ? 'puddle' : 'leaf');
+          } else {
+            kind = slot === 'roll' ? 'glow_orb' : (slot === 'ground' ? 'chime_node' : 'zen_cairn');
+          }
+          priRoam.spawnPersistentPropForTest(kind);
+        });
+      });
+
+      opticsSelect.addEventListener('change', function () {
+        opticsOverride = opticsSelect.value;
+        const m = resolveOpticsMode();
+        priOptics.setMode(m, { deepSeal: true });
+        secOptics.setMode(m, { deepSeal: true });
+      });
+
+      document.querySelectorAll('[data-weather]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const kind = btn.getAttribute('data-weather');
+          if (kind === 'merge_drop' && resolveOpticsMode() !== 'mist') {
+            opticsSelect.value = 'mist';
+            opticsOverride = 'mist';
+            priOptics.setMode('mist', { deepSeal: true });
+          } else if ((kind === 'cloud' || kind === 'bird') && resolveOpticsMode() !== 'sunlight') {
+            opticsSelect.value = 'sunlight';
+            opticsOverride = 'sunlight';
+            priOptics.setMode('sunlight', { deepSeal: true });
+          }
+          priOptics.triggerWeatherEvent(kind);
+          if (dualScreen) secOptics.triggerWeatherEvent(kind);
+        });
+      });
+
+      document.querySelectorAll('[data-speed]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          document.querySelectorAll('[data-speed]').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          speedMult = Number(btn.getAttribute('data-speed')) || 1;
+          priRoam.setTimeScale(speedMult);
+        });
+      });
+
+      window.addEventListener('resize', function () {
+        syncPanoramicTopology();
+      });
+
+      function tick(now) {
+        priOptics.update(now);
+        const atm = priOptics.getAtmosphereState();
+        if (!dualScreen) {
+          priRoam.setAmbientWeather(atm);
+        } else {
+          priRoam.setAmbientWeather(null);
+          secOptics.update(now);
+        }
+
+        if (stageMode === 'theatre' && activeTheme !== 'nature_window') {
+          priRoam.update(now);
+          if (dualScreen) secRoam.update(now);
+          const info = priRoam.getInspectorState();
+          hudBar.textContent =
+            '幕次: ' + info.story + '  |  动作步: ' + info.stepKind + ' (' + (info.stepIndex + 1) + '/' + info.totalSteps + ')' +
+            '  |  连演第 ' + info.actsSinceRest + '/' + info.actsBeforeRest + ' 幕 (尾姿: ' + info.lastExitPose + ')' +
+            '  |  伙伴: ' + info.companionCount + '  |  遗留物: ' + info.persistentPropsCount + '  |  触发碰撞: ' + info.collisionCountTotal +
+            '  |  风速: ' + atm.windX.toFixed(2);
+        } else {
+          hudBar.textContent =
+            '光学模式: ' + atm.mode + '  |  风速: ' + atm.windX.toFixed(2) +
+            '  |  云影遮光: ' + (atm.cloudDim01 * 100).toFixed(0) + '%';
+        }
+
+        const d = new Date();
+        const hhmm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        document.getElementById('priClock').textContent = hhmm;
+        document.getElementById('secClock').textContent = hhmm;
+
+        requestAnimationFrame(tick);
+      }
+
+      populateStoryDropdown();
+      applyThemeAndMode();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

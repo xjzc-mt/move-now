@@ -51,6 +51,12 @@
 
     return {
       setState: setState,
+      getHandoffSnapshot: function () {
+        if (renderer && typeof renderer.getHandoffSnapshot === 'function') {
+          return renderer.getHandoffSnapshot();
+        }
+        return { theme: currentTheme, pose: lastState.pose || 'calm', facing: 1 };
+      },
       destroy: function () {
         if (rafId !== null) {
           root.cancelAnimationFrame(rafId);

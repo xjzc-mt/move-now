@@ -576,42 +576,45 @@ test('Hybrid Curated + Compositional Copy & Modular Action Engine produces rich,
   assert.ok(followupPoseCount >= 50);
 });
 
-test('Dual-Universe Roaming Stage: ZERO shared archetypes between Geometric & Sketch, rhythmic multi-companion visits, and >3.5h (192 stories + 16 copy rotations) with ZERO repeats', () => {
-  assert.equal(RoamingStage.GEOMETRIC_ARCHETYPES.length, 96);
-  assert.equal(RoamingStage.SKETCH_ARCHETYPES.length, 96);
+test('Dual-Universe Roaming Stage: ZERO shared archetypes between Geometric & Sketch, rhythmic multi-companion & plot visits, and >4h (216 stories + 16 copy rotations) with ZERO repeats', () => {
+  assert.equal(RoamingStage.GEOMETRIC_ARCHETYPES.length, 108);
+  assert.equal(RoamingStage.SKETCH_ARCHETYPES.length, 108);
 
   const geoSet = new Set(RoamingStage.GEOMETRIC_ARCHETYPES);
   const skSet = new Set(RoamingStage.SKETCH_ARCHETYPES);
-  assert.equal(geoSet.size, 96, 'All 96 Geometric archetypes are unique');
-  assert.equal(skSet.size, 96, 'All 96 Sketch archetypes are unique');
+  assert.equal(geoSet.size, 108, 'All 108 Geometric archetypes are unique');
+  assert.equal(skSet.size, 108, 'All 108 Sketch archetypes are unique');
 
   for (const id of geoSet) {
     assert.equal(skSet.has(id), false, `Zero overlap allowed between themes, found shared: ${id}`);
   }
 
-  // Simulate > 3.5 hours (192 consecutive story cycles) for BOTH themes -> 0 repeated story keys & early companion visits!
+  // Simulate > 4 hours (216 consecutive story cycles) for BOTH themes -> 0 repeated story keys & early companion/plot visits!
   const stage = RoamingStage.create(null);
   for (const theme of ['geometric', 'sketch']) {
-    const first96Ids = new Set();
-    const full192Keys = new Set();
+    const first108Ids = new Set();
+    const full216Keys = new Set();
     let firstSocialIndex = -1;
-    let socialCount = 0;
+    let socialOrPlotCount = 0;
+    let plotCount = 0;
     let prevId = '';
-    for (let i = 0; i < 192; i++) {
+    for (let i = 0; i < 216; i++) {
       const card = stage._drawNextCardForTest(theme);
       assert.notEqual(card.id, prevId, 'Never repeats adjacent archetype even across pass boundary');
       prevId = card.id;
-      if (card.id.includes('_social_')) {
-        socialCount += 1;
+      if (card.id.includes('_social_') || card.id.includes('_plot_')) {
+        socialOrPlotCount += 1;
+        if (card.id.includes('_plot_')) plotCount += 1;
         if (firstSocialIndex === -1) firstSocialIndex = i;
       }
-      if (i < 96) first96Ids.add(card.id);
-      full192Keys.add(card.key);
+      if (i < 108) first108Ids.add(card.id);
+      full216Keys.add(card.key);
     }
-    assert.equal(first96Ids.size, 96, `${theme}: First pass plays all 96 distinct archetypes before any variant`);
-    assert.equal(full192Keys.size, 192, `${theme}: Full >3.5h (192 stories) has 0 repeated stories`);
-    assert.equal(socialCount, 32, `${theme}: 32 companion social stories across 2 passes`);
-    assert.ok(firstSocialIndex >= 0 && firstSocialIndex <= 1, `${theme}: First companion story appears within first 2 stories (got ${firstSocialIndex})`);
+    assert.equal(first108Ids.size, 108, `${theme}: First pass plays all 108 distinct archetypes before any variant`);
+    assert.equal(full216Keys.size, 216, `${theme}: Full >4h (216 stories) has 0 repeated stories`);
+    assert.equal(socialOrPlotCount, 56, `${theme}: 56 companion/plot stories (32 social + 24 plot) across 2 passes`);
+    assert.equal(plotCount, 24, `${theme}: 24 narrative mini-plots across 2 passes`);
+    assert.ok(firstSocialIndex >= 0 && firstSocialIndex <= 1, `${theme}: First companion/plot story appears within first 2 stories (got ${firstSocialIndex})`);
   }
 
   // Simulate > 2.5 hours (16 x 10-min rotations) of Sealed Copy -> 0 repeated quotes!
@@ -687,18 +690,69 @@ test('FEAT-002 Continuity, Persistent Prop Collisions, Breath-Fog Coupling & All
   stage._stepDeterministicForTest(950);
   assert.ok(breathPuffs >= 1, 'Closeup glass sniff emits breath-condensation puff to optical canvas');
 
-  // 4. Smoke-execute ALL 96 Sketch + 96 Geometric archetypes to guarantee valid finite kinematics
+  // 4. Multi-species & heterogeneous geometric companions + full Canvas2D render & kinematics smoke check across ALL 216 archetypes
+  const noop = () => {};
+  const fakeGrad = { addColorStop: noop };
+  const fakeCtx = new Proxy({
+    createLinearGradient: () => fakeGrad,
+    createRadialGradient: () => fakeGrad
+  }, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      return noop;
+    },
+    set(target, prop, val) {
+      target[prop] = val;
+      return true;
+    }
+  });
+  const fakeCanvas = {
+    width: 1280,
+    height: 800,
+    getContext: () => fakeCtx,
+    getBoundingClientRect: () => ({ width: 1280, height: 800, left: 0, top: 0 })
+  };
+  const renderStage = RoamingStage.create(fakeCanvas);
+  renderStage.setActive(true, 'sketch', { ambientOnly: false });
+
+  renderStage._forceStory('sk_plot_mixed_band_parade', 0);
+  renderStage._stepDeterministicForTest(60);
+  assert.deepEqual(
+    renderStage.getInspectorState().companionKinds,
+    ['cat', 'bunny', 'duckling', 'hedgehog', 'bird', 'turtle'],
+    'Sketch mixed band parade spawns all 6 non-dog minimalist animal friends'
+  );
+
+  renderStage.setTheme('geometric');
+  renderStage._forceStory('geo_plot_mixed_geometry_symphony', 0);
+  renderStage._stepDeterministicForTest(60);
+  assert.deepEqual(
+    renderStage.getInspectorState().companionKinds,
+    ['prism_sprite', 'cube_hopper', 'ring_halo', 'star_mote', 'tall_totem', 'mini_droplet'],
+    'Geometric symphony spawns all 6 heterogeneous geometric companion species'
+  );
+
+  let fakeNow = 10000;
   for (const id of RoamingStage.SKETCH_ARCHETYPES) {
-    stage.setTheme('sketch');
-    stage._forceStory(id, 0);
-    const snap = stage._stepDeterministicForTest(160);
-    assert.ok(Number.isFinite(snap.worldX) && Number.isFinite(snap.worldY), `Sketch ${id} produced finite coordinates`);
+    renderStage.setTheme('sketch');
+    renderStage._forceStory(id, 0);
+    // Advance across early, mid, and late acts while exercising Canvas 2D draw paths!
+    for (let act = 0; act < 3; act++) {
+      const snap = renderStage._stepDeterministicForTest(360);
+      fakeNow += 32;
+      renderStage.update(fakeNow);
+      assert.ok(Number.isFinite(snap.worldX) && Number.isFinite(snap.worldY), `Sketch ${id} act ${act} produced finite coordinates`);
+    }
   }
   for (const id of RoamingStage.GEOMETRIC_ARCHETYPES) {
-    stage.setTheme('geometric');
-    stage._forceStory(id, 0);
-    const snap = stage._stepDeterministicForTest(160);
-    assert.ok(Number.isFinite(snap.worldX) && Number.isFinite(snap.worldY), `Geometric ${id} produced finite coordinates`);
+    renderStage.setTheme('geometric');
+    renderStage._forceStory(id, 0);
+    for (let act = 0; act < 3; act++) {
+      const snap = renderStage._stepDeterministicForTest(360);
+      fakeNow += 32;
+      renderStage.update(fakeNow);
+      assert.ok(Number.isFinite(snap.worldX) && Number.isFinite(snap.worldY), `Geometric ${id} act ${act} produced finite coordinates`);
+    }
   }
 });
 

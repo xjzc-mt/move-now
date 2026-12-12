@@ -174,7 +174,20 @@
     'geo_social_newton_cradle_line',
     'geo_social_fission_fusion_dance',
     'geo_social_seesaw_acrobatics',
-    'geo_social_bezel_orb_bridge'
+    'geo_social_bezel_orb_bridge',
+    // --- 12 Heterogeneous Geometric Species Mini-Plots (FEAT-002 Round 2) ---
+    'geo_plot_tall_totem_balloon_rescue',
+    'geo_plot_ring_hoop_circus_jump',
+    'geo_plot_cube_staircase_summit',
+    'geo_plot_fallen_star_recharge',
+    'geo_plot_droplet_red_light_green_light',
+    'geo_plot_prism_rainbow_shower',
+    'geo_plot_cube_domino_nap_wake',
+    'geo_plot_ring_gyro_ride',
+    'geo_plot_totem_limbo_bar_duet',
+    'geo_plot_star_constellation_shepherd',
+    'geo_plot_mixed_geometry_symphony',
+    'geo_plot_droplet_stack_wobble_catch'
   ];
 
   // ===========================================================================
@@ -278,7 +291,20 @@
     'sk_social_tug_of_war_stick',
     'sk_social_puddle_splash_play',
     'sk_social_hide_and_pounce_tuft',
-    'sk_social_bezel_relay_handoff'
+    'sk_social_bezel_relay_handoff',
+    // --- 12 Multi-Species Minimalist Animal Friend Mini-Plots (FEAT-002 Round 2) ---
+    'sk_plot_cat_arch_yarn_truce',
+    'sk_plot_hedgehog_prickle_apple_gift',
+    'sk_plot_bunny_hop_copycat',
+    'sk_plot_duckling_family_crossing',
+    'sk_plot_sparrow_head_perch_freeze',
+    'sk_plot_turtle_race_nap_wait',
+    'sk_plot_cat_bezel_high_five',
+    'sk_plot_bunny_carrot_dig_helper',
+    'sk_plot_mixed_band_parade',
+    'sk_plot_hedgehog_leaf_blanket',
+    'sk_plot_sparrow_crumb_tiptoe',
+    'sk_plot_cat_laser_mote_chase'
   ];
 
   // Curated Cross-Screen Excursion Stories (~33% of deck):
@@ -291,6 +317,8 @@
     'sk_social_dachshund_stick_share',
     'sk_social_frisbee_pack_race',
     'sk_social_bezel_relay_handoff',
+    'sk_plot_duckling_family_crossing',
+    'sk_plot_mixed_band_parade',
     'sk_paper_plane_pounce',
     'sk_paper_boat_escort',
     'sk_frisbee_diving_catch',
@@ -305,6 +333,8 @@
     'geo_social_orb_catch_duet',
     'geo_social_leapfrog_relay',
     'geo_social_bezel_orb_bridge',
+    'geo_plot_ring_gyro_ride',
+    'geo_plot_star_constellation_shepherd',
     'geo_slingshot_sonic_dash',
     'geo_pinball_wall_ricochet',
     'geo_giant_bubble_voyage',
@@ -318,10 +348,14 @@
     'geo_orbital_slingshot_arc'
   ]);
 
+  function isCompanionArchetypeId(id) {
+    return id.indexOf('_social_') !== -1 || id.indexOf('_plot_') !== -1;
+  }
+
   function weavePassWithSocialCadence(archetypes, variant, randFn) {
     const rfn = randFn || Math.random;
-    const social = shuffleArray(archetypes.filter(function (id) { return id.indexOf('_social_') !== -1; }), rfn);
-    const solo = shuffleArray(archetypes.filter(function (id) { return id.indexOf('_social_') === -1; }), rfn);
+    const social = shuffleArray(archetypes.filter(isCompanionArchetypeId), rfn);
+    const solo = shuffleArray(archetypes.filter(function (id) { return !isCompanionArchetypeId(id); }), rfn);
     if (social.length === 0) {
       return shuffleArray(archetypes, rfn).map(function (id) { return { id: id, variant: variant, key: id + '#v' + variant }; });
     }
@@ -349,7 +383,7 @@
       if (!hasEarlyExcursion) {
         const excIdx = out.findIndex(function (c) { return CROSS_SCREEN_EXCURSION_SET.has(c.id); });
         if (excIdx > 2) {
-          const swapSlot = out[1].id.indexOf('_social_') !== -1 ? 2 : 1;
+          const swapSlot = isCompanionArchetypeId(out[1].id) ? 2 : 1;
           const tmp = out[swapSlot];
           out[swapSlot] = out[excIdx];
           out[excIdx] = tmp;
@@ -560,11 +594,13 @@
     let carriedItem = null;
     let inkPawStepsLeft = 0;
 
-    // Multi-Companion Social Cast (2, 4~6, up to 12 full-screen companions — enter & exit cleanly via edges!)
+    // Multi-Companion Social Cast (Multi-Species Sketch Animals & Multi-Kind Geometric Spirits!)
     const companions = [];
     const SKETCH_BREEDS = ['shiba', 'dachshund', 'poodle', 'terrier', 'classic'];
+    const SKETCH_SPECIES_MIX = ['dog', 'cat', 'bunny', 'duckling', 'hedgehog', 'dog', 'bird', 'turtle'];
     const SKETCH_ACCS = ['scarf', 'sprout', 'beret', 'bow', 'bell', 'none'];
     const GEO_PALETTES = ['sage', 'ochre', 'slate', 'rose', 'terracotta'];
+    const GEO_KINDS_MIX = ['pebble', 'prism_sprite', 'cube_hopper', 'ring_halo', 'star_mote', 'tall_totem', 'mini_droplet'];
     const GEO_ORNAMENTS = ['halo', 'sprout', 'pebble_hat', 'antenna', 'crown', 'none'];
 
     function dismissCompanionsGracefully() {
@@ -690,6 +726,35 @@
         else if (o.graduated) scale = lerp(0.64, 1.06, count > 1 ? i / (count - 1) : 0.5);
         else if (count >= 8) scale = randRange(0.70, 1.00);
 
+        let species = 'dog';
+        if (isSketch) {
+          if (Array.isArray(o.speciesList) && o.speciesList.length > 0) {
+            species = o.speciesList[i % o.speciesList.length];
+          } else if (o.species) {
+            species = o.species;
+          } else if (o.mixedSpecies) {
+            species = SKETCH_SPECIES_MIX[i % SKETCH_SPECIES_MIX.length];
+          }
+        }
+        let geoKind = 'pebble';
+        if (!isSketch) {
+          if (Array.isArray(o.geoKindList) && o.geoKindList.length > 0) {
+            geoKind = o.geoKindList[i % o.geoKindList.length];
+          } else if (o.geoKind) {
+            geoKind = o.geoKind;
+          } else if (o.mixedKinds) {
+            geoKind = GEO_KINDS_MIX[i % GEO_KINDS_MIX.length];
+          }
+        }
+        if (species === 'bird') scale *= 0.86;
+        else if (species === 'turtle' || species === 'hedgehog') scale *= 0.92;
+        if (geoKind === 'star_mote' || geoKind === 'mini_droplet') scale *= 0.76;
+        else if (geoKind === 'tall_totem') scale *= 1.08;
+
+        let baseSpd = (isSketch ? randRange(78, 104) : randRange(98, 128)) * clamp(stageW / 1280, 0.9, 1.8);
+        if (species === 'turtle') baseSpd *= 0.42;
+        else if (species === 'bunny') baseSpd *= 1.08;
+
         companions.push({
           id: i,
           x: startX,
@@ -700,18 +765,24 @@
           ty: gy,
           vx: 0,
           vy: 0,
-          speed: (isSketch ? randRange(78, 104) : randRange(98, 128)) * clamp(stageW / 1280, 0.9, 1.8),
+          speed: baseSpd,
           stride: randRange(0, Math.PI * 2),
           jumpZ: 0,
           jumpVZ: 0,
           levitateZ: 0,
-          targetLevitateZ: 0,
+          targetLevitateZ: (!isSketch && (geoKind === 'prism_sprite' || geoKind === 'star_mote')) ? 18 : 0,
           facing: fromLeft ? 1 : -1,
           targetFacing: fromLeft ? 1 : -1,
           pose: 'stand',
           headCock: 0,
           headPitch: 0,
           scale: scale,
+          species: species,
+          geoKind: geoKind,
+          hasApple: species === 'hedgehog',
+          ringOpen: 0,
+          starDim: 0,
+          rollAngle: 0,
           breed: SKETCH_BREEDS[i % SKETCH_BREEDS.length],
           acc: o.plainFirst && i === 0 ? 'scarf' : SKETCH_ACCS[i % SKETCH_ACCS.length],
           palette: GEO_PALETTES[i % GEO_PALETTES.length],
@@ -817,23 +888,23 @@
       if (theme === 'sketch') {
         if (id.indexOf('puddle') !== -1 || id.indexOf('rain') !== -1) {
           spawnPersistentProp('puddle', sceneProps.x > 40 ? sceneProps.x : localRefX, localRefY);
-        } else if (id.indexOf('acorn') !== -1 || id.indexOf('pinecone') !== -1 || id.indexOf('ball') !== -1 || id.indexOf('apple') !== -1) {
+        } else if (id.indexOf('acorn') !== -1 || id.indexOf('pinecone') !== -1 || id.indexOf('ball') !== -1 || id.indexOf('apple') !== -1 || id.indexOf('carrot') !== -1 || id.indexOf('yarn') !== -1) {
           spawnPersistentProp('acorn', sceneProps.x > 40 ? sceneProps.x : (localRefX + spFacing.target * 26), localRefY);
         } else if (id.indexOf('leaf') !== -1 || id.indexOf('leaves') !== -1 || id.indexOf('dandelion') !== -1 || id.indexOf('maple') !== -1 || id.indexOf('wind') !== -1) {
           spawnPersistentProp('leaf', localRefX - spFacing.target * 30, localRefY - 4);
         } else if (id.indexOf('dig') !== -1 || id.indexOf('buried') !== -1) {
           spawnPersistentProp('mound', sceneProps.x > 40 ? sceneProps.x : localRefX, localRefY);
-        } else if (id.indexOf('daisy') !== -1 || id.indexOf('stick') !== -1 || id.indexOf('sprout') !== -1) {
+        } else if (id.indexOf('daisy') !== -1 || id.indexOf('stick') !== -1 || id.indexOf('sprout') !== -1 || id.indexOf('duckling') !== -1 || id.indexOf('parade') !== -1) {
           spawnPersistentProp('daisy', localRefX + spFacing.target * 22, localRefY);
         }
       } else {
-        if (id.indexOf('orb') !== -1 || id.indexOf('sphere') !== -1 || id.indexOf('newton') !== -1 || id.indexOf('billiard') !== -1 || id.indexOf('moon') !== -1) {
+        if (id.indexOf('orb') !== -1 || id.indexOf('sphere') !== -1 || id.indexOf('newton') !== -1 || id.indexOf('billiard') !== -1 || id.indexOf('moon') !== -1 || id.indexOf('balloon') !== -1 || id.indexOf('star') !== -1) {
           spawnPersistentProp('glow_orb', localRefX + spFacing.target * 28, localRefY);
-        } else if (id.indexOf('chime') !== -1 || id.indexOf('tuning') !== -1 || id.indexOf('musical') !== -1 || id.indexOf('ripple') !== -1) {
+        } else if (id.indexOf('chime') !== -1 || id.indexOf('tuning') !== -1 || id.indexOf('musical') !== -1 || id.indexOf('ripple') !== -1 || id.indexOf('symphony') !== -1) {
           spawnPersistentProp('chime_node', localRefX, localRefY);
-        } else if (id.indexOf('zen') !== -1 || id.indexOf('stone') !== -1 || id.indexOf('cairn') !== -1 || id.indexOf('totem') !== -1) {
+        } else if (id.indexOf('zen') !== -1 || id.indexOf('stone') !== -1 || id.indexOf('cairn') !== -1 || id.indexOf('totem') !== -1 || id.indexOf('staircase') !== -1 || id.indexOf('domino') !== -1) {
           spawnPersistentProp('zen_cairn', localRefX - spFacing.target * 24, localRefY);
-        } else if (id.indexOf('prism') !== -1 || id.indexOf('kaleidoscope') !== -1 || id.indexOf('constellation') !== -1) {
+        } else if (id.indexOf('prism') !== -1 || id.indexOf('kaleidoscope') !== -1 || id.indexOf('constellation') !== -1 || id.indexOf('rainbow') !== -1) {
           spawnPersistentProp('mini_prism', localRefX + spFacing.target * 20, localRefY);
         }
       }
@@ -1382,6 +1453,11 @@
           { kind: 'perform_zen_ritual', mode: sceneProps.kind, dur: 14.5 },
           { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.85, dur: 11 }
         );
+      } else if (id.indexOf('geo_plot_') === 0) {
+        steps.push(
+          { kind: 'geo_plot_scene', subtype: id, variant: v, runSpd: runSpd, dur: 29 },
+          { kind: 'social_farewell', dur: 6.0 }
+        );
       } else if (id.indexOf('geo_social_') === 0) {
         steps.push(
           { kind: 'geo_social_scene', subtype: id, variant: v, runSpd: runSpd, dur: 29 },
@@ -1438,7 +1514,12 @@
       const steps = buildEntryBridgeSteps(entryPose || lastExitPose, true);
       let exitPose = 'sit';
 
-      if (id.indexOf('sk_social_') === 0) {
+      if (id.indexOf('sk_plot_') === 0) {
+        steps.push(
+          { kind: 'sk_plot_scene', subtype: id, variant: v, trotSpd: trotSpd, dur: 30 },
+          { kind: 'social_farewell', dur: 6.0 }
+        );
+      } else if (id.indexOf('sk_social_') === 0) {
         steps.push(
           { kind: 'sk_social_scene', subtype: id, variant: v, trotSpd: trotSpd, dur: 30 },
           { kind: 'social_farewell', dur: 6.5 }
@@ -2643,104 +2724,26 @@
                 sceneProps = { kind: 'shared_orb', x: worldX, y: worldY - 46, alpha: 1, items: [] };
               }
             } else if (sub === 'geo_social_leapfrog_relay') {
-              spawnCompanions(3, false, {});
-            } else if (sub === 'geo_social_color_wave_train' || sub === 'geo_social_newton_cradle_line') {
+              spawnCompanions(3, false, { mixedKinds: true });
+            } else if (sub === 'geo_social_color_wave_train') {
+              spawnCompanions(4, false, { sameSide: worldX < width * 0.5, mixedKinds: true });
+            } else if (sub === 'geo_social_newton_cradle_line') {
               spawnCompanions(4, false, { sameSide: worldX < width * 0.5 });
             } else if (sub === 'geo_social_musical_choir_line') {
-              spawnCompanions(4, false, { graduated: true });
+              spawnCompanions(4, false, { graduated: true, mixedKinds: true });
             } else if (sub === 'geo_social_constellation_ring') {
-              spawnCompanions(5, false, {});
+              spawnCompanions(5, false, { mixedKinds: true });
               sceneProps = { kind: 'constellation_ring', x: width * 0.5, y: height * 0.68, alpha: 1, items: [] };
-            } else if (sub === 'geo_social_newton_cradle_line' && activeComps.length >= 3) {
-            const cx = width * 0.5, cy = height * 0.78;
-            const spacing = 42;
-            const cyc = (stepElapsed * 1.45) % (Math.PI * 2);
-            const leftSwing = cyc < Math.PI ? -Math.sin(cyc) * 95 : 0;
-            const rightSwing = cyc >= Math.PI ? Math.sin(cyc - Math.PI) * 95 : 0;
-            steerToward(cx - spacing * 2 + leftSwing, cy, rSpd * 1.4, dt);
-            spLevitateZ.target = Math.abs(leftSwing) * 0.42;
-            setPoseWeights(0, 0, 0, 1, 0, 0);
-            for (let i = 0; i < activeComps.length; i++) {
-              const c = activeComps[i];
-              const isRightEnd = i === activeComps.length - 1;
-              const swingX = isRightEnd ? rightSwing : 0;
-              c.tx = cx + (i - 1) * spacing + swingX;
-              c.ty = cy;
-              c.targetLevitateZ = Math.abs(swingX) * 0.42;
-              if (Math.abs(leftSwing) < 6 && Math.abs(rightSwing) < 6 && Math.floor(stepElapsed * 0.9) !== step._ncRing) {
-                step._ncRing = Math.floor(stepElapsed * 0.9);
-                spawnPopRing(cx, cy - 22, 36);
-              }
-            }
-          } else if (sub === 'geo_social_fission_fusion_dance' && activeComps[0]) {
-            const c0 = activeComps[0];
-            const cx = width * 0.5, cy = height * 0.77;
-            if (stepElapsed < 6.5) {
-              steerToward(cx - 28, cy, rSpd, dt);
-              c0.tx = cx + 28; c0.ty = cy;
-              setPoseWeights(0, 0, 0, 1, 0, 0);
-            } else if (stepElapsed < 17.5) {
-              // Fuse into one giant glowing spirit!
-              steerToward(cx, cy, rSpd, dt);
-              c0.tx = cx; c0.ty = cy;
-              c0.scale = lerp(c0.scale, 0.05, dt * 6);
-              spScaleBoost.target = 1.38;
-              spTwinSplit.target = stepElapsed > 12.5 ? 1 : 0;
-              if (Math.floor(stepElapsed / 2.4) !== step._ffHop && jumpZ <= 2) {
-                step._ffHop = Math.floor(stepElapsed / 2.4);
-                launchJump(220);
-                spawnPopRing(cx, cy - 26, 48);
-              }
-            } else {
-              c0.scale = lerp(c0.scale, 0.94, dt * 6);
-              spScaleBoost.target = 1.0;
-              spTwinSplit.target = 0;
-              steerToward(cx - 80, cy, rSpd, dt);
-              c0.tx = cx + 80; c0.ty = cy;
-            }
-          } else if (sub === 'geo_social_seesaw_acrobatics' && activeComps[0]) {
-            const c0 = activeComps[0];
-            const cx = width * 0.5, cy = height * 0.78;
-            sceneProps.x = cx; sceneProps.y = cy;
-            steerToward(cx - 56, cy, rSpd, dt);
-            c0.tx = cx + 56; c0.ty = cy;
-            spFacing.target = 1; c0.targetFacing = -1;
-            const turn = Math.floor(stepElapsed / 2.2);
-            if (turn !== step._ssTurn && stepElapsed > 3.5) {
-              step._ssTurn = turn;
-              if (turn % 2 === 0) launchJump(265);
-              else if (c0.jumpZ <= 2) c0.jumpVZ = 265;
-            }
-          } else if (sub === 'geo_social_bezel_orb_bridge' && activeComps.length >= 2) {
-            const anc = getExcursionAnchors();
-            const inPan = anc.inPan;
-            const returning = inPan && stepElapsed > 23.0;
-            const ax = inPan ? anc.homeX : width * 0.25;
-            const bx = inPan ? (returning ? anc.homeX + 60 : lerp(anc.homeX, anc.secX, 0.5)) : width * 0.50;
-            const cx = inPan ? (returning ? anc.homeX + 110 : anc.secX) : width * 0.75;
-            const ay = inPan ? anc.homeY : height * 0.78;
-            const by = clampSafeY(bx, inPan ? lerp(anc.homeY, anc.secY, 0.5) : height * 0.78);
-            const cy = inPan ? (returning ? anc.homeY : anc.secY) : height * 0.78;
-            steerToward(ax, ay, rSpd, dt);
-            activeComps[0].tx = bx; activeComps[0].ty = by;
-            activeComps[1].tx = cx; activeComps[1].ty = cy;
-            const cyc = (stepElapsed * 0.75) % 2;
-            const u = cyc <= 1 ? cyc : (2 - cyc);
-            const pts = [{ x: worldX, y: worldY }, { x: activeComps[0].x, y: activeComps[0].y }, { x: activeComps[1].x, y: activeComps[1].y }];
-            const seg = u < 0.5 ? 0 : 1;
-            const su = u < 0.5 ? (u * 2) : ((u - 0.5) * 2);
-            sceneProps.x = lerp(pts[seg].x, pts[seg + 1].x, su);
-            sceneProps.y = lerp(pts[seg].y, pts[seg + 1].y, su) - 46 - Math.sin(su * Math.PI) * 85;
-          } else if (sub === 'geo_social_spiral_galaxy_parade') {
-              spawnCompanions(8, false, {});
+            } else if (sub === 'geo_social_spiral_galaxy_parade') {
+              spawnCompanions(8, false, { mixedKinds: true });
             } else if (sub === 'geo_social_lantern_festival') {
-              spawnCompanions(9, false, {});
+              spawnCompanions(9, false, { mixedKinds: true });
               sceneProps = { kind: 'lantern_field', x: width * 0.5, y: height * 0.5, alpha: 1, items: [] };
             } else if (sub === 'geo_social_cozy_stone_clusters') {
-              spawnCompanions(10, false, {});
+              spawnCompanions(10, false, { mixedKinds: true });
             } else {
-              // geo_social_meadow_gathering -> 11 friends + protagonist = 12 full-screen spirits!
-              spawnCompanions(11, false, {});
+              // geo_social_meadow_gathering -> 11 heterogeneous geometric friends + protagonist = 12 full-screen spirits!
+              spawnCompanions(11, false, { mixedKinds: true });
             }
           }
 
@@ -3060,95 +3063,29 @@
                 carriedItem = 'daisy';
               }
             } else if (sub === 'sk_social_synchronized_head_cock') {
-              spawnCompanions(2, true, {});
+              spawnCompanions(2, true, { speciesList: ['cat', 'bunny'] });
             } else if (sub === 'sk_social_frisbee_pack_race' || sub === 'sk_social_butterfly_audience') {
-              spawnCompanions(3, true, {});
+              spawnCompanions(3, true, { mixedSpecies: sub === 'sk_social_butterfly_audience' });
               if (sub === 'sk_social_frisbee_pack_race') {
                 sceneProps = { kind: 'sk_frisbee', x: width * 0.2, y: height * 0.62, vx: 135, caught: false, alpha: 1, items: [] };
               } else {
                 sceneProps = { kind: 'nose_butterfly', x: width * 0.5, y: height * 0.58, perched: false, duo: true, alpha: 1, items: [] };
               }
-            } else if (sub === 'sk_social_duckling_breed_parade' || sub === 'sk_social_circle_tail_powwow') {
-              spawnCompanions(4, true, { sameSide: sub === 'sk_social_duckling_breed_parade' ? (worldX < width * 0.5) : undefined });
+            } else if (sub === 'sk_social_duckling_breed_parade') {
+              spawnCompanions(4, true, { species: 'duckling', miniPack: true, sameSide: worldX < width * 0.5 });
+            } else if (sub === 'sk_social_circle_tail_powwow') {
+              spawnCompanions(4, true, {});
             } else if (sub === 'sk_social_follow_the_sprout') {
-              spawnCompanions(5, true, { miniPack: true, sameSide: worldX < width * 0.5 });
-            } else if (sub === 'sk_social_tug_of_war_stick' && activeComps[0]) {
-            const c0 = activeComps[0];
-            const tugShift = Math.sin(stepElapsed * 3.4) * 24;
-            const cx = width * 0.5 + tugShift, cy = height * 0.78;
-            steerToward(cx - 26, cy, tSpd * 1.1, dt);
-            c0.tx = cx + 26; c0.ty = cy;
-            spFacing.target = 1; c0.targetFacing = -1;
-            const tugging = stepElapsed > 4.5 && stepElapsed < 23.0;
-            setPoseWeights(0, 0, tugging ? 1 : 0, tugging ? 0 : 1, 0, 0);
-            c0.pose = tugging ? 'bow' : 'stand';
-            if (!tugging && stepElapsed >= 23.0) {
-              carriedItem = null;
-            }
-          } else if (sub === 'sk_social_puddle_splash_play' && activeComps[0]) {
-            const c0 = activeComps[0];
-            const px = sceneProps.x, py = sceneProps.y;
-            steerToward(px - 36, py, tSpd, dt);
-            c0.tx = px + 36; c0.ty = py;
-            spFacing.target = 1; c0.targetFacing = -1;
-            setPoseWeights(0, 0, 0, 1, 0, 0);
-            const splashTurn = Math.floor(stepElapsed / 2.4);
-            if (splashTurn !== step._spTurn && stepElapsed > 4.0) {
-              step._spTurn = splashTurn;
-              spawnPopRing(px, py + 2, 34);
-              spawnBurstParticles(px, py - 4, 4, 55);
-              inkPawStepsLeft = 10;
-              if (splashTurn % 2 === 0) launchJump(175);
-              else if (c0.jumpZ <= 2) c0.jumpVZ = 175;
-            }
-          } else if (sub === 'sk_social_hide_and_pounce_tuft' && activeComps[0]) {
-            const c0 = activeComps[0];
-            const tuftX = width * 0.56, tuftY = height * 0.78;
-            if (stepElapsed < 12.0) {
-              // Companion crouches hidden by grass tuft while protagonist stalks slowly!
-              c0.tx = tuftX + 18; c0.ty = tuftY;
-              c0.pose = 'bow'; c0.targetFacing = -1;
-              steerToward(lerp(width * 0.22, tuftX - 38, clamp(stepElapsed / 11.5, 0, 1)), tuftY, tSpd * 0.65, dt);
-              setPoseWeights(0, 0, stepElapsed > 7 ? 1 : 0, stepElapsed > 7 ? 0 : 1, 0, 0);
-            } else {
-              if (!step._pounced) {
-                step._pounced = true;
-                launchJump(225);
-                c0.jumpVZ = 225;
-              }
-              const loopX = width * (0.5 + Math.sin((stepElapsed - 12) * 0.8) * 0.28);
-              steerToward(loopX, tuftY, tSpd * 1.2, dt);
-              setPoseWeights(0, 0, 0, 1, 0, 0);
-              c0.pose = 'stand';
-              c0.tx = worldX - spFacing.target * 48; c0.ty = tuftY + 8;
-            }
-          } else if (sub === 'sk_social_bezel_relay_handoff' && activeComps[0]) {
-            const c0 = activeComps[0];
-            const anc = getExcursionAnchors();
-            const inPan = anc.inPan;
-            const u = stepElapsed <= 13.0 ? clamp(stepElapsed / 12.5, 0, 1) : clamp(1 - (stepElapsed - 16.0) / 12.5, 0, 1);
-            const gx = inPan ? lerp(anc.homeX, anc.secX, u) : lerp(width * 0.22, width * 0.78, u);
-            const gy = clampSafeY(gx, inPan ? lerp(anc.homeY, anc.secY, u) : height * 0.78);
-            steerToward(gx, gy, tSpd * (inPan ? 1.35 : 1.0), dt);
-            setPoseWeights(0, 0, 0, 1, 0, 0);
-            c0.speed = Math.max(c0.speed, tSpd * (inPan ? 1.36 : 1.0));
-            c0.tx = clamp(worldX - spFacing.target * 54, 42, width - 42);
-            c0.ty = gy + 8;
-            if (stepElapsed > 13.0 && stepElapsed < 16.0) {
-              setPoseWeights(0, 0, 1, 0, 0, 0);
-              c0.pose = 'bow';
-            } else {
-              c0.pose = 'stand';
-            }
-          } else if (sub === 'sk_social_grand_cross_parade') {
-              spawnCompanions(7, true, {});
+              spawnCompanions(5, true, { miniPack: true, mixedSpecies: true, sameSide: worldX < width * 0.5 });
+            } else if (sub === 'sk_social_grand_cross_parade') {
+              spawnCompanions(7, true, { mixedSpecies: true });
             } else if (sub === 'sk_social_sunny_nap_pile') {
-              spawnCompanions(8, true, {});
+              spawnCompanions(8, true, { mixedSpecies: true });
             } else if (sub === 'sk_social_park_lawn_gathering') {
-              spawnCompanions(9, true, {});
+              spawnCompanions(9, true, { mixedSpecies: true });
             } else {
-              // sk_social_meadow_zoomie_party -> 10 friends + protagonist = 11 minimalist line puppies across the whole screen!
-              spawnCompanions(10, true, {});
+              // sk_social_meadow_zoomie_party -> 10 mixed minimalist animal friends + protagonist = 11 across the whole screen!
+              spawnCompanions(10, true, { mixedSpecies: true });
             }
           }
 
@@ -3448,11 +3385,1078 @@
           break;
         }
 
+        case 'geo_plot_scene': {
+          const sub = step.subtype;
+          const rSpd = step.runSpd || 112;
+          const cx = width * 0.5;
+          const cy = clampSafeY(cx, height * 0.78);
+
+          if (!step._init) {
+            step._init = true;
+            if (sub === 'geo_plot_tall_totem_balloon_rescue') {
+              spawnCompanions(1, false, { geoKind: 'tall_totem', sameSide: false });
+              if (companions[0]) companions[0].noSep = true;
+              sceneProps = { kind: 'shared_orb', x: cx + 12, y: cy - 122, alpha: 1, items: [] };
+            } else if (sub === 'geo_plot_ring_hoop_circus_jump') {
+              spawnCompanions(1, false, { geoKind: 'ring_halo' });
+              if (companions[0]) companions[0].noSep = true;
+            } else if (sub === 'geo_plot_cube_staircase_summit') {
+              spawnCompanions(3, false, { geoKind: 'cube_hopper', sameSide: true });
+              for (let k = 0; k < companions.length; k++) companions[k].noSep = true;
+              sceneProps = { kind: 'shared_orb', x: cx + 78, y: cy - 134, alpha: 1, items: [] };
+            } else if (sub === 'geo_plot_fallen_star_recharge') {
+              spawnCompanions(2, false, { geoKindList: ['star_mote', 'prism_sprite'] });
+              if (companions[0]) {
+                companions[0].x = cx + 18;
+                companions[0].y = cy;
+                companions[0].tx = cx + 18;
+                companions[0].ty = cy;
+                companions[0].starDim = 0.94;
+                companions[0].targetLevitateZ = 0;
+                companions[0].levitateZ = 0;
+                companions[0].noSep = true;
+              }
+            } else if (sub === 'geo_plot_droplet_red_light_green_light') {
+              spawnCompanions(3, false, { geoKind: 'mini_droplet', sameSide: true });
+            } else if (sub === 'geo_plot_prism_rainbow_shower') {
+              spawnCompanions(2, false, { geoKind: 'prism_sprite' });
+              for (let k = 0; k < companions.length; k++) companions[k].noSep = true;
+            } else if (sub === 'geo_plot_cube_domino_nap_wake') {
+              spawnCompanions(4, false, { geoKind: 'cube_hopper', sameSide: false });
+              for (let k = 0; k < companions.length; k++) companions[k].noSep = true;
+            } else if (sub === 'geo_plot_ring_gyro_ride') {
+              spawnCompanions(1, false, { geoKind: 'ring_halo', sameSide: worldX < cx });
+              if (companions[0]) companions[0].noSep = true;
+            } else if (sub === 'geo_plot_totem_limbo_bar_duet') {
+              spawnCompanions(3, false, { geoKindList: ['tall_totem', 'tall_totem', 'mini_droplet'] });
+              for (let k = 0; k < companions.length; k++) companions[k].noSep = true;
+              sceneProps = { kind: 'limbo_bar', x: cx, y: cy, alpha: 1, items: [] };
+            } else if (sub === 'geo_plot_star_constellation_shepherd') {
+              spawnCompanions(4, false, { geoKind: 'star_mote', sameSide: worldX < cx });
+              sceneProps = { kind: 'constellation_ring', x: cx, y: height * 0.66, alpha: 1, items: [] };
+            } else if (sub === 'geo_plot_mixed_geometry_symphony') {
+              spawnCompanions(6, false, {
+                geoKindList: ['prism_sprite', 'cube_hopper', 'ring_halo', 'star_mote', 'tall_totem', 'mini_droplet']
+              });
+            } else {
+              // geo_plot_droplet_stack_wobble_catch
+              spawnCompanions(3, false, { geoKind: 'mini_droplet' });
+              for (let k = 0; k < companions.length; k++) companions[k].noSep = true;
+            }
+          }
+
+          const activeComps = companions.filter(function (c) { return !c.leaving; });
+
+          if (sub === 'geo_plot_tall_totem_balloon_rescue' && activeComps[0]) {
+            const c0 = activeComps[0];
+            if (stepElapsed < 8.8) {
+              // Act 1: Protagonist hops eagerly beneath the out-of-reach high orb while Tall Totem approaches!
+              steerToward(cx - 26, cy, rSpd, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              spFacing.target = 1;
+              c0.tx = cx + 150;
+              c0.ty = cy;
+              c0.pose = 'stand';
+              sceneProps.x = cx + 12;
+              sceneProps.y = cy - 122 + Math.sin(tSec * 2.4) * 5;
+              const hopSlot = Math.floor(stepElapsed / 2.5);
+              if (stepElapsed > 2.2 && hopSlot !== step._tryHop && jumpZ <= 2) {
+                step._tryHop = hopSlot;
+                launchJump(190);
+              }
+            } else if (stepElapsed < 14.2) {
+              // Act 2: Tall Totem strides gently beside the high orb
+              steerToward(cx - 42, cy, rSpd * 0.7, dt);
+              setPoseWeights(0, 1, 0, 0, 0, 0);
+              spHeadPitch.target = -0.5;
+              c0.tx = cx + 44;
+              c0.ty = cy;
+              c0.targetFacing = -1;
+              c0.pose = 'stand';
+            } else if (stepElapsed < 20.5) {
+              // Act 3: Tall Totem bends gracefully (`bow` curves its 1.45x capsule!) and hands down the glowing orb!
+              const u = clamp((stepElapsed - 14.2) / 4.2, 0, 1);
+              c0.tx = cx + 44;
+              c0.ty = cy;
+              c0.targetFacing = -1;
+              c0.pose = 'bow';
+              sceneProps.x = lerp(cx + 12, cx - 20, u);
+              sceneProps.y = lerp(cy - 122, cy - 48, u);
+              steerToward(cx - 34, cy, rSpd * 0.6, dt);
+              spFacing.target = 1;
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+              if (u >= 0.98 && !step._rescued) {
+                step._rescued = true;
+                launchJump(225);
+                spawnPopRing(sceneProps.x, sceneProps.y, 44);
+              }
+            } else {
+              // Act 4: Joyful shared orb duet!
+              c0.pose = 'stand';
+              c0.targetFacing = -1;
+              steerToward(cx - 46, cy, rSpd * 0.8, dt);
+              c0.tx = cx + 46;
+              c0.ty = cy;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              const arc = Math.abs(Math.sin((stepElapsed - 20.5) * 1.6));
+              sceneProps.x = lerp(cx - 36, cx + 32, 0.5 + 0.5 * Math.sin((stepElapsed - 20.5) * 1.6));
+              sceneProps.y = cy - 46 - arc * 52;
+            }
+          } else if (sub === 'geo_plot_ring_hoop_circus_jump' && activeComps[0]) {
+            const c0 = activeComps[0];
+            c0.tx = cx;
+            c0.ty = cy;
+            c0.ringOpen = lerp(c0.ringOpen || 0, stepElapsed > 5.0 && stepElapsed < 24.5 ? 1.0 : 0.0, dt * 4);
+            c0.targetLevitateZ = stepElapsed > 5.0 && stepElapsed < 24.5 ? 24 : 0;
+            if (stepElapsed < 8.5) {
+              // Wind-up on the left while Ring Halo rolls center & expands portal!
+              steerToward(cx - 165, cy, rSpd * 1.05, dt);
+              spFacing.target = 1;
+              setPoseWeights(0, 0, stepElapsed > 6.5 ? 1 : 0, stepElapsed > 6.5 ? 0 : 1, 0, 0);
+            } else if (stepElapsed < 16.0) {
+              // First Circus Leap cleanly through the expanded hollow torus!
+              const u = clamp((stepElapsed - 8.5) / 4.2, 0, 1);
+              const gx = lerp(cx - 165, cx + 165, u);
+              steerToward(gx, cy, rSpd * 1.65, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              spLevitateZ.target = Math.sin(u * Math.PI) * 76;
+              if (u > 0.46 && u < 0.62 && !step._hoop1) {
+                step._hoop1 = true;
+                spawnPopRing(cx, cy - 52, 48);
+                spawnBurstParticles(cx, cy - 52, 5, 70);
+              }
+            } else if (stepElapsed < 23.5) {
+              // Encore reverse leap right-to-left!
+              const u = clamp((stepElapsed - 16.5) / 4.2, 0, 1);
+              const gx = lerp(cx + 165, cx - 140, u);
+              steerToward(gx, cy, rSpd * 1.65, dt);
+              spFacing.target = -1;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              spLevitateZ.target = Math.sin(u * Math.PI) * 82;
+              if (u > 0.46 && u < 0.62 && !step._hoop2) {
+                step._hoop2 = true;
+                spawnPopRing(cx, cy - 54, 52);
+              }
+            } else {
+              // Curtain bow together!
+              spLevitateZ.target = 0;
+              steerToward(cx - 56, cy, rSpd, dt);
+              c0.tx = cx + 36;
+              spFacing.target = 1;
+              c0.targetFacing = -1;
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+            }
+          } else if (sub === 'geo_plot_cube_staircase_summit' && activeComps.length >= 3) {
+            const baseStairX = cx - 42;
+            for (let i = 0; i < 3; i++) {
+              activeComps[i].tx = baseStairX + i * 50;
+              activeComps[i].ty = cy;
+              activeComps[i].targetFacing = -1;
+              activeComps[i].targetLevitateZ = stepElapsed > 5.5 && stepElapsed < 24.5 ? (i * 36) : 0;
+              activeComps[i].pose = 'sit';
+            }
+            sceneProps.x = baseStairX + 126;
+            sceneProps.y = cy - 134 + Math.sin(tSec * 2.5) * 4;
+            if (stepElapsed < 8.5) {
+              steerToward(baseStairX - 72, cy, rSpd, dt);
+              spFacing.target = 1;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            } else if (stepElapsed < 20.5) {
+              // Hop step-by-step up the 3 living Cube Hoppers!
+              const tier = clamp(Math.floor((stepElapsed - 8.5) / 3.2), 0, 2);
+              const cube = activeComps[tier];
+              steerToward(cube.tx, cy, rSpd * 1.15, dt);
+              spFacing.target = 1;
+              spLevitateZ.target = 44 + tier * 36;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              if (tier !== step._lastTier) {
+                step._lastTier = tier;
+                launchJump(135);
+                spawnPopRing(cube.tx, cy - spLevitateZ.target, 30);
+              }
+              if (tier === 2 && stepElapsed > 16.5 && !step._summitHit) {
+                step._summitHit = true;
+                launchJump(185);
+                spawnPopRing(sceneProps.x, sceneProps.y, 54);
+                spawnBurstParticles(sceneProps.x, sceneProps.y, 7, 85);
+              }
+            } else {
+              spLevitateZ.target = 0;
+              steerToward(cx - 110, cy, rSpd, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              if (Math.floor(stepElapsed / 2.2) !== step._celHop && stepElapsed > 24.8) {
+                step._celHop = Math.floor(stepElapsed / 2.2);
+                launchJump(190);
+                for (let i = 0; i < 3; i++) if (activeComps[i].jumpZ <= 2) activeComps[i].jumpVZ = 175;
+              }
+            }
+          } else if (sub === 'geo_plot_fallen_star_recharge' && activeComps.length >= 2) {
+            const star = activeComps[0];
+            const prism = activeComps[1];
+            if (stepElapsed < 7.5) {
+              // Discover the dimmed fallen star on the ground
+              star.tx = cx + 10;
+              star.ty = cy;
+              star.starDim = 0.94;
+              star.targetLevitateZ = 0;
+              star.pose = 'sleep';
+              prism.tx = cx + 170;
+              prism.ty = cy - 10;
+              prism.targetLevitateZ = 42;
+              steerToward(cx - 44, cy, rSpd, dt);
+              spFacing.target = 1;
+              setPoseWeights(0, 0, stepElapsed > 4.8 ? 1 : 0, stepElapsed > 4.8 ? 0 : 1, 0, 0);
+            } else if (stepElapsed < 17.5) {
+              // Protagonist + Prism Sprite gather around Fallen Star and pulse warm resonance!
+              const charge01 = clamp((stepElapsed - 7.5) / 9.0, 0, 1);
+              star.starDim = lerp(0.94, 0.0, charge01);
+              star.pose = charge01 > 0.6 ? 'stand' : 'sleep';
+              star.targetLevitateZ = charge01 > 0.7 ? (charge01 - 0.7) * 120 : 0;
+              steerToward(cx - 46, cy, rSpd * 0.7, dt);
+              prism.tx = cx + 10;
+              prism.ty = cy;
+              prism.targetLevitateZ = 66;
+              prism.pose = 'bow'; // Projects warm spectrum shower onto the dimmed star!
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+              if (Math.floor(stepElapsed / 2.3) !== step._chgPulse) {
+                step._chgPulse = Math.floor(stepElapsed / 2.3);
+                spawnPopRing(star.x, star.y - 22, 42);
+              }
+            } else {
+              // Recharged Star Mote lifts off brightly & dances in orbit above both friends!
+              star.starDim = 0;
+              star.pose = 'stand';
+              prism.pose = 'stand';
+              prism.tx = cx + 58;
+              prism.ty = cy;
+              prism.targetLevitateZ = 34;
+              steerToward(cx - 52, cy, rSpd * 0.8, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              const ang = (stepElapsed - 17.5) * 1.45;
+              star.tx = cx + Math.cos(ang) * 86;
+              star.ty = cy + Math.sin(ang) * 16;
+              star.targetLevitateZ = 78 + Math.sin(ang * 2) * 14;
+              if (!step._starPop) {
+                step._starPop = true;
+                launchJump(205);
+                spawnBurstParticles(star.x, star.y - 45, 7, 85);
+              }
+            }
+          } else if (sub === 'geo_plot_droplet_red_light_green_light' && activeComps.length >= 3) {
+            const goRight = step.variant === 0;
+            const startX = width * (goRight ? 0.24 : 0.76);
+            const endX = width * (goRight ? 0.78 : 0.22);
+            if (stepElapsed < 23.0) {
+              const cycle = stepElapsed % 5.6;
+              const redLight = cycle > 3.4;
+              const progress = clamp(stepElapsed / 23.0, 0, 1);
+              const leadX = lerp(startX, endX, progress);
+              if (redLight) {
+                // Protagonist whips around! All 3 droplets freeze flat like innocent mochi pancakes!
+                vx = lerp(vx, 0, dt * 10);
+                vy = lerp(vy, 0, dt * 10);
+                spFacing.target = goRight ? -1 : 1;
+                setPoseWeights(0, 0, 0, 1, 0, 0);
+                for (let i = 0; i < activeComps.length; i++) {
+                  const c = activeComps[i];
+                  c.tx = c.x;
+                  c.ty = c.y;
+                  c.vx = 0;
+                  c.vy = 0;
+                  c.pose = 'sleep';
+                }
+              } else {
+                // Green light! Protagonist walks ahead while 3 droplets bounce-sneak closer!
+                steerToward(leadX, cy, rSpd * 0.65, dt);
+                spFacing.target = goRight ? 1 : -1;
+                setPoseWeights(0, 0, 0, 1, 0, 0);
+                for (let i = 0; i < activeComps.length; i++) {
+                  const c = activeComps[i];
+                  const behindDir = goRight ? -1 : 1;
+                  c.pose = 'stand';
+                  c.tx = clamp(worldX + behindDir * (68 + i * 48), 54, width - 54);
+                  c.ty = cy + (i - 1) * 14;
+                  if (Math.floor((stepElapsed + i * 0.4) * 1.6) !== c._rlHop && c.jumpZ <= 2) {
+                    c._rlHop = Math.floor((stepElapsed + i * 0.4) * 1.6);
+                    c.jumpVZ = 145;
+                  }
+                }
+              }
+            } else {
+              // Caught & laughing party hops together!
+              vx = lerp(vx, 0, dt * 6);
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+              for (let i = 0; i < activeComps.length; i++) {
+                activeComps[i].pose = 'stand';
+                if (Math.floor((stepElapsed + i * 0.3) * 1.4) !== activeComps[i]._endHop && activeComps[i].jumpZ <= 2) {
+                  activeComps[i]._endHop = Math.floor((stepElapsed + i * 0.3) * 1.4);
+                  activeComps[i].jumpVZ = 195;
+                }
+              }
+              if (!step._caughtJump) {
+                step._caughtJump = true;
+                launchJump(220);
+                spawnPopRing(worldX, worldY - 24, 48);
+              }
+            }
+          } else if (sub === 'geo_plot_prism_rainbow_shower' && activeComps.length >= 2) {
+            const p0 = activeComps[0];
+            const p1 = activeComps[1];
+            const sway = Math.sin(stepElapsed * 0.65) * 55;
+            p0.tx = cx - 78 + sway;
+            p0.ty = cy - 6;
+            p1.tx = cx + 78 + sway;
+            p1.ty = cy - 6;
+            const showering = stepElapsed > 5.0 && stepElapsed < 25.0;
+            p0.targetLevitateZ = showering ? 74 : 24;
+            p1.targetLevitateZ = showering ? 74 : 24;
+            p0.pose = showering ? 'bow' : 'stand';
+            p1.pose = showering ? 'bow' : 'stand';
+            const danceX = cx + Math.sin(stepElapsed * 1.25) * 92;
+            steerToward(danceX, cy, rSpd * 1.15, dt);
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+            if (showering && Math.floor(stepElapsed / 2.2) !== step._rbHop && jumpZ <= 2) {
+              step._rbHop = Math.floor(stepElapsed / 2.2);
+              launchJump(210);
+              spawnPopRing(worldX, worldY - 12, 38);
+            }
+          } else if (sub === 'geo_plot_cube_domino_nap_wake' && activeComps.length >= 4) {
+            const startLineX = cx - 95;
+            for (let i = 0; i < 4; i++) {
+              const c = activeComps[i];
+              c.tx = startLineX + i * 62;
+              c.ty = cy;
+              c.targetFacing = 1;
+              const wakeAt = 10.2 + i * 1.15;
+              if (stepElapsed < wakeAt) {
+                c.pose = 'sleep';
+              } else if (stepElapsed < wakeAt + 1.5) {
+                c.pose = 'bow'; // Domino forward lean!
+                if (!c._domHit) {
+                  c._domHit = true;
+                  c.jumpVZ = 120;
+                  spawnPopRing(c.x + 18, cy - 22, 34);
+                }
+              } else {
+                c.pose = 'stand';
+                if (stepElapsed > 16.5 && Math.floor((stepElapsed + i * 0.25) / 2.1) !== c._wHop && c.jumpZ <= 2) {
+                  c._wHop = Math.floor((stepElapsed + i * 0.25) / 2.1);
+                  c.jumpVZ = 185;
+                }
+              }
+            }
+            if (stepElapsed < 9.8) {
+              steerToward(startLineX - 52, cy, rSpd, dt);
+              spFacing.target = 1;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            } else if (stepElapsed < 11.2) {
+              steerToward(startLineX - 30, cy, rSpd * 1.2, dt);
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+              if (!step._nudge0) {
+                step._nudge0 = true;
+                launchJump(155);
+              }
+            } else {
+              steerToward(cx, cy + 18, rSpd * 0.85, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            }
+          } else if (sub === 'geo_plot_ring_gyro_ride' && activeComps[0]) {
+            const ring = activeComps[0];
+            const anc = getExcursionAnchors();
+            const inPan = anc.inPan;
+            ring.ringOpen = lerp(ring.ringOpen || 0, 0.36, dt * 4);
+            if (stepElapsed < 6.5) {
+              // Ring rolls up to pick up protagonist!
+              const pickX = inPan ? anc.homeX : (width * 0.24);
+              const pickY = inPan ? anc.homeY : cy;
+              steerToward(pickX, pickY, rSpd, dt);
+              ring.tx = pickX;
+              ring.ty = pickY;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            } else if (stepElapsed < 24.2) {
+              // Protagonist rides balanced right on top of the rolling hollow torus across the stage / across screens!
+              const u = stepElapsed <= 15.2
+                ? clamp((stepElapsed - 6.5) / 8.5, 0, 1)
+                : clamp(1 - (stepElapsed - 15.8) / 8.2, 0, 1);
+              const gx = inPan ? lerp(anc.homeX, anc.secX, u) : lerp(width * 0.22, width * 0.78, u);
+              const gy = clampSafeY(gx, inPan ? lerp(anc.homeY, anc.secY, u) : cy);
+              ring.speed = Math.max(ring.speed, rSpd * (inPan ? 1.42 : 1.12));
+              ring.tx = gx;
+              ring.ty = gy;
+              worldX = lerp(worldX, ring.x, Math.min(1, dt * 14));
+              worldY = lerp(worldY, ring.y - 0.5, Math.min(1, dt * 14));
+              vx = ring.vx;
+              vy = ring.vy;
+              spFacing.target = ring.vx >= -2 ? 1 : -1;
+              spLevitateZ.target = 58;
+              setPoseWeights(0, 0, 1, 0, 0, 0); // Arms stretched out for unicycle balance!
+            } else {
+              // Dismount flourish!
+              spLevitateZ.target = 0;
+              if (!step._dismount) {
+                step._dismount = true;
+                launchJump(230);
+                spawnPopRing(worldX, worldY - 36, 46);
+              }
+              steerToward(ring.x - 56, ring.y, rSpd, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            }
+          } else if (sub === 'geo_plot_totem_limbo_bar_duet' && activeComps.length >= 3) {
+            const tL = activeComps[0];
+            const tR = activeComps[1];
+            const drop = activeComps[2];
+            tL.tx = cx - 58; tL.ty = cy; tL.targetFacing = 1;
+            tR.tx = cx + 58; tR.ty = cy; tR.targetFacing = -1;
+            const archReady = stepElapsed > 5.5;
+            tL.pose = archReady ? 'bow' : 'stand';
+            tR.pose = archReady ? 'bow' : 'stand';
+            sceneProps.x = cx;
+            sceneProps.y = cy;
+            const wave = Math.sin(stepElapsed * 0.58);
+            const px = cx + wave * 135;
+            steerToward(px, cy + 4, rSpd * 0.9, dt);
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+            const underBar = Math.abs(worldX - cx) < 62 && archReady;
+            spJellyWide.target = underBar ? 0.72 : 0;
+            drop.tx = cx - wave * 125;
+            drop.ty = cy + 10;
+            drop.pose = (Math.abs(drop.x - cx) < 62 && archReady) ? 'bow' : 'stand';
+          } else if (sub === 'geo_plot_star_constellation_shepherd' && activeComps.length >= 3) {
+            const anc = getExcursionAnchors();
+            const inPan = anc.inPan;
+            const formDiamond = stepElapsed > 11.0 && stepElapsed < 17.5;
+            const u = formDiamond
+              ? 1.0
+              : (stepElapsed <= 11.0 ? clamp(stepElapsed / 10.5, 0, 1) : clamp(1 - (stepElapsed - 17.5) / 10.5, 0, 1));
+            const lx = inPan ? lerp(anc.homeX, anc.secX, u) : lerp(width * 0.22, width * 0.76, u);
+            const ly = clampSafeY(lx, inPan ? lerp(anc.homeY, anc.secY, u) : cy);
+            steerToward(lx, ly, formDiamond ? 8 : rSpd * (inPan ? 1.35 : 1.0), dt);
+            setPoseWeights(0, formDiamond ? 1 : 0, 0, formDiamond ? 0 : 1, 0, 0);
+            spLevitateZ.target = formDiamond ? 28 : 0;
+            for (let i = 0; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              c.speed = Math.max(c.speed, rSpd * (inPan ? 1.38 : 1.08));
+              const ang = (i / activeComps.length) * Math.PI * 2 + stepElapsed * (formDiamond ? 0.45 : 0.9);
+              const rad = formDiamond ? 88 : 56;
+              c.tx = clamp(worldX + Math.cos(ang) * rad, 46, width - 46);
+              c.ty = clampSafeY(c.tx, worldY + Math.sin(ang) * 18);
+              c.targetLevitateZ = (formDiamond ? 68 : 42) + (i % 2) * 18;
+            }
+          } else if (sub === 'geo_plot_mixed_geometry_symphony' && activeComps.length >= 6) {
+            // Conductor protagonist in front, 6 distinct geometric species fanned in an orchestra arc!
+            steerToward(cx, cy + 20, rSpd * 0.85, dt);
+            setPoseWeights(0, 0, stepElapsed > 6.0 ? 1 : 0, stepElapsed > 6.0 ? 0 : 1, 0, 0);
+            for (let i = 0; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              const frac = i / (activeComps.length - 1);
+              const ang = lerp(Math.PI * 1.12, Math.PI * 1.88, frac);
+              c.tx = cx + Math.cos(ang) * 165;
+              c.ty = clampSafeY(c.tx, cy - 8 + Math.sin(ang) * 26);
+              c.targetFacing = c.x < cx ? 1 : -1;
+              c.pose = 'stand';
+              c.ringOpen = lerp(c.ringOpen || 0, 0, dt * 4);
+            }
+            if (stepElapsed > 6.2) {
+              const soloIdx = Math.floor((stepElapsed - 6.2) * 1.35) % activeComps.length;
+              const solo = activeComps[soloIdx];
+              if (solo) {
+                if (solo.geoKind === 'prism_sprite' || solo.geoKind === 'tall_totem') solo.pose = 'bow';
+                else if (solo.geoKind === 'ring_halo') solo.ringOpen = 0.95;
+                else if (solo.geoKind === 'star_mote') solo.targetLevitateZ = 78;
+                if (soloIdx !== step._symIdx) {
+                  step._symIdx = soloIdx;
+                  if (solo.jumpZ <= 2) solo.jumpVZ = 185;
+                  spawnPopRing(solo.x, solo.y - (solo.levitateZ || 0) - 22, 36);
+                  if (soloIdx === 0 && jumpZ <= 2) launchJump(155);
+                }
+              }
+            }
+          } else if (activeComps.length >= 3) {
+            // geo_plot_droplet_stack_wobble_catch
+            const c0 = activeComps[0];
+            const c1 = activeComps[1];
+            const c2 = activeComps[2];
+            if (stepElapsed < 13.5) {
+              // 3 Mini Droplets stack into a wobbling jelly tower!
+              const wob = stepElapsed > 7.0 ? Math.sin(stepElapsed * 6.2) * ((stepElapsed - 7.0) * 3.5) : 0;
+              c0.stackParent = -1;
+              c0.tx = cx + 42 + wob;
+              c0.ty = cy;
+              c1.stackParent = stepElapsed > 5.0 ? 1 : -1;
+              c2.stackParent = stepElapsed > 6.5 ? 2 : -1;
+              steerToward(cx - 88, cy, rSpd, dt);
+              spFacing.target = 1;
+              setPoseWeights(0, 1, 0, 0, 0, 0);
+            } else if (stepElapsed < 17.2) {
+              // Top droplet pops off in a high arc — protagonist sprints to catch it on its head!
+              c2.stackParent = -1;
+              const u = clamp((stepElapsed - 13.5) / 3.4, 0, 1);
+              const catchX = cx - 54;
+              c2.tx = lerp(c0.x, catchX, u);
+              c2.ty = cy;
+              c2.targetLevitateZ = 56 + Math.sin(u * Math.PI) * 74;
+              steerToward(catchX, cy, rSpd * 1.45, dt);
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+            } else {
+              // Caught safely on protagonist's head (`c2.stackParent = 0`)! Proud twin-tower parade!
+              if (!step._caughtTop) {
+                step._caughtTop = true;
+                spawnPopRing(worldX, worldY - 62, 42);
+              }
+              c2.stackParent = 0;
+              c2.targetLevitateZ = 0;
+              const paradeX = cx + Math.sin((stepElapsed - 17.2) * 0.55) * 95;
+              steerToward(paradeX - 36, cy, rSpd * 0.78, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              c0.tx = paradeX + 46;
+              c0.ty = cy;
+              c1.stackParent = 1;
+            }
+          }
+          break;
+        }
+
+        case 'sk_plot_scene': {
+          const sub = step.subtype;
+          const tSpd = step.trotSpd || 84;
+          const cx = width * 0.5;
+          const cy = clampSafeY(cx, height * 0.78);
+
+          if (!step._init) {
+            step._init = true;
+            if (sub === 'sk_plot_cat_arch_yarn_truce') {
+              spawnCompanions(1, true, { species: 'cat', sameSide: false });
+              if (companions[0]) companions[0].noSep = true;
+              sceneProps = { kind: 'yarn_ball', x: cx - 32, y: cy, vx: 0, rot: 0, alpha: 1, items: [] };
+              inkThreadPts.length = 0;
+            } else if (sub === 'sk_plot_hedgehog_prickle_apple_gift') {
+              spawnCompanions(1, true, { species: 'hedgehog', sameSide: false });
+              if (companions[0]) {
+                companions[0].hasApple = true;
+                companions[0].noSep = true;
+              }
+            } else if (sub === 'sk_plot_bunny_hop_copycat') {
+              spawnCompanions(1, true, { species: 'bunny', sameSide: true });
+            } else if (sub === 'sk_plot_duckling_family_crossing') {
+              spawnCompanions(5, true, { species: 'duckling', miniPack: true, sameSide: worldX < cx });
+              for (let k = 0; k < companions.length; k++) companions[k].noSep = true;
+            } else if (sub === 'sk_plot_sparrow_head_perch_freeze') {
+              spawnCompanions(1, true, { species: 'bird' });
+              if (companions[0]) companions[0].noSep = true;
+            } else if (sub === 'sk_plot_turtle_race_nap_wait') {
+              spawnCompanions(1, true, { species: 'turtle', sameSide: true });
+              if (companions[0]) companions[0].noSep = true;
+            } else if (sub === 'sk_plot_cat_bezel_high_five') {
+              spawnCompanions(1, true, { species: 'cat', sameSide: step.variant !== 0 });
+              if (companions[0]) companions[0].noSep = true;
+            } else if (sub === 'sk_plot_bunny_carrot_dig_helper') {
+              spawnCompanions(1, true, { species: 'bunny', sameSide: false });
+              if (companions[0]) companions[0].noSep = true;
+              sceneProps = { kind: 'sk_carrot', x: cx + 10, y: cy, unearthed: 0, alpha: 1, items: [] };
+            } else if (sub === 'sk_plot_mixed_band_parade') {
+              spawnCompanions(6, true, {
+                speciesList: ['cat', 'bunny', 'duckling', 'hedgehog', 'bird', 'turtle'],
+                sameSide: worldX < cx
+              });
+              for (let k = 0; k < companions.length; k++) companions[k].noSep = true;
+              sceneProps = { kind: 'sk_music_notes', x: cx, y: cy, alpha: 1, items: [] };
+            } else if (sub === 'sk_plot_hedgehog_leaf_blanket') {
+              spawnCompanions(2, true, { species: 'hedgehog' });
+              for (let k = 0; k < companions.length; k++) companions[k].noSep = true;
+              sceneProps = { kind: 'sk_leaf_pile', x: cx, y: cy + 4, count: 0, alpha: 1, items: [] };
+            } else if (sub === 'sk_plot_sparrow_crumb_tiptoe') {
+              spawnCompanions(2, true, { species: 'bird' });
+              for (let k = 0; k < companions.length; k++) companions[k].noSep = true;
+              sceneProps = { kind: 'sk_crumbs', x: cx, y: cy, alpha: 1, items: [] };
+            } else {
+              // sk_plot_cat_laser_mote_chase
+              spawnCompanions(1, true, { species: 'cat' });
+              sceneProps = { kind: 'sk_laser_mote', x: cx, y: cy, alpha: 1, items: [] };
+            }
+          }
+
+          const activeComps = companions.filter(function (c) { return !c.leaving; });
+
+          if (sub === 'sk_plot_cat_arch_yarn_truce' && activeComps[0]) {
+            const cat = activeComps[0];
+            if (stepElapsed < 6.5) {
+              // Puppy trots up; cat approaches from opposite side
+              steerToward(cx - 48, cy, tSpd, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              cat.tx = cx + 52;
+              cat.ty = cy;
+              cat.pose = 'stand';
+              sceneProps.x = worldX + 22;
+              sceneProps.y = cy;
+            } else if (stepElapsed < 11.5) {
+              // Startled Cat arches its spine high (`pose = 'bow'`)! Puppy stops & cocks head politely.
+              vx = lerp(vx, 0, dt * 8);
+              vy = lerp(vy, 0, dt * 8);
+              spFacing.target = 1;
+              cat.targetFacing = -1;
+              cat.pose = 'bow';
+              setPoseWeights(0, 1, 0, 0, 0, 0);
+              spHeadCock.target = 0.65;
+            } else if (stepElapsed < 24.0) {
+              // Puppy nudges yarn ball over -> Cat un-arches, rears up batting paw (`pose = 'rear'`), and they pass yarn back & forth!
+              spHeadCock.target = 0;
+              steerToward(cx - 56, cy, tSpd * 0.7, dt);
+              cat.tx = cx + 56;
+              cat.ty = cy;
+              spFacing.target = 1;
+              cat.targetFacing = -1;
+              const passWave = Math.sin((stepElapsed - 11.5) * 1.55);
+              sceneProps.x = cx + passWave * 38;
+              sceneProps.y = cy;
+              sceneProps.rot += passWave * dt * 4.5;
+              setPoseWeights(0, 0, passWave < -0.55 ? 1 : 0, passWave < -0.55 ? 0 : 1, 0, 0);
+              cat.pose = passWave > 0.45 ? 'rear' : 'stand';
+            } else {
+              // Peaceful truce: cat and puppy sit calmly side-by-side!
+              steerToward(cx - 32, cy, tSpd * 0.6, dt);
+              cat.tx = cx + 32;
+              cat.ty = cy;
+              setPoseWeights(0, 1, 0, 0, 0, 0);
+              cat.pose = 'sit';
+              spFacing.target = 1;
+              cat.targetFacing = -1;
+            }
+          } else if (sub === 'sk_plot_hedgehog_prickle_apple_gift' && activeComps[0]) {
+            const hog = activeComps[0];
+            if (stepElapsed < 6.2) {
+              steerToward(cx - 28, cy, tSpd * 1.05, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              hog.tx = cx + 34;
+              hog.ty = cy;
+              hog.pose = 'stand';
+            } else if (stepElapsed < 11.5) {
+              // Hedgehog curls into prickly ball (`sleep`)! Puppy hops back surprised!
+              hog.pose = 'sleep';
+              hog.tx = hog.x;
+              if (!step._prickJump) {
+                step._prickJump = true;
+                launchJump(165);
+                spawnPopRing(hog.x - 12, cy - 12, 28);
+              }
+              steerToward(cx - 82, cy, tSpd, dt);
+              spFacing.target = 1;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              spHeadCock.target = -0.55;
+            } else if (stepElapsed < 17.0) {
+              // Puppy lies down flat & gentle (`sploot`) so hedgehog feels safe to uncurl!
+              vx = lerp(vx, 0, dt * 8);
+              spFacing.target = 1;
+              setPoseWeights(1, 0, 0, 0, 0, 0);
+              spSploot.target = 1;
+              spHeadCock.target = 0;
+              if (stepElapsed > 14.0) {
+                hog.pose = 'stand';
+                hog.tx = cx - 26;
+                hog.ty = cy;
+                hog.targetFacing = -1;
+              }
+            } else {
+              // Hedgehog gifts its mini back-apple to puppy!
+              spSploot.target = 0;
+              if (!step._appleGifted) {
+                step._appleGifted = true;
+                hog.hasApple = false;
+                sceneProps = { kind: 'sk_mini_apple', x: cx - 50, y: cy, alpha: 1, items: [] };
+                spawnPopRing(cx - 50, cy - 8, 26);
+              }
+              hog.tx = cx - 18;
+              hog.ty = cy;
+              hog.pose = 'sit';
+              hog.targetFacing = -1;
+              setPoseWeights(0, 0, stepElapsed < 21.5 ? 1 : 0, 0, 0, 0);
+              if (stepElapsed >= 21.5) setPoseWeights(0, 1, 0, 0, 0, 0);
+              spFacing.target = 1;
+            }
+          } else if (sub === 'sk_plot_bunny_hop_copycat' && activeComps[0]) {
+            const bun = activeComps[0];
+            if (stepElapsed < 10.0) {
+              // Bunny demonstrates 3 crisp high bounds across stage while puppy watches admiringly!
+              steerToward(width * 0.28, cy, tSpd * 0.85, dt);
+              if (Math.hypot(worldX - width * 0.28, worldY - cy) < 22) {
+                setPoseWeights(0, 1, 0, 0, 0, 0);
+                spFacing.target = 1;
+                spHeadCock.target = 0.55;
+              } else {
+                setPoseWeights(0, 0, 0, 1, 0, 0);
+              }
+              bun.tx = lerp(width * 0.34, width * 0.74, clamp(stepElapsed / 9.2, 0, 1));
+              bun.ty = cy;
+            } else if (stepElapsed < 18.8) {
+              // Puppy copies the bunny's big bouncy hops — and tumbles into a goofy belly-roll on hop 3!
+              spHeadCock.target = 0;
+              bun.tx = width * 0.74;
+              bun.ty = cy;
+              bun.targetFacing = -1;
+              bun.pose = 'sit';
+              const u = clamp((stepElapsed - 10.0) / 8.0, 0, 1);
+              steerToward(lerp(width * 0.28, width * 0.64, u), cy, tSpd * 1.18, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              const hopIdx = Math.floor((stepElapsed - 10.0) / 2.4);
+              if (hopIdx !== step._cpHop && hopIdx < 3 && jumpZ <= 2) {
+                step._cpHop = hopIdx;
+                launchJump(195 + hopIdx * 20);
+              }
+            } else if (stepElapsed < 23.2) {
+              // Goofy belly roll tumble! Bunny hops right over to check on puppy!
+              vx = lerp(vx, 0, dt * 8);
+              setPoseWeights(0, 0, 0, 0, 0, 1);
+              bun.pose = 'stand';
+              bun.tx = worldX + 46;
+              bun.ty = cy;
+              bun.targetFacing = -1;
+              bun.headCock = 0.55;
+            } else {
+              // Both bounce happily side-by-side!
+              bun.headCock = 0;
+              steerToward(cx - 24, cy, tSpd * 0.9, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              bun.tx = worldX + 48;
+              bun.ty = cy + 6;
+              if (Math.floor(stepElapsed / 2.1) !== step._duoHop && jumpZ <= 2) {
+                step._duoHop = Math.floor(stepElapsed / 2.1);
+                launchJump(170);
+                if (bun.jumpZ <= 2) bun.jumpVZ = 175;
+              }
+            }
+          } else if (sub === 'sk_plot_duckling_family_crossing' && activeComps.length >= 4) {
+            const anc = getExcursionAnchors();
+            const inPan = anc.inPan;
+            const lostAct = stepElapsed > 11.0 && stepElapsed < 17.5;
+            const lastDuck = activeComps[activeComps.length - 1];
+            if (!lostAct) {
+              const u = stepElapsed <= 11.0
+                ? clamp(stepElapsed / 10.5, 0, 1)
+                : clamp(1 - (stepElapsed - 17.5) / 11.5, 0, 1);
+              const lx = inPan ? lerp(anc.homeX, anc.secX, u) : lerp(width * 0.20, width * 0.80, u);
+              const ly = clampSafeY(lx, inPan ? lerp(anc.homeY, anc.secY, u) : cy);
+              steerToward(lx, ly, tSpd * (inPan ? 1.32 : 0.92), dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              const behind = spFacing.target >= 0 ? -1 : 1;
+              for (let i = 0; i < activeComps.length; i++) {
+                const d = activeComps[i];
+                d.pose = 'stand';
+                d.speed = Math.max(d.speed, tSpd * (inPan ? 1.36 : 0.98));
+                d.tx = clamp(worldX + behind * (42 + i * 32), 36, width - 36);
+                d.ty = clampSafeY(d.tx, worldY + Math.sin(stepElapsed * 3 + i) * 4);
+              }
+            } else {
+              // Last duckling sits down distracted! Puppy trots back and play-bows gently to encourage it!
+              lastDuck.pose = stepElapsed < 15.5 ? 'sit' : 'stand';
+              lastDuck.tx = lastDuck.x;
+              for (let i = 0; i < activeComps.length - 1; i++) {
+                activeComps[i].pose = 'sit';
+                activeComps[i].tx = activeComps[i].x;
+                activeComps[i].targetFacing = lastDuck.x >= activeComps[i].x ? 1 : -1;
+              }
+              steerToward(lastDuck.x - (lastDuck.x > cx ? -36 : 36), lastDuck.y, tSpd * 1.05, dt);
+              spFacing.target = lastDuck.x >= worldX ? 1 : -1;
+              const arrived = Math.abs(worldX - lastDuck.x) < 52;
+              setPoseWeights(0, 0, arrived ? 1 : 0, arrived ? 0 : 1, 0, 0);
+              if (stepElapsed > 15.5 && !step._peepHop && lastDuck.jumpZ <= 2) {
+                step._peepHop = true;
+                lastDuck.jumpVZ = 145;
+                spawnPopRing(lastDuck.x, lastDuck.y - 16, 24);
+              }
+            }
+          } else if (sub === 'sk_plot_sparrow_head_perch_freeze' && activeComps[0]) {
+            const bird = activeComps[0];
+            if (stepElapsed < 7.0) {
+              steerToward(cx, cy, tSpd * 0.85, dt);
+              setPoseWeights(0, 1, 0, 0, 0, 0);
+              bird.tx = cx + 62;
+              bird.ty = cy;
+              bird.targetLevitateZ = 0;
+            } else if (stepElapsed < 22.5) {
+              // Chubby Sparrow flutters right onto Puppy's head! Puppy freezes stiff & glances up cross-eyed!
+              if (stepElapsed < 14.0) {
+                vx = lerp(vx, 0, dt * 10);
+                vy = lerp(vy, 0, dt * 10);
+                setPoseWeights(0, 1, 0, 0, 0, 0);
+              } else {
+                // Ultra-careful slow tiptoe balancing the bird on its head!
+                steerToward(cx + (step.variant === 0 ? 75 : -75), cy, tSpd * 0.28, dt);
+                setPoseWeights(0, 0, 0, 1, 0, 0);
+              }
+              spHeadPitch.target = -0.38;
+              const headX = worldX + (spFacing.target >= 0 ? 1 : -1) * (stepElapsed < 14.0 ? 8 : 16);
+              bird.x = lerp(bird.x, headX, Math.min(1, dt * 12));
+              bird.y = lerp(bird.y, worldY - 0.5, Math.min(1, dt * 12));
+              bird.tx = headX;
+              bird.ty = worldY - 0.5;
+              bird.targetLevitateZ = stepElapsed < 14.0 ? 45 : 41;
+              bird.pose = 'sit';
+              bird.targetFacing = spFacing.target;
+            } else {
+              // Sparrow flutters down beside puppy with a happy hop!
+              spHeadPitch.target = 0.15;
+              bird.targetLevitateZ = 0;
+              bird.pose = 'stand';
+              bird.tx = worldX + spFacing.target * 44;
+              bird.ty = worldY;
+              bird.targetFacing = -spFacing.target;
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+            }
+          } else if (sub === 'sk_plot_turtle_race_nap_wait' && activeComps[0]) {
+            const turt = activeComps[0];
+            const goRight = step.variant === 0;
+            const sX = width * (goRight ? 0.20 : 0.80);
+            const eX = width * (goRight ? 0.80 : 0.20);
+            if (stepElapsed < 4.5) {
+              // Line up at starting line!
+              steerToward(sX, cy - 8, tSpd, dt);
+              turt.tx = sX;
+              turt.ty = cy + 12;
+              turt.targetFacing = goRight ? 1 : -1;
+              spFacing.target = goRight ? 1 : -1;
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+            } else if (stepElapsed < 11.5) {
+              // Puppy sprints far ahead while slow Turtle plods along steadily!
+              turt.tx = eX;
+              turt.ty = cy + 12;
+              steerToward(lerp(sX, eX, 0.76), cy - 8, tSpd * 1.45, dt);
+              if (Math.abs(worldX - lerp(sX, eX, 0.76)) < 24) {
+                setPoseWeights(0, 1, 0, 0, 0, 0);
+                spFacing.target = goRight ? -1 : 1; // Looks back at slow friend!
+                spHeadCock.target = 0.55;
+              } else {
+                setPoseWeights(0, 0, 0, 1, 0, 0);
+              }
+            } else if (stepElapsed < 17.5) {
+              // Puppy trots all the way back to accompany its slow turtle friend!
+              spHeadCock.target = 0;
+              turt.tx = eX;
+              steerToward(turt.x - (goRight ? 24 : -24), cy - 8, tSpd * 1.15, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            } else {
+              // Patiently walks step-by-step right beside the slow turtle!
+              turt.tx = eX;
+              steerToward(turt.x + (goRight ? 12 : -12), cy - 8, tSpd * 0.36, dt);
+              spFacing.target = goRight ? 1 : -1;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            }
+          } else if (sub === 'sk_plot_cat_bezel_high_five' && activeComps[0]) {
+            const cat = activeComps[0];
+            const meetX = step.variant === 0 ? width * 0.68 : width * 0.32;
+            if (stepElapsed < 7.8) {
+              steerToward(meetX - 24, cy, tSpd, dt);
+              cat.tx = meetX + 24;
+              cat.ty = cy;
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              cat.pose = 'sit';
+            } else if (stepElapsed < 22.5) {
+              // Both rear up on hind legs and play rhythmic pat-a-cake / high-five!
+              steerToward(meetX - 20, cy, tSpd * 0.6, dt);
+              cat.tx = meetX + 20;
+              cat.ty = cy;
+              spFacing.target = 1;
+              cat.targetFacing = -1;
+              setPoseWeights(0, 0, 0, 0, 1, 0);
+              cat.pose = 'rear';
+              const clapBeat = Math.floor((stepElapsed - 7.8) / 2.2);
+              if (clapBeat !== step._clapBeat) {
+                step._clapBeat = clapBeat;
+                spawnPopRing(meetX, cy - 34, 24);
+              }
+            } else {
+              setPoseWeights(0, 1, 0, 0, 0, 0);
+              cat.pose = 'sit';
+              spFacing.target = 1;
+              cat.targetFacing = -1;
+            }
+          } else if (sub === 'sk_plot_bunny_carrot_dig_helper' && activeComps[0]) {
+            const bun = activeComps[0];
+            const moundX = cx + 10;
+            sceneProps.x = moundX;
+            sceneProps.y = cy;
+            if (stepElapsed < 9.2) {
+              // Bunny hops & tugs beside stubborn buried sprout while puppy approaches
+              bun.tx = moundX + 28;
+              bun.ty = cy;
+              bun.targetFacing = -1;
+              if (Math.floor(stepElapsed / 2.0) !== step._bTry && bun.jumpZ <= 2) {
+                step._bTry = Math.floor(stepElapsed / 2.0);
+                bun.jumpVZ = 135;
+              }
+              steerToward(moundX - 95, cy, tSpd * 0.85, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            } else if (stepElapsed < 18.8) {
+              // Puppy steps in & digs eagerly with front paws!
+              steerToward(moundX - 24, cy, tSpd, dt);
+              spFacing.target = 1;
+              bun.tx = moundX + 36;
+              bun.pose = 'sit';
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+              sceneProps.unearthed = clamp((stepElapsed - 11.0) / 7.2, 0, 1);
+              if (Math.floor(stepElapsed * 3.2) !== step._digSp) {
+                step._digSp = Math.floor(stepElapsed * 3.2);
+                spawnBurstParticles(moundX - 4, cy - 3, 2, 46);
+              }
+            } else {
+              // Unearthed! Bunny does joyful binky leaps around the crisp carrot!
+              sceneProps.unearthed = 1;
+              if (!step._carrotPop) {
+                step._carrotPop = true;
+                spawnPopRing(moundX, cy - 12, 34);
+                launchJump(175);
+              }
+              setPoseWeights(0, 1, 0, 0, 0, 0);
+              bun.pose = 'stand';
+              bun.tx = moundX + 26;
+              if (Math.floor(stepElapsed / 1.9) !== step._bBinky && bun.jumpZ <= 2) {
+                step._bBinky = Math.floor(stepElapsed / 1.9);
+                bun.jumpVZ = 195;
+              }
+            }
+          } else if (sub === 'sk_plot_mixed_band_parade' && activeComps.length >= 5) {
+            const anc = getExcursionAnchors();
+            const inPan = anc.inPan;
+            const salute = stepElapsed > 12.0 && stepElapsed < 16.0;
+            const u = salute
+              ? (inPan ? 1.0 : 0.5)
+              : (stepElapsed <= 12.0
+                  ? clamp(stepElapsed / 11.5, 0, 1) * (inPan ? 1.0 : 0.5)
+                  : (inPan ? clamp(1 - (stepElapsed - 16.0) / 12.5, 0, 1) : (0.5 + clamp((stepElapsed - 16.0) / 12.5, 0, 1) * 0.5)));
+            const lx = inPan ? lerp(anc.homeX, anc.secX, u) : lerp(width * 0.18, width * 0.84, u);
+            const ly = clampSafeY(lx, inPan ? lerp(anc.homeY, anc.secY, u) : cy);
+            steerToward(lx, ly, salute ? 6 : tSpd * (inPan ? 1.32 : 0.92), dt);
+            setPoseWeights(0, 0, salute ? 1 : 0, salute ? 0 : 1, 0, 0);
+            const behind = spFacing.target >= 0 ? -1 : 1;
+            for (let i = 0; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              c.speed = Math.max(c.speed, tSpd * (inPan ? 1.38 : 1.02));
+              c.tx = clamp(worldX + behind * (46 + i * 42), 36, width - 36);
+              c.ty = clampSafeY(c.tx, worldY + ((i % 2) * 10 - 5));
+              c.pose = salute ? 'bow' : 'stand';
+            }
+            if (Math.floor(stepElapsed * 1.2) !== step._bandNote && sceneProps.items) {
+              step._bandNote = Math.floor(stepElapsed * 1.2);
+              sceneProps.items.push({ x: worldX, y: worldY - 38, alpha: 0.9 });
+              if (sceneProps.items.length > 6) sceneProps.items.shift();
+            }
+            if (sceneProps.items) {
+              for (let i = 0; i < sceneProps.items.length; i++) {
+                sceneProps.items[i].y -= dt * 18;
+                sceneProps.items[i].alpha -= dt * 0.35;
+              }
+            }
+          } else if (sub === 'sk_plot_hedgehog_leaf_blanket' && activeComps.length >= 2) {
+            const h0 = activeComps[0];
+            const h1 = activeComps[1];
+            sceneProps.x = cx;
+            sceneProps.y = cy + 5;
+            if (stepElapsed < 23.5) {
+              // Puppy curls up fast asleep while 2 kind hedgehogs bustle in pushing autumn leaves around it!
+              steerToward(cx, cy, tSpd * 0.8, dt);
+              if (Math.hypot(worldX - cx, worldY - cy) < 18) {
+                setPoseWeights(1, 0, 0, 0, 0, 0);
+              } else {
+                setPoseWeights(0, 0, 0, 1, 0, 0);
+              }
+              if (stepElapsed < 18.5) {
+                const shuttle = Math.abs(Math.sin(stepElapsed * 0.65));
+                h0.tx = lerp(cx - 115, cx - 28, shuttle);
+                h0.ty = cy + 4;
+                h1.tx = lerp(cx + 115, cx + 28, shuttle);
+                h1.ty = cy + 4;
+                h0.pose = 'stand';
+                h1.pose = 'stand';
+                sceneProps.count = Math.min(4, Math.floor(stepElapsed / 4.0));
+              } else {
+                // Both hedgehogs curl up cozily beside sleeping puppy!
+                sceneProps.count = 4;
+                h0.tx = cx - 34; h0.ty = cy + 6; h0.pose = 'sleep';
+                h1.tx = cx + 34; h1.ty = cy + 6; h1.pose = 'sleep';
+              }
+            } else {
+              // Puppy wakes with a warm yawn & discovers its leaf blanket and hedgehog friends!
+              setPoseWeights(0, 1, 0, 0, 0, 0);
+              spYawn.target = stepElapsed < 26.0 ? 0.75 : 0;
+              h0.pose = 'stand';
+              h1.pose = 'stand';
+              h0.targetFacing = 1;
+              h1.targetFacing = -1;
+            }
+          } else if (sub === 'sk_plot_sparrow_crumb_tiptoe' && activeComps.length >= 2) {
+            const b0 = activeComps[0];
+            const b1 = activeComps[1];
+            sceneProps.x = cx;
+            sceneProps.y = cy;
+            b0.tx = cx - 16; b0.ty = cy; b0.targetFacing = 1;
+            b1.tx = cx + 16; b1.ty = cy + 4; b1.targetFacing = -1;
+            b0.pose = Math.sin(stepElapsed * 5.2) > 0.2 ? 'bow' : 'stand';
+            b1.pose = Math.cos(stepElapsed * 4.8) > 0.2 ? 'bow' : 'stand';
+            if (stepElapsed < 6.8) {
+              steerToward(cx - 125, cy, tSpd * 0.85, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            } else if (stepElapsed < 19.5) {
+              // Puppy notices birds eating & tiptoes politely in a wide quiet arc so it doesn't disturb them!
+              const u = clamp((stepElapsed - 6.8) / 12.2, 0, 1);
+              const arcX = lerp(cx - 125, cx + 135, u);
+              const arcY = clampSafeY(arcX, cy - Math.sin(u * Math.PI) * 34);
+              steerToward(arcX, arcY, tSpd * 0.38, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              spHeadCock.target = 0.42;
+            } else {
+              // Sits quietly at a respectful distance watching the sparrows peck!
+              vx = lerp(vx, 0, dt * 8);
+              vy = lerp(vy, 0, dt * 8);
+              spFacing.target = -1;
+              setPoseWeights(0, 1, 0, 0, 0, 0);
+              spHeadCock.target = Math.sin(stepElapsed * 1.4) * 0.45;
+            }
+          } else if (activeComps[0]) {
+            // sk_plot_cat_laser_mote_chase
+            const cat = activeComps[0];
+            if (stepElapsed < 23.2) {
+              sceneProps.alpha = 1;
+              const moteX = cx + Math.sin(stepElapsed * 1.95) * 165 + Math.cos(stepElapsed * 3.1) * 42;
+              const moteY = clampSafeY(moteX, cy + Math.sin(stepElapsed * 2.6) * 20);
+              sceneProps.x = moteX;
+              sceneProps.y = moteY;
+              steerToward(moteX - 24, moteY, tSpd * 1.38, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+              cat.speed = Math.max(cat.speed, tSpd * 1.44);
+              cat.tx = moteX + 24;
+              cat.ty = moteY + 6;
+              cat.pose = 'stand';
+              const pounceSlot = Math.floor(stepElapsed / 2.8);
+              if (pounceSlot !== step._motePounce) {
+                step._motePounce = pounceSlot;
+                if (pounceSlot % 2 === 0 && jumpZ <= 2) launchJump(175);
+                else if (cat.jumpZ <= 2) cat.jumpVZ = 185;
+              }
+            } else {
+              // Light mote vanishes! Cat and puppy stop nose-to-nose tilting heads in mutual confusion!
+              sceneProps.alpha = 0;
+              steerToward(cx - 28, cy, tSpd * 0.7, dt);
+              cat.tx = cx + 28;
+              cat.ty = cy;
+              spFacing.target = 1;
+              cat.targetFacing = -1;
+              setPoseWeights(0, 1, 0, 0, 0, 0);
+              cat.pose = 'sit';
+              const tilt = Math.sin(stepElapsed * 2.2) >= 0 ? 0.65 : -0.65;
+              spHeadCock.target = tilt;
+              cat.headCock = -tilt;
+            }
+          }
+          break;
+        }
+
         case 'social_farewell': {
           if (!step._dismissed) {
             step._dismissed = true;
             dismissCompanionsGracefully();
           }
+          spLevitateZ.target = 0;
+          spJellyWide.target = 0;
+          spSploot.target = 0;
+          spScaleBoost.target = 1.0;
           vx = lerp(vx, 0, dt * 7);
           vy = lerp(vy, 0, dt * 7);
           setPoseWeights(0, 1, 0, 0, 0, 0);
@@ -3591,7 +4595,7 @@
           }
 
           // Gentle Boids Separation so companions never pile into a messy overlap!
-          if (!c.leaving && c.x > 30 && c.x < width - 30) {
+          if (!c.leaving && !c.noSep && c.x > 30 && c.x < width - 30) {
             let sepX = 0, sepY = 0;
             const minSep = 86 * (c.scale || 0.9);
             const pdx = c.x - worldX, pdy = (c.y - worldY) * 1.6;
@@ -3620,6 +4624,16 @@
           c.x += c.vx * dt;
           c.y = c.leaving ? (c.y + c.vy * dt) : clampSafeY(c.x, c.y + c.vy * dt);
           c.stride += cs * dt * 0.14;
+          c.rollAngle = (c.rollAngle || 0) + c.vx * dt * 0.055;
+
+          // Species-authentic natural locomotion gaits!
+          if (c.species === 'bunny' && cs > 18 && c.jumpZ <= 1.5 && c.pose !== 'sleep') {
+            c.jumpVZ = 148;
+          } else if (c.species === 'bird' && cs > 16 && c.jumpZ <= 1.5 && c.pose !== 'sleep') {
+            c.jumpVZ = 112;
+          } else if (c.geoKind === 'cube_hopper' && cs > 24 && c.jumpZ <= 1.5 && c.pose !== 'sleep') {
+            c.jumpVZ = 118;
+          }
         }
 
         c.facing = lerp(c.facing, c.targetFacing, Math.min(1, dt * 10));
@@ -4465,6 +5479,86 @@
         ctx.arc(-1, -3, 5.2, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
         ctx.restore();
+      } else if (pk === 'sk_mini_apple') {
+        ctx.save();
+        ctx.translate(sceneProps.x, sceneProps.y - 5);
+        ctx.fillStyle = accentCol;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.6, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, -5.6); ctx.quadraticCurveTo(2, -9, 4, -8);
+        ctx.stroke();
+        ctx.restore();
+      } else if (pk === 'sk_carrot') {
+        const u = clamp(sceneProps.unearthed || 0, 0, 1);
+        ctx.save();
+        ctx.translate(sceneProps.x, sceneProps.y + 2);
+        ctx.strokeStyle = strokeCol;
+        ctx.fillStyle = accentCol;
+        ctx.lineWidth = 2.0;
+        // Dirt mound rim
+        ctx.beginPath();
+        ctx.moveTo(-14, 0); ctx.quadraticCurveTo(0, -7, 14, 0);
+        ctx.stroke();
+        if (u > 0.15) {
+          const lift = u * 13;
+          ctx.beginPath();
+          ctx.moveTo(-4.5, -lift); ctx.lineTo(4.5, -lift); ctx.lineTo(0, 2 - lift * 0.25);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        }
+        // Minimalist 2-stroke sprout leaves on top
+        const topY = -3 - u * 13;
+        ctx.beginPath();
+        ctx.moveTo(0, topY); ctx.quadraticCurveTo(-5, topY - 7, -8, topY - 4);
+        ctx.moveTo(0, topY); ctx.quadraticCurveTo(5, topY - 8, 8, topY - 4);
+        ctx.stroke();
+        ctx.restore();
+      } else if (pk === 'sk_leaf_pile' && (sceneProps.count || 0) > 0) {
+        ctx.save();
+        ctx.strokeStyle = strokeCol;
+        ctx.fillStyle = accentCol;
+        ctx.lineWidth = 1.8;
+        const offsets = [[-16, 1, -0.3], [15, 2, 0.35], [-6, 4, 0.15], [7, 3, -0.22]];
+        for (let i = 0; i < Math.min(offsets.length, sceneProps.count); i++) {
+          const o = offsets[i];
+          ctx.save();
+          ctx.translate(sceneProps.x + o[0], sceneProps.y + o[1]);
+          ctx.rotate(o[2]);
+          ctx.globalAlpha = 0.45;
+          ctx.beginPath();
+          ctx.moveTo(-7, 0); ctx.quadraticCurveTo(0, -5, 7, 0); ctx.quadraticCurveTo(0, 5, -7, 0);
+          ctx.fill();
+          ctx.globalAlpha = 0.88;
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      } else if (pk === 'sk_crumbs') {
+        ctx.save();
+        ctx.fillStyle = strokeCol;
+        ctx.globalAlpha = 0.65;
+        [[-7, 1], [-2, 3], [3, 0], [7, 2], [0, -1]].forEach(function (pt) {
+          ctx.beginPath();
+          ctx.arc(sceneProps.x + pt[0], sceneProps.y + pt[1], 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      } else if (pk === 'sk_laser_mote' && (sceneProps.alpha || 0) > 0.05) {
+        ctx.save();
+        ctx.fillStyle = accentCol;
+        ctx.globalAlpha = 0.36;
+        ctx.beginPath();
+        ctx.arc(sceneProps.x, sceneProps.y - 2, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.95;
+        ctx.beginPath();
+        ctx.arc(sceneProps.x, sceneProps.y - 2, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       } else if (pk === 'sk_vignette_prop') {
         ctx.save();
         ctx.strokeStyle = strokeCol;
@@ -4535,7 +5629,366 @@
     // =========================================================================
     // Unified Articulated Renderer 1: Minimalist Single-Stroke Ink Puppies (`简笔画` + 5 Breeds & 6 Ink Accessories!)
     // =========================================================================
+    // =========================================================================
+    // Multi-Species Minimalist Single-Stroke Animal Friends (`cat`, `bunny`, `duckling`, `hedgehog`, `bird`, `turtle`)
+    // =========================================================================
+    function drawSketchAnimalCompanion(actor, tSec, dark, blinking) {
+      const strokeCol = dark ? '#E4DFD3' : '#35332F';
+      const paperCol = dark ? '#3B4046' : '#E8E4DB';
+      const accentCol = dark ? '#D4886A' : '#BF7658';
+      const species = actor.species;
+
+      const sSleep = actor.sSleep || 0;
+      const sSit = actor.sSit || 0;
+      const sBow = actor.sBow || 0;
+      const sStand = actor.sStand || 0;
+      const sRear = actor.sRear || 0;
+
+      const breath = 0.5 + 0.5 * Math.sin(tSec * 1.2 + (actor.phaseOffset || 0));
+      const speed = actor.speedVal || 0;
+      const aJumpZ = (actor.jumpZ || 0) + (actor.levitateZ || 0);
+      const aStride = actor.stride || 0;
+      const walkAmp = clamp(speed / 45, 0, 1.2) * Math.max(0.2, sStand);
+
+      const viewportScale = clamp(refScreenW / 1120, 1.06, 1.40) * (actor.scaleMult || 1);
+      const depthScale = lerp(0.92, 1.08, clamp((actor.y - height * 0.66) / (height * 0.24), 0, 1)) * viewportScale;
+      const rawFace = actor.facing;
+      const faceSign = rawFace >= 0 ? 1 : -1;
+      const faceFlip = Math.abs(rawFace) < 0.20 ? faceSign * 0.20 : rawFace;
+      const closedEye = sSleep > 0.55 || blinking;
+
+      ctx.save();
+      ctx.translate(actor.x, actor.y);
+      ctx.scale(faceFlip * depthScale, depthScale);
+
+      // Quiet ground whisper shadow
+      const shadowScale = clamp(1 - aJumpZ / 140, 0.35, 1);
+      ctx.strokeStyle = strokeCol;
+      ctx.globalAlpha = 0.14 * shadowScale;
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-26 * shadowScale, 1.5);
+      ctx.quadraticCurveTo(0, 2.6, 26 * shadowScale, 1.5);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      ctx.translate(0, -aJumpZ / depthScale);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = strokeCol;
+      ctx.fillStyle = paperCol;
+      ctx.lineWidth = 2.65;
+
+      if (species === 'cat') {
+        // 1. Minimalist Ink Cat: Vertical S-hook tail, pointed ears, 2 whiskers, and classic high arch-back on `bow`!
+        const tailSway = Math.sin(tSec * 2.1 + (actor.phaseOffset || 0)) * 5.2;
+        const arch = sBow * 13;
+        const hipX = sSit > 0.5 ? -9 : -16;
+        const hipY = sSleep > 0.5 ? -7 : (sSit > 0.5 ? -8 : -20);
+        const shX = sSit > 0.5 ? 5 : 13;
+        const shY = sSleep > 0.5 ? -8 : (sSit > 0.5 ? -27 : -20);
+
+        // S-hook feline tail
+        ctx.beginPath();
+        ctx.moveTo(hipX - 4, hipY + 3);
+        ctx.bezierCurveTo(hipX - 18, hipY - 10, hipX - 8 + tailSway, hipY - 30 - arch * 0.4, hipX - 15 + tailSway, hipY - 34 - arch * 0.4);
+        ctx.stroke();
+
+        // Slender cat legs
+        if (sSleep < 0.6) {
+          const st = Math.sin(aStride) * 6.5 * walkAmp;
+          ctx.beginPath();
+          if (sSit > 0.5) {
+            ctx.moveTo(hipX + 1, hipY + 4); ctx.quadraticCurveTo(hipX + 10, 0, hipX + 13, 0);
+            ctx.moveTo(shX + 2, shY + 5); ctx.lineTo(shX + 4, 0);
+          } else {
+            ctx.moveTo(hipX + 3, hipY + 3); ctx.lineTo(hipX + 3 - st, 0);
+            ctx.moveTo(hipX - 1, hipY + 3); ctx.lineTo(hipX - 1 + st, 0);
+            ctx.moveTo(shX - 1, shY + 3); ctx.lineTo(shX - 1 + st, 0);
+            if (sRear > 0.3) {
+              const bat = Math.sin(tSec * 7.5) * 5;
+              ctx.moveTo(shX + 3, shY + 2); ctx.lineTo(shX + 15, shY - 6 + bat);
+            } else {
+              ctx.moveTo(shX + 3, shY + 3); ctx.lineTo(shX + 3 - st, 0);
+            }
+          }
+          ctx.stroke();
+        }
+
+        // Lithe cat torso (arches dramatically high when `sBow > 0.3`!)
+        ctx.beginPath();
+        ctx.moveTo(hipX - 6, hipY + 4);
+        ctx.quadraticCurveTo(lerp(hipX, shX, 0.5), (sSleep > 0.5 ? -23 : (sSit > 0.5 ? -21 : -25 - arch)) - breath * 1.5, shX + 6, shY - 2);
+        const belly = sSleep > 0.5 ? 0 : (sSit > 0.5 ? -1 : -11 - arch * 0.35);
+        ctx.quadraticCurveTo(shX + 7, belly, lerp(hipX, shX, 0.5), belly);
+        ctx.quadraticCurveTo(hipX - 7, belly, hipX - 6, hipY + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Cat Head + Twin Pointed Ears + Whiskers
+        const hx = shX + (sSleep > 0.5 ? 7 : (sSit > 0.5 ? 4 : 9));
+        const hy = shY + (sSleep > 0.5 ? -3 : -12);
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.rotate((actor.headPitch || 0) * 0.25 + (actor.headCock || 0) * 0.22);
+        const cr = 12.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, cr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Back & front pointed cat ears
+        [[-8, -7, -11, -19, -1, -11], [1, -11, 7, -20, 10, -7]].forEach(function (e) {
+          ctx.beginPath();
+          ctx.moveTo(e[0], e[1]); ctx.lineTo(e[2], e[3]); ctx.lineTo(e[4], e[5]);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        });
+        if (closedEye) {
+          ctx.lineWidth = 1.9;
+          ctx.beginPath(); ctx.arc(4.8, -1.2, 2.5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+        } else {
+          ctx.fillStyle = strokeCol;
+          ctx.beginPath(); ctx.arc(5.2, -1.5, 1.85, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = accentCol;
+        ctx.globalAlpha = 0.34;
+        ctx.beginPath(); ctx.arc(4.8, 4.0, 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+        // 2 crisp cat whiskers
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(9.5, 1.5); ctx.lineTo(17.5, 0.2);
+        ctx.moveTo(9.2, 3.8); ctx.lineTo(17.0, 4.8);
+        ctx.stroke();
+        ctx.restore();
+      } else if (species === 'bunny') {
+        // 2. Minimalist Long-Eared Bunny: Cotton puff tail, plump round body, long inertia-swept ears!
+        const earLag = clamp(aJumpZ / 36, 0, 1) * (-0.44) - ambientWindX * faceSign * 0.18;
+        // Fluffy cotton ball tail
+        ctx.beginPath();
+        ctx.arc(-17, -7, 4.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Hind flat bunny foot & petite front paw
+        if (sSleep < 0.6) {
+          ctx.beginPath();
+          ctx.moveTo(-12, -1); ctx.lineTo(-2, 0);
+          ctx.moveTo(9, -8); ctx.lineTo(11 + (aJumpZ > 3 ? 4 : 0), aJumpZ > 3 ? -3 : 0);
+          ctx.stroke();
+        }
+
+        // Plump mochi bunny body
+        ctx.beginPath();
+        ctx.ellipse(-2, -11 - breath * 1.1, 14.5, 10.8, -0.12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Head & twin long bunny ears
+        ctx.save();
+        ctx.translate(11, -22 - breath * 1.0);
+        ctx.rotate((actor.headCock || 0) * 0.2);
+        // Back ear (slightly tilted)
+        ctx.save();
+        ctx.rotate(-0.22 + earLag);
+        ctx.beginPath();
+        ctx.ellipse(-2, -17, 3.3, 10.5, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+        // Round head
+        ctx.beginPath();
+        ctx.arc(0, 0, 10.8, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        // Front upright ear
+        ctx.save();
+        ctx.rotate(0.08 + earLag);
+        ctx.beginPath();
+        ctx.ellipse(1, -18, 3.5, 11.2, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.restore();
+
+        if (closedEye) {
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.arc(4.5, -1.2, 2.3, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+        } else {
+          ctx.fillStyle = strokeCol;
+          ctx.beginPath(); ctx.arc(4.8, -1.5, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = accentCol;
+        ctx.beginPath(); ctx.arc(10.5, 1.0, 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.34;
+        ctx.beginPath(); ctx.arc(4.8, 3.6, 2.3, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (species === 'duckling') {
+        // 3. Minimalist Waddling Duckling: Upturned tail teardrop body, warm flat bill, cute top tuft!
+        const waddleRot = Math.sin(aStride * 1.35) * 0.09 * walkAmp;
+        ctx.rotate(waddleRot);
+        if (sSleep < 0.6) {
+          const st = Math.sin(aStride * 1.35) * 4.5 * walkAmp;
+          ctx.strokeStyle = accentCol;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-2 + st, -4); ctx.lineTo(-2 + st, 0); ctx.lineTo(2 + st, 0);
+          ctx.moveTo(3 - st, -4); ctx.lineTo(3 - st, 0); ctx.lineTo(7 - st, 0);
+          ctx.stroke();
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 2.55;
+        }
+        // Upturned duckling body
+        ctx.beginPath();
+        ctx.moveTo(-15, -15);
+        ctx.quadraticCurveTo(-2, -16, 10, -14);
+        ctx.quadraticCurveTo(14, -4, 0, -4);
+        ctx.quadraticCurveTo(-13, -4, -15, -15);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Little flapping side wing
+        const flapY = (aJumpZ > 2 || sBow > 0.3) ? -Math.abs(Math.sin(tSec * 12)) * 6 : 0;
+        ctx.beginPath();
+        ctx.moveTo(3, -12);
+        ctx.quadraticCurveTo(-5, -8 + flapY, -8, -12 + flapY);
+        ctx.stroke();
+        // Head + flat bill + top tuft
+        ctx.save();
+        ctx.translate(8.5, -22.5 - breath * 0.8);
+        ctx.fillStyle = accentCol;
+        ctx.beginPath();
+        ctx.ellipse(10.5, 0.8, 5.2, 2.3, 0.06, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = paperCol;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9.2, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        // 1-stroke top feather tuft
+        ctx.beginPath();
+        ctx.moveTo(-1, -9); ctx.quadraticCurveTo(-3, -14, -6, -13);
+        ctx.stroke();
+        ctx.fillStyle = strokeCol;
+        ctx.beginPath(); ctx.arc(3.8, -1.4, closedEye ? 0.8 : 1.7, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else if (species === 'hedgehog') {
+        // 4. Minimalist Hedgehog: Pattering tiny feet, zig-zag back quills, optional mini-apple, curls into prickly ball on `sBow > 0.45`!
+        if (sBow > 0.45) {
+          // Curled prickly ink ball!
+          ctx.beginPath();
+          ctx.arc(0, -13, 12.5, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          for (let q = 0; q < 10; q++) {
+            const qa = (q / 10) * Math.PI * 2 + tSec * 0.4;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(qa) * 12.5, -13 + Math.sin(qa) * 12.5);
+            ctx.lineTo(Math.cos(qa) * 17.0, -13 + Math.sin(qa) * 17.0);
+            ctx.stroke();
+          }
+        } else {
+          // Rapid short feet
+          const st = Math.sin(aStride * 2.2) * 3.2 * walkAmp;
+          ctx.beginPath();
+          ctx.moveTo(-9 + st, -3); ctx.lineTo(-9 + st, 0);
+          ctx.moveTo(-2 - st, -3); ctx.lineTo(-2 - st, 0);
+          ctx.moveTo(6 + st, -3); ctx.lineTo(6 + st, 0);
+          ctx.stroke();
+          // Dome body + upturned snout
+          ctx.beginPath();
+          ctx.moveTo(-16, -3);
+          ctx.quadraticCurveTo(-15, -22 - breath, 4, -19 - breath);
+          ctx.quadraticCurveTo(14, -14, 20, -7.5);
+          ctx.quadraticCurveTo(13, -2.5, -16, -3);
+          ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          // Crisp minimalist back quills
+          for (let q = 0; q < 6; q++) {
+            const qx = -13 + q * 3.4;
+            const qy = -15 - Math.sin((q / 5) * Math.PI) * 5;
+            ctx.beginPath();
+            ctx.moveTo(qx, qy);
+            ctx.lineTo(qx - 4.2, qy - 5.2);
+            ctx.stroke();
+          }
+          // Cute mini-apple carried on quills!
+          if (actor.hasApple) {
+            ctx.save();
+            ctx.fillStyle = accentCol;
+            ctx.beginPath();
+            ctx.arc(-4, -22.5 - breath, 4.4, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
+            ctx.restore();
+          }
+          ctx.fillStyle = strokeCol;
+          ctx.beginPath(); ctx.arc(11.5, -9.5, closedEye ? 0.8 : 1.65, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(20.5, -8.0, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (species === 'bird') {
+        // 5. Minimalist Chubby Sparrow / Snow-Tit (`小肥啾`)
+        if (aJumpZ < 2) {
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.moveTo(-2, -2); ctx.lineTo(-2, 0);
+          ctx.moveTo(2.5, -2); ctx.lineTo(3.5, 0);
+          ctx.stroke();
+        }
+        ctx.lineWidth = 2.4;
+        // Upturned little tail
+        ctx.beginPath();
+        ctx.moveTo(-8, -11); ctx.lineTo(-15, -16);
+        ctx.stroke();
+        // Round puff body
+        ctx.beginPath();
+        ctx.ellipse(0, -10.5, 9.6, 8.6, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        // Tiny triangle beak
+        ctx.fillStyle = accentCol;
+        ctx.beginPath();
+        ctx.moveTo(9.4, -11.8); ctx.lineTo(13.8, -10.4); ctx.lineTo(9.4, -9.0); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Flapping wing
+        const wingFlap = aJumpZ > 2 ? Math.sin(tSec * 24) * 6 : 0;
+        ctx.beginPath();
+        ctx.moveTo(2, -10); ctx.quadraticCurveTo(-3, -7 - wingFlap, -5, -10.5 - wingFlap);
+        ctx.stroke();
+        ctx.fillStyle = strokeCol;
+        ctx.beginPath(); ctx.arc(4.6, -11.8, closedEye ? 0.7 : 1.55, 0, Math.PI * 2); ctx.fill();
+      } else {
+        // 6. Minimalist Gentle Turtle (`turtle`)
+        const st = Math.sin(aStride * 0.8) * 2.5 * walkAmp;
+        ctx.beginPath();
+        ctx.moveTo(-9 + st, -4); ctx.lineTo(-10 + st, 0);
+        ctx.moveTo(8 - st, -4); ctx.lineTo(9 - st, 0);
+        ctx.stroke();
+        // Protruding calm turtle head (tucks into shell if `sBow > 0.45`!)
+        if (sBow <= 0.45) {
+          ctx.beginPath();
+          ctx.moveTo(12, -8); ctx.quadraticCurveTo(17, -9, 19, -11);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(21, -12, 5.4, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = strokeCol;
+          ctx.beginPath(); ctx.arc(23.2, -12.8, closedEye ? 0.7 : 1.45, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = paperCol;
+        }
+        // Geometric dome shell
+        ctx.beginPath();
+        ctx.arc(0, -4.5, 14.2, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-15.5, -4.5); ctx.lineTo(15.5, -4.5);
+        ctx.moveTo(-5, -4.5); ctx.lineTo(-3, -17.5);
+        ctx.moveTo(5, -4.5); ctx.lineTo(3, -17.5);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
     function drawSketchActor(actor, tSec, dark, blinking) {
+      if (actor.species && actor.species !== 'dog') {
+        drawSketchAnimalCompanion(actor, tSec, dark, blinking);
+        return;
+      }
       const strokeCol = dark ? '#E4DFD3' : '#35332F';
       const paperCol = dark ? '#3B4046' : '#E8E4DB';
       const accentCol = dark ? '#D4886A' : '#BF7658';
@@ -5061,6 +6514,9 @@
             yawn: 0,
             cup: 0,
             carriedItem: null,
+            species: c.species || 'dog',
+            hasApple: c.hasApple,
+            levitateZ: c.levitateZ || 0,
             breed: c.breed,
             acc: c.acc,
             phaseOffset: c.phaseOffset
@@ -5091,7 +6547,271 @@
       rose:       { light: ['#C78283', '#DDA0A1'], dark: ['#B87475', '#CE9091'] }
     };
 
+    function drawGeometricKindCompanion(actor, tSec, dark, blinking) {
+      const palEntry = GEO_COLOR_MAP[actor.palette || 'sage'] || GEO_COLOR_MAP.sage;
+      const pair = dark ? palEntry.dark : palEntry.light;
+      const bodyCol = pair[0];
+      const bodyTopCol = pair[1];
+      const inkCol = dark ? '#1E2024' : '#292C2F';
+      const haloStroke = dark ? 'rgba(242,238,230,0.62)' : 'rgba(52,56,62,0.46)';
+      const kind = actor.geoKind;
+
+      const sSleep = actor.sSleep || 0;
+      const sBow = actor.sBow || 0;
+      const sStand = actor.sStand || 0;
+      const speed = actor.speedVal || 0;
+      const walkAmp = clamp(speed / 55, 0, 1.4) * Math.max(0.25, sStand);
+      const totalAirZ = (actor.jumpZ || 0) + (actor.levitateZ || 0);
+      const dir = actor.facing >= 0 ? 1 : -1;
+      const scaleMult = actor.scaleMult || 1;
+      const eyesShut = sSleep > 0.55 || blinking || (actor.starDim || 0) > 0.4;
+      const eyesJoy = (actor.jumpZ || 0) > 12 || (actor.ringOpen || 0) > 0.3;
+
+      ctx.save();
+      ctx.translate(actor.x, actor.y);
+      ctx.scale(scaleMult, scaleMult);
+
+      if (!actor.stacked) {
+        const shadowScale = clamp(1 - totalAirZ / 190, 0.22, 1) * (1 - (actor.starDim || 0) * 0.4);
+        ctx.fillStyle = dark ? 'rgba(0,0,0,0.24)' : 'rgba(38,42,46,0.12)';
+        ctx.beginPath();
+        ctx.ellipse(0, 2, 24 * shadowScale, 5.2 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.translate(0, -totalAirZ / scaleMult);
+
+      function drawGeoEyes(cx, cy, spread, joy, shut) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.strokeStyle = inkCol;
+        ctx.fillStyle = inkCol;
+        ctx.lineCap = 'round';
+        if (joy) {
+          ctx.lineWidth = 2.0;
+          [-spread, spread].forEach(function (ex) {
+            ctx.beginPath(); ctx.arc(ex, 1.2, 3.0, 1.15 * Math.PI, 1.85 * Math.PI); ctx.stroke();
+          });
+        } else if (shut) {
+          ctx.lineWidth = 1.9;
+          [-spread, spread].forEach(function (ex) {
+            ctx.beginPath(); ctx.arc(ex, 0, 3.0, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+          });
+        } else {
+          [-spread, spread].forEach(function (ex) {
+            ctx.beginPath(); ctx.ellipse(ex, 0, 2.4, 3.1, 0, 0, Math.PI * 2); ctx.fill();
+          });
+        }
+        ctx.restore();
+      }
+
+      if (kind === 'prism_sprite') {
+        // 1. Floating Crystal Prism Spirit: Dual-facet rounded triangle + optional spectrum beam!
+        const hoverBob = Math.sin(tSec * 2.2 + (actor.phaseOffset || 0)) * 4.5;
+        ctx.translate(0, -8 + hoverBob);
+        ctx.rotate((actor.vx || 0) * 0.0022 + Math.sin(tSec * 1.4 + (actor.phaseOffset || 0)) * 0.06);
+
+        if (sBow > 0.3) {
+          // Dispersing warm rainbow shower below!
+          const beam = ctx.createLinearGradient(0, 0, 0, 72);
+          beam.addColorStop(0, 'rgba(242, 168, 124, 0.42)');
+          beam.addColorStop(0.55, 'rgba(122, 184, 162, 0.24)');
+          beam.addColorStop(1, 'rgba(122, 184, 162, 0)');
+          ctx.fillStyle = beam;
+          ctx.beginPath();
+          ctx.moveTo(-12, -4); ctx.lineTo(12, -4); ctx.lineTo(44, 68); ctx.lineTo(-44, 68);
+          ctx.closePath(); ctx.fill();
+        }
+
+        // Anti-gravity lower ring
+        ctx.strokeStyle = haloStroke;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 14, 3.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Rounded Triangle Prism Body + dual facet shading
+        ctx.fillStyle = bodyCol;
+        ctx.beginPath();
+        ctx.moveTo(0, -54);
+        ctx.quadraticCurveTo(28, -10, 24, -4);
+        ctx.quadraticCurveTo(0, 2, -24, -4);
+        ctx.quadraticCurveTo(-28, -10, 0, -54);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = bodyTopCol;
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(0, -54);
+        ctx.lineTo(2, -1);
+        ctx.quadraticCurveTo(-24, -4, -24, -6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        drawGeoEyes(dir * 3.8, -21, 6.4, eyesJoy, eyesShut);
+      } else if (kind === 'cube_hopper') {
+        // 2. Rounded Monolith / Elastic Cube Hopper (forms staircases & domino lines!)
+        const dominoTilt = sBow * dir * 0.34 + Math.sin(actor.stride || 0) * 0.08 * walkAmp;
+        const sq = sSleep > 0.5 ? 0.14 : 0;
+        ctx.save();
+        ctx.rotate(dominoTilt);
+        ctx.scale(1 + sq, 1 - sq);
+
+        if (!actor.stacked && sSleep < 0.5) {
+          const step = Math.sin(actor.stride || 0) * 6.5 * walkAmp;
+          ctx.fillStyle = bodyCol;
+          ctx.beginPath();
+          ctx.roundRect(-15 + step * dir * 0.5, -5, 10, 6, 3);
+          ctx.roundRect(5 - step * dir * 0.5, -5, 10, 6, 3);
+          ctx.fill();
+        }
+
+        const grad = ctx.createLinearGradient(0, -50, 0, -2);
+        grad.addColorStop(0, bodyTopCol);
+        grad.addColorStop(1, bodyCol);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(-23, -50, 46, 46, 12);
+        ctx.fill();
+
+        // Crisp matte top bevel highlight
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-13, -45); ctx.lineTo(13, -45);
+        ctx.stroke();
+
+        drawGeoEyes(dir * 4.5, -28, 8.8, eyesJoy, eyesShut);
+        ctx.restore();
+      } else if (kind === 'ring_halo') {
+        // 3. Rolling Hollow Torus / Hoop Portal Spirit (`ringOpen` expands hoop for circus jump / gyro ride!)
+        const openScale = 1 + (actor.ringOpen || 0) * 0.52;
+        const outerR = 25 * openScale;
+        const ringThick = 10.5;
+        ctx.save();
+        ctx.translate(0, -outerR - 2);
+
+        // Rolling wheel spoke highlight
+        ctx.save();
+        ctx.rotate(actor.rollAngle || 0);
+        ctx.strokeStyle = bodyCol;
+        ctx.lineWidth = ringThick;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR - ringThick * 0.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = bodyTopCol;
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR - ringThick * 0.35, -0.8, 0.4);
+        ctx.stroke();
+        ctx.restore();
+
+        // Eyes perched cheerfully on the upper rim of the torus!
+        drawGeoEyes(dir * 3.0, -outerR + ringThick * 0.52, 5.6, eyesJoy, eyesShut);
+        ctx.restore();
+      } else if (kind === 'star_mote') {
+        // 4. Pulsing Five-Point Soft Starling (`starDim` dims & shrinks when fallen, glows bright when recharged!)
+        const dim = clamp(actor.starDim || 0, 0, 1);
+        const pulse = (1 - dim) * (0.5 + 0.5 * Math.sin(tSec * 3.2 + (actor.phaseOffset || 0)));
+        ctx.save();
+        ctx.translate(0, -24 + dim * 8);
+        ctx.scale(1 - dim * 0.16 + pulse * 0.05, 1 - dim * 0.20 + pulse * 0.05);
+        ctx.rotate(Math.sin(tSec * 1.4 + (actor.phaseOffset || 0)) * 0.14);
+
+        if (dim < 0.7) {
+          ctx.fillStyle = bodyTopCol;
+          ctx.globalAlpha = 0.24 * (1 - dim) + pulse * 0.14;
+          ctx.beginPath();
+          ctx.arc(0, 0, 30, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+
+        ctx.fillStyle = dim > 0.5 ? (dark ? '#545A63' : '#B5B0A8') : bodyTopCol;
+        ctx.beginPath();
+        const pts = 5;
+        for (let k = 0; k < pts; k++) {
+          const aOut = (k / pts) * Math.PI * 2 - Math.PI * 0.5;
+          const aMid = ((k + 0.5) / pts) * Math.PI * 2 - Math.PI * 0.5;
+          const aNext = ((k + 1) / pts) * Math.PI * 2 - Math.PI * 0.5;
+          const rOut = 22;
+          const rIn = 12.8;
+          const ox = Math.cos(aOut) * rOut, oy = Math.sin(aOut) * rOut;
+          const ix = Math.cos(aMid) * rIn, iy = Math.sin(aMid) * rIn;
+          const nx = Math.cos(aNext) * rOut, ny = Math.sin(aNext) * rOut;
+          if (k === 0) ctx.moveTo(ix, iy);
+          ctx.quadraticCurveTo(ox, oy, Math.cos((aOut + aMid) * 0.5) * 16.5, Math.sin((aOut + aMid) * 0.5) * 16.5);
+          ctx.quadraticCurveTo(ix, iy, lerp(ix, nx, 0.35), lerp(iy, ny, 0.35));
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        drawGeoEyes(dir * 2.5, -1, 5.2, eyesJoy, eyesShut);
+        ctx.restore();
+      } else if (kind === 'tall_totem') {
+        // 5. Gentle Giant Slender Capsule Pillar (1.45x tall, bends into a kind arc when `sBow > 0.1`!)
+        const bend = sBow * dir * 24;
+        const step = Math.sin(actor.stride || 0) * 8.5 * walkAmp;
+        if (sSleep < 0.5) {
+          ctx.fillStyle = bodyCol;
+          ctx.beginPath();
+          ctx.ellipse(-8 + step * dir * 0.5, -3, 6, 4, 0, 0, Math.PI * 2);
+          ctx.ellipse(8 - step * dir * 0.5, -3, 6, 4, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Thick curved capsule stroke body!
+        ctx.strokeStyle = bodyCol;
+        ctx.lineWidth = 34;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -18);
+        ctx.quadraticCurveTo(bend * 0.45, -48, bend, -72 + Math.abs(bend) * 0.25);
+        ctx.stroke();
+
+        // Top highlight cap
+        ctx.fillStyle = bodyTopCol;
+        ctx.globalAlpha = 0.45;
+        ctx.beginPath();
+        ctx.arc(bend, -72 + Math.abs(bend) * 0.25, 14, Math.PI, 0);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        drawGeoEyes(bend + dir * 4.5, -68 + Math.abs(bend) * 0.28, 6.2, eyesJoy, eyesShut);
+      } else {
+        // 6. Elastic Teardrop Bloblet (`mini_droplet` — bouncy jelly tip with whip lag!)
+        const flat = Math.max(sSleep, sBow) * 0.34;
+        const tipLag = clamp(-(actor.vx || 0) * 0.09, -11, 11) + Math.sin(tSec * 4.2 + (actor.phaseOffset || 0)) * 2.5;
+        ctx.save();
+        ctx.scale(1 + flat, 1 - flat * 0.78);
+        const grad = ctx.createLinearGradient(0, -48, 0, 0);
+        grad.addColorStop(0, bodyTopCol);
+        grad.addColorStop(1, bodyCol);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(tipLag, -48);
+        ctx.bezierCurveTo(16, -34, 23, -20, 22, -10);
+        ctx.bezierCurveTo(21, -1, 12, 0, 0, 0);
+        ctx.bezierCurveTo(-12, 0, -21, -1, -22, -10);
+        ctx.bezierCurveTo(-23, -20, -16, -34, tipLag, -48);
+        ctx.closePath();
+        ctx.fill();
+
+        drawGeoEyes(dir * 3.6, -16, 6.0, eyesJoy, eyesShut);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
     function drawGeometricActor(actor, tSec, dark, blinking) {
+      if (!actor.isProtagonist && actor.geoKind && actor.geoKind !== 'pebble') {
+        drawGeometricKindCompanion(actor, tSec, dark, blinking);
+        return;
+      }
       const palEntry = GEO_COLOR_MAP[actor.palette || 'terracotta'] || GEO_COLOR_MAP.terracotta;
       const pair = dark ? palEntry.dark : palEntry.light;
       const bodyCol = pair[0];
@@ -5394,6 +7114,10 @@
             sRear: c.pose === 'rear' ? 1 : 0,
             sRoll: c.pose === 'roll' ? 1 : 0,
             squash: 0, jellyWide: 0, spinAngle: 0, peek: 0, headPitch: c.headPitch || 0, cup: 0,
+            geoKind: c.geoKind || 'pebble',
+            ringOpen: c.ringOpen || 0,
+            starDim: c.starDim || 0,
+            rollAngle: c.rollAngle || 0,
             palette: c.palette,
             ornament: c.ornament,
             phaseOffset: c.phaseOffset
@@ -5885,6 +7609,20 @@
         if (!initializedPos) resetWorldPlacement();
         return spawnPersistentProp(kind, typeof x === 'number' ? x : worldX + spFacing.target * 44, typeof y === 'number' ? y : worldY);
       },
+      summonCompanionForTest: function (speciesOrKind) {
+        if (!initializedPos) resetWorldPlacement();
+        const isSk = theme === 'sketch';
+        spawnCompanions(1, isSk, isSk ? { species: speciesOrKind || 'cat' } : { geoKind: speciesOrKind || 'prism_sprite' });
+        if (companions[0]) {
+          companions[0].x = clamp(worldX + (spFacing.target >= 0 ? 78 : -78), 54, width - 54);
+          companions[0].y = worldY;
+          companions[0].tx = companions[0].x;
+          companions[0].ty = companions[0].y;
+          companions[0].targetFacing = companions[0].x >= worldX ? -1 : 1;
+          companions[0].facing = companions[0].targetFacing;
+        }
+        return companions[0] || null;
+      },
       getInspectorState: function () {
         const curStep = phaseSteps[stepIndex] || null;
         return {
@@ -5901,6 +7639,7 @@
           worldY: worldY,
           ambientWindX: ambientWindX,
           companionCount: companions.length,
+          companionKinds: companions.map(function (c) { return theme === 'sketch' ? (c.species || 'dog') : (c.geoKind || 'pebble'); }),
           collisionCountTotal: collisionCountTotal,
           persistentPropsCount: persistentProps.length,
           persistentProps: persistentProps.map(function (p) {

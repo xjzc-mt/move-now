@@ -228,6 +228,11 @@
       <button id="dualScreenBtn">双屏跨屏模拟</button>
     </div>
 
+    <div class="group" id="companionQuickControls">
+      <span class="label">伙伴剧情速览</span>
+      <div id="companionQuickBtns" style="display:inline-flex; gap:5px; flex-wrap:wrap;"></div>
+    </div>
+
     <div class="group" id="rigControls" style="display:none;">
       <span class="label">骨架姿态</span>
       <select id="rigPoseSelect">
@@ -243,6 +248,7 @@
         <option value="water">温水茶歇 (water)</option>
         <option value="gaze">窗边远眺 (gaze)</option>
         <option value="butterfly">追蝶/微尘 (butterfly)</option>
+        <option value="sparrow_visit">简笔·小肥啾造访 (sparrow_visit)</option>
         <option value="walk">轻快漫步 (walk)</option>
         <option value="tiptoe_lift">踮脚/微浮 (tiptoe_lift)</option>
         <option value="zero_g_float">几何·失重悬浮 (zero_g_float)</option>
@@ -386,8 +392,74 @@
         }
       }
 
+      const PLOT_LABELS = {
+        sk_plot_cat_arch_yarn_truce: '小猫炸毛与毛线破冰',
+        sk_plot_hedgehog_prickle_apple_gift: '刺猬缩球与送小果子',
+        sk_plot_bunny_hop_copycat: '学长耳兔蹦跳摔蹲',
+        sk_plot_duckling_family_crossing: '护送五只小鸭过屏',
+        sk_plot_sparrow_head_perch_freeze: '小肥啾落头顶不敢动',
+        sk_plot_turtle_race_nap_wait: '龟狗赛跑折返等慢龟',
+        sk_plot_cat_bezel_high_five: '猫狗立起击掌',
+        sk_plot_bunny_carrot_dig_helper: '帮小兔刨出萝卜芽',
+        sk_plot_mixed_band_parade: '六种小动物森林乐队',
+        sk_plot_hedgehog_leaf_blanket: '小刺猬推落叶盖窝',
+        sk_plot_sparrow_crumb_tiptoe: '肥啾啄食轻步绕行',
+        sk_plot_cat_laser_mote_chase: '猫狗同追游光点',
+        geo_plot_tall_totem_balloon_rescue: '高个胶囊帮摘光球',
+        geo_plot_ring_hoop_circus_jump: '空心圆环马戏跳圈',
+        geo_plot_cube_staircase_summit: '三方砖搭阶梯摘星',
+        geo_plot_fallen_star_recharge: '迷路暗星充能升空',
+        geo_plot_droplet_red_light_green_light: '水滴团子木头人',
+        geo_plot_prism_rainbow_shower: '浮空三棱晶光谱雨',
+        geo_plot_cube_domino_nap_wake: '方砖多米诺唤醒',
+        geo_plot_ring_gyro_ride: '空心圆环独轮巡游',
+        geo_plot_totem_limbo_bar_duet: '双高个拉杆钻杆赛',
+        geo_plot_star_constellation_shepherd: '牧星小队钻石星阵',
+        geo_plot_mixed_geometry_symphony: '六种异构几何交响',
+        geo_plot_droplet_stack_wobble_catch: '三层水滴摇晃救场'
+      };
+
+      const QUICK_PRESETS = {
+        sketch: [
+          { label: '🐱 小猫破冰', story: 'sk_plot_cat_arch_yarn_truce' },
+          { label: '🦔 刺猬送果', story: 'sk_plot_hedgehog_prickle_apple_gift' },
+          { label: '🐰 学兔蹦跳', story: 'sk_plot_bunny_hop_copycat' },
+          { label: '🐥 护送小鸭', story: 'sk_plot_duckling_family_crossing' },
+          { label: '🐦 肥啾落头', story: 'sk_plot_sparrow_head_perch_freeze' },
+          { label: '🐢 折返等龟', story: 'sk_plot_turtle_race_nap_wait' },
+          { label: '🎺 动物乐队', story: 'sk_plot_mixed_band_parade' }
+        ],
+        geometric: [
+          { label: '🗼 高个摘球', story: 'geo_plot_tall_totem_balloon_rescue' },
+          { label: '⭕ 圆环跳圈', story: 'geo_plot_ring_hoop_circus_jump' },
+          { label: '🧱 方砖阶梯', story: 'geo_plot_cube_staircase_summit' },
+          { label: '⭐ 暗星充能', story: 'geo_plot_fallen_star_recharge' },
+          { label: '💧 水滴木头人', story: 'geo_plot_droplet_red_light_green_light' },
+          { label: '🔺 棱晶光雨', story: 'geo_plot_prism_rainbow_shower' },
+          { label: '🎼 几何交响', story: 'geo_plot_mixed_geometry_symphony' }
+        ]
+      };
+
+      function populateCompanionQuickBtns() {
+        const box = document.getElementById('companionQuickBtns');
+        box.innerHTML = '';
+        const items = QUICK_PRESETS[activeTheme] || [];
+        items.forEach(function (it) {
+          const btn = document.createElement('button');
+          btn.textContent = it.label;
+          btn.title = PLOT_LABELS[it.story] || it.story;
+          btn.addEventListener('click', function () {
+            storySelect.value = it.story;
+            priRoam.playStoryNow(it.story, 0, { preservePose: true, harvestRemnant: true });
+            if (dualScreen) secRoam.playStoryNow(it.story, 0, { preservePose: true, harvestRemnant: true });
+          });
+          box.appendChild(btn);
+        });
+      }
+
       function populateStoryDropdown() {
         storySelect.innerHTML = '';
+        populateCompanionQuickBtns();
         if (activeTheme === 'nature_window') {
           const opt = document.createElement('option');
           opt.value = '';
@@ -403,14 +475,17 @@
         list.forEach(function (id, idx) {
           const opt = document.createElement('option');
           opt.value = id;
+          const isPlot = id.indexOf('_plot_') !== -1;
           const isSocial = id.indexOf('_social_') !== -1;
-          const isNew = (idx >= 60 && idx < 80) || idx >= 92;
+          const isNew = (idx >= 60 && idx < 80) || idx >= 92 || isPlot;
           const isExc = excSet.has(id);
           const tags = [];
-          if (isNew) tags.push('新');
+          if (isPlot) tags.push('剧情');
+          else if (isNew) tags.push('新');
           if (isSocial) tags.push('群像');
           if (isExc) tags.push('跨屏');
-          opt.textContent = (idx + 1) + '. ' + id + (tags.length ? ' [' + tags.join('·') + ']' : '');
+          const cn = PLOT_LABELS[id] ? (' · ' + PLOT_LABELS[id]) : '';
+          opt.textContent = (idx + 1) + '. ' + id + cn + (tags.length ? ' [' + tags.join('·') + ']' : '');
           storySelect.appendChild(opt);
         });
       }
@@ -422,6 +497,7 @@
         secOptics.setMode(optMode, { deepSeal: true });
 
         document.getElementById('theatreControls').style.display = stageMode === 'theatre' ? 'inline-flex' : 'none';
+        document.getElementById('companionQuickControls').style.display = (stageMode === 'theatre' && activeTheme !== 'nature_window') ? 'inline-flex' : 'none';
         document.getElementById('rigControls').style.display = stageMode === 'rig' ? 'inline-flex' : 'none';
         document.getElementById('collisionControls').style.display = (stageMode === 'theatre' && activeTheme !== 'nature_window') ? 'inline-flex' : 'none';
 
@@ -606,10 +682,11 @@
           priRoam.update(now);
           if (dualScreen) secRoam.update(now);
           const info = priRoam.getInspectorState();
+          const kindsLabel = info.companionKinds && info.companionKinds.length ? (' [' + info.companionKinds.join(',') + ']') : '';
           hudBar.textContent =
             '幕次: ' + info.story + '  |  动作步: ' + info.stepKind + ' (' + (info.stepIndex + 1) + '/' + info.totalSteps + ')' +
             '  |  连演第 ' + info.actsSinceRest + '/' + info.actsBeforeRest + ' 幕 (尾姿: ' + info.lastExitPose + ')' +
-            '  |  伙伴: ' + info.companionCount + '  |  遗留物: ' + info.persistentPropsCount + '  |  触发碰撞: ' + info.collisionCountTotal +
+            '  |  伙伴: ' + info.companionCount + kindsLabel + '  |  遗留物: ' + info.persistentPropsCount + '  |  触发碰撞: ' + info.collisionCountTotal +
             '  |  风速: ' + atm.windX.toFixed(2);
         } else {
           hudBar.textContent =

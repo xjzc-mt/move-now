@@ -57,6 +57,16 @@
       '  <g class="sk-leaf-group" opacity="0">' +
       '    <path d="M-6 0 Q0 -5 7 0 Q0 5 -6 0 Z M-8 0 L-6 0" fill="var(--accent)" fill-opacity="0.28" stroke="var(--sketch-stroke)" stroke-width="1.5" stroke-linecap="round" />' +
       '  </g>' +
+      '  <!-- Minimalist chubby sparrow visitor -->' +
+      '  <g class="sk-sparrow-group" opacity="0">' +
+      '    <line x1="-2" y1="-2" x2="-2" y2="0" stroke="var(--sketch-stroke)" stroke-width="1.8" stroke-linecap="round" />' +
+      '    <line x1="2.5" y1="-2" x2="3.5" y2="0" stroke="var(--sketch-stroke)" stroke-width="1.8" stroke-linecap="round" />' +
+      '    <path d="M7 -10 L13 -14" fill="none" stroke="var(--sketch-stroke)" stroke-width="2.1" stroke-linecap="round" />' +
+      '    <ellipse cx="0" cy="-9.5" rx="8.8" ry="7.8" fill="var(--sketch-paper)" stroke="var(--sketch-stroke)" stroke-width="2.3" />' +
+      '    <path d="M-8.5 -10.5 L-12.5 -9.5 L-8.5 -8.2 Z" fill="var(--accent)" stroke="var(--sketch-stroke)" stroke-width="1.5" stroke-linejoin="round" />' +
+      '    <circle cx="-4.6" cy="-11.0" r="1.45" fill="var(--sketch-stroke)" />' +
+      '    <path d="M-1 -9 Q3 -6 5 -9.5" fill="none" stroke="var(--sketch-stroke)" stroke-width="1.7" stroke-linecap="round" />' +
+      '  </g>' +
       '  <!-- Unified Articulated Puppy Rig -->' +
       '  <g class="sk-actor-root">' +
       '    <ellipse class="sk-contact-shadow" cx="140" cy="176" rx="32" ry="3.2" fill="var(--sketch-stroke)" opacity="0.06" />' +
@@ -102,6 +112,7 @@
     const flyGroup = container.querySelector('.sk-fly-group');
     const flyWings = container.querySelector('.sk-fly-wings');
     const leafGroup = container.querySelector('.sk-leaf-group');
+    const sparrowGroup = container.querySelector('.sk-sparrow-group');
     const contactShadow = container.querySelector('.sk-contact-shadow');
     const actorFlip = container.querySelector('.sk-actor-flip');
     const tailEl = container.querySelector('.sk-tail');
@@ -138,6 +149,7 @@
       { pose: 'auto_play_bow', weight: 1.7, minSec: 3.8, maxSec: 5.6 },
       { pose: 'auto_ear_radar', weight: 1.8, minSec: 3.6, maxSec: 5.8 },
       { pose: 'auto_leaf_watch', weight: 1.5, minSec: 4.8, maxSec: 7.0 },
+      { pose: 'auto_sparrow_friend', weight: 1.5, minSec: 5.0, maxSec: 7.4 },
       { pose: 'auto_sniff_stroll', weight: 1.4, minSec: 4.2, maxSec: 6.4 },
       { pose: 'auto_paw_groom', weight: 1.3, minSec: 3.8, maxSec: 5.6 },
       { pose: 'auto_sploot_rest', weight: 1.2, minSec: 4.8, maxSec: 7.2 },
@@ -193,6 +205,7 @@
     const spWindow = makeSpring(0, 10.0, 5.8);
     const spButterfly = makeSpring(0, 11.0, 6.0);
     const spLeaf = makeSpring(0, 11.0, 6.0);
+    const spSparrow = makeSpring(0, 11.0, 6.0);
     const spShake = makeSpring(0, 20.0, 7.2);
 
     function setBasisTargets(sleep, sit, bow, stand, sploot) {
@@ -238,6 +251,7 @@
       let targetWin = 0;
       let targetFly = 0;
       let targetLeaf = 0;
+      let targetSparrow = 0;
       let targetShake = 0;
       let strideRate = 0;
       let wagSpeed = 2.0;
@@ -316,6 +330,10 @@
         } else if (pose === 'auto_leaf_watch') {
           targetLeaf = 1;
           wagSpeed = 2.6;
+        } else if (pose === 'auto_sparrow_friend' || pose === 'sparrow_visit') {
+          targetSparrow = 1;
+          wagSpeed = 3.0;
+          wagAmp = 5.4;
         } else if (pose === 'water' || pose === 'tea' || pose === 'tea_blow' || state.easterEgg === 'tea') {
           targetCup = 1;
           targetPitch = 0.10;
@@ -391,6 +409,22 @@
         targetCock = Math.sin(cyc * Math.PI * 2) * 0.45;
       }
 
+      const spVal = clamp(stepSpring(spSparrow, dt), 0, 1);
+      if (sparrowGroup) {
+        sparrowGroup.setAttribute('opacity', (spVal * 0.94).toFixed(2));
+        if (spVal > 0.03) {
+          const hopCycle = (t * 1.45) % 1;
+          const hopArc = hopCycle < 0.38 ? Math.sin((hopCycle / 0.38) * Math.PI) * 9.5 : 0;
+          const sx = 192 - Math.sin(t * 0.65) * 14;
+          const sy = 175 - hopArc;
+          const tilt = hopArc > 1 ? -6 : (Math.sin(t * 2.4) > 0.4 ? 8 : 0);
+          sparrowGroup.setAttribute('transform', 'translate(' + sx.toFixed(1) + ', ' + sy.toFixed(1) + ') rotate(' + tilt.toFixed(1) + ')');
+          targetPitch = 0.24;
+          targetCock = 0.58;
+          targetEar = 0.72;
+        }
+      }
+
       const winVal = clamp(stepSpring(spWindow, dt) * (1 - flyVal), 0, 1);
       windowBox.setAttribute('opacity', winVal.toFixed(2));
       if (winVal > 0.04 && winSun) {
@@ -410,6 +444,7 @@
       spWindow.target = targetWin;
       spButterfly.target = targetFly;
       spLeaf.target = targetLeaf;
+      spSparrow.target = targetSparrow;
       spShake.target = targetShake;
 
       let wSleep = Math.max(0, stepSpring(spSleep, dt));

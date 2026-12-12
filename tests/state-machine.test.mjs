@@ -718,19 +718,49 @@ test('FEAT-002 Continuity, Persistent Prop Collisions, Breath-Fog Coupling & All
   renderStage._forceStory('sk_plot_mixed_band_parade', 0);
   renderStage._stepDeterministicForTest(60);
   assert.deepEqual(
-    renderStage.getInspectorState().companionKinds,
-    ['cat', 'bunny', 'duckling', 'hedgehog', 'bird', 'turtle'],
-    'Sketch mixed band parade spawns all 6 non-dog minimalist animal friends'
+    renderStage.getInspectorState().companionKinds.slice().sort(),
+    ['bird', 'bunny', 'cat', 'duckling', 'hedgehog', 'turtle'],
+    'Sketch mixed band parade spawns all 6 non-dog minimalist animal friends in randomized marching order'
   );
 
   renderStage.setTheme('geometric');
   renderStage._forceStory('geo_plot_mixed_geometry_symphony', 0);
   renderStage._stepDeterministicForTest(60);
   assert.deepEqual(
-    renderStage.getInspectorState().companionKinds,
-    ['prism_sprite', 'cube_hopper', 'ring_halo', 'star_mote', 'tall_totem', 'mini_droplet'],
-    'Geometric symphony spawns all 6 heterogeneous geometric companion species'
+    renderStage.getInspectorState().companionKinds.slice().sort(),
+    ['cube_hopper', 'mini_droplet', 'prism_sprite', 'ring_halo', 'star_mote', 'tall_totem'],
+    'Geometric symphony spawns all 6 heterogeneous geometric companion species in randomized orchestra order'
   );
+
+  // Verify dynamic quantity ranges & randomized species/cast shuffling across repeated plays of the SAME story!
+  const duckCounts = new Set();
+  const greetPartners = new Set();
+  const dominoCounts = new Set();
+  const geoDuetPartners = new Set();
+  renderStage.setTheme('sketch');
+  for (let r = 0; r < 24; r++) {
+    renderStage._forceStory('sk_plot_duckling_family_crossing', 0);
+    renderStage._stepDeterministicForTest(10);
+    duckCounts.add(renderStage.getInspectorState().companionCount);
+
+    renderStage._forceStory('sk_social_nose_boop_greet', 0);
+    renderStage._stepDeterministicForTest(10);
+    greetPartners.add(renderStage.getInspectorState().companionKinds[0]);
+  }
+  renderStage.setTheme('geometric');
+  for (let r = 0; r < 24; r++) {
+    renderStage._forceStory('geo_plot_cube_domino_nap_wake', 0);
+    renderStage._stepDeterministicForTest(10);
+    dominoCounts.add(renderStage.getInspectorState().companionCount);
+
+    renderStage._forceStory('geo_social_seesaw_acrobatics', 0);
+    renderStage._stepDeterministicForTest(10);
+    geoDuetPartners.add(renderStage.getInspectorState().companionKinds[0]);
+  }
+  assert.ok(duckCounts.size >= 3, `Duckling family count varies dynamically across runs (got ${[...duckCounts].join(',')})`);
+  assert.ok(greetPartners.size >= 3, `Nose-boop partner species varies dynamically across runs (got ${[...greetPartners].join(',')})`);
+  assert.ok(dominoCounts.size >= 3, `Domino cube count varies dynamically across runs (got ${[...dominoCounts].join(',')})`);
+  assert.ok(geoDuetPartners.size >= 3, `Seesaw partner geometric species varies dynamically across runs (got ${[...geoDuetPartners].join(',')})`);
 
   let fakeNow = 10000;
   for (const id of RoamingStage.SKETCH_ARCHETYPES) {

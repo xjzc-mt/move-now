@@ -67,6 +67,18 @@
       '    <circle cx="-4.6" cy="-11.0" r="1.45" fill="var(--sketch-stroke)" />' +
       '    <path d="M-1 -9 Q3 -6 5 -9.5" fill="none" stroke="var(--sketch-stroke)" stroke-width="1.7" stroke-linecap="round" />' +
       '  </g>' +
+      '  <!-- Minimalist peeking cat friend & gliding paper plane -->' +
+      '  <g class="sk-cat-peek-group" opacity="0">' +
+      '    <path d="M12 -16 C22 -24, 15 -38, 22 -42" fill="none" stroke="var(--sketch-stroke)" stroke-width="2.2" stroke-linecap="round" />' +
+      '    <path d="M-11 -17 L-13 -28 L-4 -20 Z M3 -20 L10 -28 L11 -17 Z" fill="var(--sketch-paper)" stroke="var(--sketch-stroke)" stroke-width="2.1" stroke-linejoin="round" />' +
+      '    <circle cx="0" cy="-12" r="11" fill="var(--sketch-paper)" stroke="var(--sketch-stroke)" stroke-width="2.3" />' +
+      '    <circle cx="-4.4" cy="-13" r="1.6" fill="var(--sketch-stroke)" />' +
+      '    <line x1="-10" y1="-10.5" x2="-17" y2="-11.5" stroke="var(--sketch-stroke)" stroke-width="1.4" stroke-linecap="round" />' +
+      '    <line x1="-10" y1="-8.5" x2="-16.5" y2="-7.5" stroke="var(--sketch-stroke)" stroke-width="1.4" stroke-linecap="round" />' +
+      '  </g>' +
+      '  <g class="sk-plane-group" opacity="0">' +
+      '    <path d="M12 0 L-9 -6.5 L-5 0 L-9 6.5 Z" fill="var(--sketch-paper)" stroke="var(--sketch-stroke)" stroke-width="1.8" stroke-linejoin="round" />' +
+      '  </g>' +
       '  <!-- Unified Articulated Puppy Rig -->' +
       '  <g class="sk-actor-root">' +
       '    <ellipse class="sk-contact-shadow" cx="140" cy="176" rx="32" ry="3.2" fill="var(--sketch-stroke)" opacity="0.06" />' +
@@ -113,6 +125,8 @@
     const flyWings = container.querySelector('.sk-fly-wings');
     const leafGroup = container.querySelector('.sk-leaf-group');
     const sparrowGroup = container.querySelector('.sk-sparrow-group');
+    const catPeekGroup = container.querySelector('.sk-cat-peek-group');
+    const planeGroup = container.querySelector('.sk-plane-group');
     const contactShadow = container.querySelector('.sk-contact-shadow');
     const actorFlip = container.querySelector('.sk-actor-flip');
     const tailEl = container.querySelector('.sk-tail');
@@ -143,16 +157,24 @@
     let nextBlink = 2400;
     let blinkUntil = 0;
 
-    // Autonomous Micro-Life Brain for `pose === 'calm'` (Popover, Insights, Welcome, Preferences)
+    // Expanded 18-Module Autonomous Micro-Life Brain for `pose === 'calm'` (Popover, Insights, Welcome, Preferences)
     const AUTO_BEATS = [
-      { pose: 'auto_sit_calm', weight: 2.4, minSec: 4.6, maxSec: 7.4 },
-      { pose: 'auto_play_bow', weight: 1.7, minSec: 3.8, maxSec: 5.6 },
-      { pose: 'auto_ear_radar', weight: 1.8, minSec: 3.6, maxSec: 5.8 },
-      { pose: 'auto_leaf_watch', weight: 1.5, minSec: 4.8, maxSec: 7.0 },
-      { pose: 'auto_sparrow_friend', weight: 1.5, minSec: 5.0, maxSec: 7.4 },
-      { pose: 'auto_sniff_stroll', weight: 1.4, minSec: 4.2, maxSec: 6.4 },
-      { pose: 'auto_paw_groom', weight: 1.3, minSec: 3.8, maxSec: 5.6 },
-      { pose: 'auto_sploot_rest', weight: 1.2, minSec: 4.8, maxSec: 7.2 },
+      { pose: 'auto_sit_calm', weight: 2.0, minSec: 4.6, maxSec: 7.2 },
+      { pose: 'auto_play_bow', weight: 1.5, minSec: 3.8, maxSec: 5.6 },
+      { pose: 'auto_ear_radar', weight: 1.6, minSec: 3.6, maxSec: 5.8 },
+      { pose: 'auto_leaf_watch', weight: 1.4, minSec: 4.8, maxSec: 7.0 },
+      { pose: 'auto_sparrow_friend', weight: 1.4, minSec: 5.0, maxSec: 7.4 },
+      { pose: 'auto_cat_visitor', weight: 1.3, minSec: 4.8, maxSec: 7.2 },
+      { pose: 'auto_paper_plane_watch', weight: 1.3, minSec: 4.4, maxSec: 6.4 },
+      { pose: 'auto_sniff_stroll', weight: 1.3, minSec: 4.2, maxSec: 6.4 },
+      { pose: 'auto_paw_groom', weight: 1.2, minSec: 3.8, maxSec: 5.6 },
+      { pose: 'auto_hind_scratch', weight: 1.2, minSec: 3.4, maxSec: 4.8 },
+      { pose: 'auto_happy_tippy_taps', weight: 1.2, minSec: 3.2, maxSec: 4.6 },
+      { pose: 'auto_tail_spin_curious', weight: 1.1, minSec: 3.4, maxSec: 4.8 },
+      { pose: 'auto_dig_imaginary', weight: 1.1, minSec: 3.6, maxSec: 5.0 },
+      { pose: 'auto_sunbeam_bask', weight: 1.2, minSec: 4.8, maxSec: 7.0 },
+      { pose: 'auto_sploot_rest', weight: 1.1, minSec: 4.8, maxSec: 7.2 },
+      { pose: 'auto_dream_doze', weight: 1.0, minSec: 5.2, maxSec: 7.6 },
       { pose: 'auto_soft_yawn', weight: 1.0, minSec: 3.2, maxSec: 4.5 },
       { pose: 'auto_body_shake', weight: 0.9, minSec: 2.0, maxSec: 2.8 }
     ];
@@ -206,6 +228,8 @@
     const spButterfly = makeSpring(0, 11.0, 6.0);
     const spLeaf = makeSpring(0, 11.0, 6.0);
     const spSparrow = makeSpring(0, 11.0, 6.0);
+    const spCatPeek = makeSpring(0, 10.5, 6.0);
+    const spPlane = makeSpring(0, 11.0, 6.0);
     const spShake = makeSpring(0, 20.0, 7.2);
 
     function setBasisTargets(sleep, sit, bow, stand, sploot) {
@@ -252,6 +276,8 @@
       let targetFly = 0;
       let targetLeaf = 0;
       let targetSparrow = 0;
+      let targetCatPeek = 0;
+      let targetPlane = 0;
       let targetShake = 0;
       let strideRate = 0;
       let wagSpeed = 2.0;
@@ -259,7 +285,7 @@
       let eyeStyle = 'dot'; // 'dot' | 'happy' | 'closed'
 
       // Map every guided break pose & autonomous beat onto continuous posture springs
-      if (pose === 'nap_guard' || pose === 'sleep_bubble' || (isTired && useAuto && autoPose === 'auto_sploot_rest')) {
+      if (pose === 'nap_guard' || pose === 'sleep_bubble' || pose === 'auto_dream_doze' || (isTired && useAuto && autoPose === 'auto_sploot_rest')) {
         setBasisTargets(1, 0, 0, 0, 0);
         eyeStyle = 'closed';
         wagSpeed = 1.1;
@@ -270,6 +296,12 @@
         eyeStyle = 'happy';
         wagSpeed = 1.6;
         wagAmp = 3.5;
+      } else if (pose === 'auto_dig_imaginary' || pose === 'dig_play') {
+        setBasisTargets(0, 0, 1, 0, 0);
+        targetPitch = 0.36 + Math.sin(t * 9.5) * 0.08;
+        targetPaw = 0.5 + 0.5 * Math.sin(t * 14.0);
+        wagSpeed = 4.8;
+        wagAmp = 6.6;
       } else if (
         pose === 'stretch_up' || pose === 'lean_back' || pose === 'chest_open' ||
         pose === 'side_bend_l' || pose === 'side_bend_r' || pose === 'arm_circle' ||
@@ -287,7 +319,9 @@
       } else if (
         pose === 'walk' || pose === 'sniff' || pose === 'tiptoe_lift' ||
         pose === 'torso_twist_l' || pose === 'torso_twist_r' ||
-        pose === 'auto_sniff_stroll' || pose === 'auto_body_shake'
+        pose === 'auto_sniff_stroll' || pose === 'auto_body_shake' ||
+        pose === 'auto_happy_tippy_taps' || pose === 'auto_tail_spin_curious' ||
+        pose === 'tippy_taps' || pose === 'tail_spin'
       ) {
         setBasisTargets(0, 0, 0, 1, 0);
         if (pose === 'auto_body_shake') {
@@ -295,6 +329,21 @@
           eyeStyle = 'happy';
           wagSpeed = 5.5;
           wagAmp = 7.5;
+        } else if (pose === 'auto_happy_tippy_taps' || pose === 'tippy_taps') {
+          strideRate = 9.5;
+          targetJumpY = Math.abs(Math.sin(t * 7.2)) * 3.8;
+          targetPitch = -0.12;
+          targetEar = 0.72;
+          eyeStyle = 'happy';
+          wagSpeed = 6.0;
+          wagAmp = 7.2;
+        } else if (pose === 'auto_tail_spin_curious' || pose === 'tail_spin') {
+          targetFacing = Math.sin(t * 3.2) >= 0 ? 1 : -1;
+          strideRate = 5.2;
+          targetPitch = 0.24;
+          targetCock = 0.48;
+          wagSpeed = 5.8;
+          wagAmp = 7.8;
         } else if (pose === 'tiptoe_lift') {
           const rise = Math.pow(0.5 - 0.5 * Math.cos(t * 1.6), 1.3);
           targetJumpY = rise * 9.5;
@@ -334,6 +383,26 @@
           targetSparrow = 1;
           wagSpeed = 3.0;
           wagAmp = 5.4;
+        } else if (pose === 'auto_cat_visitor' || pose === 'cat_visit') {
+          targetCatPeek = 1;
+          wagSpeed = 2.4;
+          wagAmp = 4.6;
+        } else if (pose === 'auto_paper_plane_watch' || pose === 'paper_plane_watch') {
+          targetPlane = 1;
+          wagSpeed = 3.2;
+          wagAmp = 5.8;
+        } else if (pose === 'auto_hind_scratch' || pose === 'hind_scratch') {
+          targetCock = 0.78 + Math.sin(t * 13.5) * 0.22;
+          targetPitch = -0.18;
+          targetJumpY = Math.abs(Math.sin(t * 13.5)) * 1.6;
+          eyeStyle = 'happy';
+          wagSpeed = 2.8;
+        } else if (pose === 'auto_sunbeam_bask' || pose === 'sunbeam_bask') {
+          targetWin = 1;
+          targetPitch = -0.28 - breath * 0.08;
+          eyeStyle = 'happy';
+          wagSpeed = 1.5;
+          wagAmp = 3.2;
         } else if (pose === 'water' || pose === 'tea' || pose === 'tea_blow' || state.easterEgg === 'tea') {
           targetCup = 1;
           targetPitch = 0.10;
@@ -422,6 +491,38 @@
           targetPitch = 0.24;
           targetCock = 0.58;
           targetEar = 0.72;
+        }
+      }
+
+      spCatPeek.target = targetCatPeek;
+      const catVal = clamp(stepSpring(spCatPeek, dt), 0, 1);
+      if (catPeekGroup) {
+        catPeekGroup.setAttribute('opacity', (catVal * 0.94).toFixed(2));
+        if (catVal > 0.03) {
+          const cx = 216 - catVal * 12 + Math.sin(t * 0.9) * 2.5;
+          const tilt = Math.sin(t * 1.6) * 5;
+          catPeekGroup.setAttribute('transform', 'translate(' + cx.toFixed(1) + ', 176) rotate(' + tilt.toFixed(1) + ')');
+          targetFacing = 1;
+          targetCock = -0.62;
+          targetEar = 0.85;
+          targetPitch = 0.08;
+        }
+      }
+
+      spPlane.target = targetPlane;
+      const plVal = clamp(stepSpring(spPlane, dt), 0, 1);
+      if (planeGroup) {
+        planeGroup.setAttribute('opacity', (plVal * 0.88).toFixed(2));
+        if (plVal > 0.03) {
+          const u = (t * 0.24) % 1;
+          const px = 48 + u * 184;
+          const py = 64 + Math.sin(u * Math.PI * 2) * 14;
+          const pAng = Math.cos(u * Math.PI * 2) * 14;
+          planeGroup.setAttribute('transform', 'translate(' + px.toFixed(1) + ', ' + py.toFixed(1) + ') rotate(' + pAng.toFixed(1) + ')');
+          targetFacing = px >= 125 ? 1 : -1;
+          targetPitch = -0.34;
+          targetCock = (px - 140) * 0.004;
+          targetEar = 0.68;
         }
       }
 

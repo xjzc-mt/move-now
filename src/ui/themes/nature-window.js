@@ -225,20 +225,25 @@
             );
             continue;
           }
-          boughConfigs.push(
-            { ax: sr.x - sr.w * 0.06, ay: sr.y + sr.h * 0.16, tx: sr.x + sr.w * 0.46, ty: sr.y + sr.h * 0.48, layer: 0 },
-            { ax: sr.x + sr.w * 1.05, ay: sr.y + sr.h * 0.08, tx: sr.x + sr.w * 0.56, ty: sr.y + sr.h * 0.40, layer: 0 },
-            { ax: sr.x - sr.w * 0.04, ay: sr.y - sr.h * 0.03, tx: sr.x + sr.w * 0.38, ty: sr.y + sr.h * 0.34, layer: 1 },
-            { ax: sr.x + sr.w * 0.78, ay: sr.y - sr.h * 0.05, tx: sr.x + sr.w * 0.44, ty: sr.y + sr.h * 0.26, layer: 1 },
-            { ax: sr.x + sr.w * 1.04, ay: sr.y + sr.h * 0.28, tx: sr.x + sr.w * 0.68, ty: sr.y + sr.h * 0.62, layer: 1 }
-          );
+          const candidateBoughs = [
+            { ax: sr.x - sr.w * 0.06, ay: sr.y + sr.h * (0.12 + rand() * 0.08), tx: sr.x + sr.w * (0.42 + rand() * 0.09), ty: sr.y + sr.h * (0.44 + rand() * 0.09), layer: 0 },
+            { ax: sr.x + sr.w * 1.05, ay: sr.y + sr.h * (0.05 + rand() * 0.08), tx: sr.x + sr.w * (0.52 + rand() * 0.09), ty: sr.y + sr.h * (0.36 + rand() * 0.09), layer: 0 },
+            { ax: sr.x - sr.w * 0.04, ay: sr.y - sr.h * 0.03, tx: sr.x + sr.w * (0.34 + rand() * 0.09), ty: sr.y + sr.h * (0.30 + rand() * 0.08), layer: 1 },
+            { ax: sr.x + sr.w * (0.74 + rand() * 0.08), ay: sr.y - sr.h * 0.05, tx: sr.x + sr.w * (0.40 + rand() * 0.09), ty: sr.y + sr.h * (0.22 + rand() * 0.08), layer: 1 },
+            { ax: sr.x + sr.w * 1.04, ay: sr.y + sr.h * (0.24 + rand() * 0.08), tx: sr.x + sr.w * (0.64 + rand() * 0.08), ty: sr.y + sr.h * (0.58 + rand() * 0.08), layer: 1 },
+            { ax: sr.x - sr.w * 0.05, ay: sr.y + sr.h * (0.30 + rand() * 0.08), tx: sr.x + sr.w * (0.28 + rand() * 0.08), ty: sr.y + sr.h * (0.60 + rand() * 0.08), layer: 1 }
+          ];
+          const primaryBoughCount = 4 + Math.floor(rand() * 3); // 4..6 randomized canopy boughs
+          for (let cb = 0; cb < primaryBoughCount; cb++) {
+            boughConfigs.push(candidateBoughs[cb]);
+          }
         }
       }
 
       for (let b = 0; b < boughConfigs.length; b++) {
         const cfg = boughConfigs[b];
         const clusters = [];
-        const clusterCount = compact ? 4 : 7;
+        const clusterCount = compact ? (3 + Math.floor(rand() * 2)) : (5 + Math.floor(rand() * 4));
         for (let k = 0; k < clusterCount; k++) {
           const tFrac = 0.24 + (k / Math.max(1, clusterCount - 1)) * 0.74;
           const twigSide = (k % 2 === 0 ? 1 : -1);
@@ -275,7 +280,7 @@
       }
 
       const screenMult = (!compact && pan.screens && pan.screens.length > 1) ? pan.screens.length : 1;
-      const moteCount = compact ? 8 : (28 * screenMult);
+      const moteCount = compact ? (6 + Math.floor(rand() * 5)) : ((22 + Math.floor(rand() * 15)) * screenMult);
       sunMotes = [];
       for (let i = 0; i < moteCount; i++) {
         sunMotes.push({
@@ -289,7 +294,7 @@
         });
       }
 
-      const driftCount = compact ? 1 : (3 * screenMult + 2);
+      const driftCount = compact ? (1 + Math.floor(rand() * 2)) : ((2 + Math.floor(rand() * 4)) * screenMult + 1);
       driftingLeaves = [];
       for (let i = 0; i < driftCount; i++) {
         driftingLeaves.push({
@@ -306,7 +311,7 @@
 
       // 2. Mist micro-beads (with healable clearTimer!) & stick-slip coalescing droplets
       const localRand = mulberry32((frostSeed ^ ((pan.vx * 73856093) | 0) ^ ((pan.vy * 19349663) | 0)) >>> 0);
-      const beadCount = compact ? 38 : 210;
+      const beadCount = compact ? (30 + Math.floor(localRand() * 18)) : (175 + Math.floor(localRand() * 75));
       mistBeads = [];
       for (let i = 0; i < beadCount; i++) {
         mistBeads.push({
@@ -319,7 +324,7 @@
         });
       }
 
-      const dropCount = compact ? 5 : 16;
+      const dropCount = compact ? (4 + Math.floor(localRand() * 3)) : (12 + Math.floor(localRand() * 10));
       droplets = [];
       for (let i = 0; i < dropCount; i++) {
         const baseR = (compact ? 2.2 : 3.6) + localRand() * (compact ? 1.8 : 3.8);
@@ -495,7 +500,7 @@
         { x: 0, y: height, baseAngle: -Math.PI * 0.25 }
       ];
       corners.forEach(function (c) {
-        const fronds = compact ? 3 : 6;
+        const fronds = compact ? (2 + Math.floor(rand() * 2)) : (4 + Math.floor(rand() * 4));
         for (let k = 0; k < fronds; k++) {
           const offset = (k - (fronds - 1) / 2) * 0.26 + (rand() - 0.5) * 0.10;
           const len = minDim * (compact ? 0.30 : 0.22 + rand() * 0.12);
@@ -504,7 +509,7 @@
       });
 
       if (!compact) {
-        const edgeSeeds = 18;
+        const edgeSeeds = 13 + Math.floor(rand() * 11);
         for (let i = 0; i < edgeSeeds; i++) {
           const side = i % 4;
           let sx, sy, ang;

@@ -145,25 +145,30 @@
     const spArmL = [makeSpring(56, 20, 7.5), makeSpring(136, 20, 7.5), makeSpring(68, 20, 7.5), makeSpring(166, 20, 7.5)];
     const spArmR = [makeSpring(204, 20, 7.5), makeSpring(136, 20, 7.5), makeSpring(192, 20, 7.5), makeSpring(166, 20, 7.5)];
 
-    // Expanded 17-Behavior Autonomous Markov Brain (active both in `autonomous: true` and `pose === 'calm'`)
+    // Expanded 22-Behavior Autonomous Markov Brain (active both in `autonomous: true` and `pose === 'calm'`)
     const AUTO_POOL = [
-      { pose: 'patrol_scan', weight: 1.8, minSec: 4.0, maxSec: 6.2 },
-      { pose: 'zero_g_float', weight: 1.7, minSec: 4.6, maxSec: 7.0 },
-      { pose: 'cheek_rest', weight: 1.6, minSec: 4.2, maxSec: 6.6 },
-      { pose: 'mote_track', weight: 1.7, minSec: 4.5, maxSec: 7.0 },
-      { pose: 'orbit_moons', weight: 1.5, minSec: 5.0, maxSec: 7.4 },
+      { pose: 'patrol_scan', weight: 1.6, minSec: 4.0, maxSec: 6.2 },
+      { pose: 'zero_g_float', weight: 1.6, minSec: 4.6, maxSec: 7.0 },
+      { pose: 'cheek_rest', weight: 1.4, minSec: 4.2, maxSec: 6.6 },
+      { pose: 'mote_track', weight: 1.5, minSec: 4.5, maxSec: 7.0 },
+      { pose: 'orbit_moons', weight: 1.4, minSec: 5.0, maxSec: 7.4 },
       { pose: 'jelly_bounce', weight: 1.4, minSec: 3.4, maxSec: 4.8 },
-      { pose: 'zen_stone_balance', weight: 1.4, minSec: 4.6, maxSec: 6.8 },
+      { pose: 'zen_stone_balance', weight: 1.3, minSec: 4.6, maxSec: 6.8 },
       { pose: 'prism_bloom', weight: 1.3, minSec: 4.4, maxSec: 6.6 },
-      { pose: 'curious_peek', weight: 1.5, minSec: 3.8, maxSec: 5.8 },
-      { pose: 'asym_stretch', weight: 1.4, minSec: 3.8, maxSec: 5.8 },
-      { pose: 'tea_blow', weight: 1.4, minSec: 4.6, maxSec: 7.0 },
-      { pose: 'pancake_melt', weight: 1.2, minSec: 4.2, maxSec: 6.2 },
-      { pose: 'nod_doze', weight: 1.1, minSec: 4.2, maxSec: 6.4 },
+      { pose: 'hula_ring_spin', weight: 1.3, minSec: 4.4, maxSec: 6.6 },
+      { pose: 'pendulum_metronome', weight: 1.2, minSec: 4.0, maxSec: 6.0 },
+      { pose: 'bubble_float_pop', weight: 1.2, minSec: 4.2, maxSec: 6.2 },
+      { pose: 'spinning_pirouette', weight: 1.2, minSec: 3.6, maxSec: 5.2 },
+      { pose: 'star_friend_peek', weight: 1.3, minSec: 4.6, maxSec: 6.8 },
+      { pose: 'curious_peek', weight: 1.4, minSec: 3.8, maxSec: 5.8 },
+      { pose: 'asym_stretch', weight: 1.3, minSec: 3.8, maxSec: 5.8 },
+      { pose: 'tea_blow', weight: 1.3, minSec: 4.6, maxSec: 7.0 },
+      { pose: 'pancake_melt', weight: 1.1, minSec: 4.2, maxSec: 6.2 },
+      { pose: 'nod_doze', weight: 1.0, minSec: 4.2, maxSec: 6.4 },
       { pose: 'shoulder_roll', weight: 1.1, minSec: 3.6, maxSec: 5.4 },
-      { pose: 'walk', weight: 1.3, minSec: 4.2, maxSec: 6.2 },
+      { pose: 'walk', weight: 1.2, minSec: 4.2, maxSec: 6.2 },
       { pose: 'happy_squint', weight: 1.1, minSec: 3.4, maxSec: 5.0 },
-      { pose: 'guardian', weight: 1.3, minSec: 4.0, maxSec: 6.5 }
+      { pose: 'guardian', weight: 1.2, minSec: 4.0, maxSec: 6.5 }
     ];
     let brainPose = 'patrol_scan';
     let brainSwitchAt = performance.now() + 3800;
@@ -250,7 +255,7 @@
       let targetSX = 1 + (0.5 - b) * 0.030 * amp;
       let targetSY = 1 + (b - 0.5) * 0.042 * amp;
       let targetCup = (activePose === 'tea' || activePose === 'tea_blow' || activePose === 'water' || state.easterEgg === 'tea') ? 1 : 0;
-      let targetMote = (activePose === 'mote_track' || activePose === 'butterfly' || state.easterEgg === 'mote') ? 1 : 0;
+      let targetMote = (activePose === 'mote_track' || activePose === 'butterfly' || activePose === 'bubble_float_pop' || activePose === 'star_friend_peek' || state.easterEgg === 'mote') ? 1 : 0;
       let targetStone = activePose === 'zen_stone_balance' ? 1 : 0;
       let targetPrism = activePose === 'prism_bloom' ? 1 : 0;
       let targetOrbit = activePose === 'orbit_moons' ? 1 : 0;
@@ -266,9 +271,17 @@
       let targetGX = wanderGazeX;
       let targetGY = (isTired ? 2.4 : 0) + wanderGazeY;
 
-      // Floating mote trajectory
-      const mx = 130 + Math.sin(t * 0.85 + moteSeedPhase) * 68 + Math.cos(t * 0.42) * 18;
-      const my = 56 + Math.cos(t * 0.68 + moteSeedPhase) * 24;
+      // Floating mote / rising bubble / starling trajectory
+      let mx = 130 + Math.sin(t * 0.85 + moteSeedPhase) * 68 + Math.cos(t * 0.42) * 18;
+      let my = 56 + Math.cos(t * 0.68 + moteSeedPhase) * 24;
+      if (activePose === 'bubble_float_pop') {
+        const bCyc = (t * 0.42) % 1;
+        mx = 130 + Math.sin(bCyc * Math.PI * 3) * 14;
+        my = 128 - bCyc * 86;
+        moteHalo.setAttribute('r', (6 + bCyc * 12).toFixed(1));
+      } else {
+        moteHalo.setAttribute('r', '11');
+      }
       if (targetMote > 0.05) {
         moteDot.setAttribute('cx', mx.toFixed(1));
         moteDot.setAttribute('cy', my.toFixed(1));
@@ -342,6 +355,48 @@
         targetGY = 2.6;
         armL = [74, 138, 108, 142];
         armR = [186, 138, 152, 142];
+      } else if (activePose === 'hula_ring_spin') {
+        const hip = Math.sin(t * 3.4);
+        targetX = hip * (compact ? 4 : 8);
+        targetRot = -hip * 5.2;
+        targetY = -4 - Math.abs(hip) * 3;
+        rippleAlpha = 0.34;
+        rippleRx = 58 + Math.cos(t * 3.4) * 8;
+        armL = [46, 104, 62, 86];
+        armR = [214, 104, 198, 86];
+      } else if (activePose === 'pendulum_metronome') {
+        const sw = Math.sin(t * 2.1);
+        targetRot = sw * 11.5;
+        targetX = sw * (compact ? 5 : 11);
+        targetGX = sw * 5.5;
+        armL = [56, 136 - sw * 10, 68, 162 - sw * 8];
+        armR = [204, 136 + sw * 10, 192, 162 + sw * 8];
+      } else if (activePose === 'bubble_float_pop') {
+        const bCyc = (t * 0.42) % 1;
+        targetGY = clamp((my - 110) * 0.09, -6.5, 2.5);
+        if (bCyc > 0.90) {
+          // Cute surprise recoil when bubble pops at apex!
+          targetSX = 1.07;
+          targetSY = 0.93;
+          targetY = 3.0;
+        }
+        armL = [70, 132, 102, 136];
+        armR = [190, 132, 158, 136];
+      } else if (activePose === 'spinning_pirouette') {
+        const spin = Math.cos(t * 3.2);
+        targetY = -10 - Math.abs(spin) * 5;
+        targetSX = 0.88 + Math.abs(spin) * 0.14;
+        targetSY = 1.05;
+        targetGX = Math.sin(t * 3.2) * 7.5;
+        armL = [54, 92, 96, 72];
+        armR = [206, 92, 164, 72];
+      } else if (activePose === 'star_friend_peek') {
+        targetGX = clamp((mx - 130) * 0.12, -8.5, 8.5);
+        targetGY = clamp((my - 98) * 0.10, -6.5, 4.0);
+        targetRot = (mx - 130) * 0.06;
+        targetY = -5 - b * 4;
+        armL = [50, 118, 66, 98];
+        armR = [210, 118, 194, 98];
       } else if (activePose === 'curious_peek') {
         const side = asymSide;
         targetX = side * (compact ? 6 : 14);

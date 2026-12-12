@@ -233,6 +233,11 @@
       <div id="companionQuickBtns" style="display:inline-flex; gap:5px; flex-wrap:wrap;"></div>
     </div>
 
+    <div class="group" id="festiveQuickControls">
+      <span class="label">周五/节前庆典</span>
+      <div id="festiveQuickBtns" style="display:inline-flex; gap:5px; flex-wrap:wrap;"></div>
+    </div>
+
     <div class="group" id="rigControls" style="display:none;">
       <span class="label">骨架姿态</span>
       <select id="rigPoseSelect">
@@ -304,7 +309,7 @@
 
       <div class="clock-overlay" id="priClockOverlay">
         <div class="clock-digits" id="priClock">14:58</div>
-        <div class="clock-caption">桌面小憩封存中 · 剧场导演预览台</div>
+        <div class="clock-caption" id="priClockCaption">桌面小憩封存中 · 剧场导演预览台</div>
       </div>
 
       <div class="rest-center-box" id="restCenterBox" hidden>
@@ -327,6 +332,7 @@
     </section>
   </main>
 
+  <script src="../src/ui/core/actions.js"></script>
   <script src="../src/ui/themes/geometric.js"></script>
   <script src="../src/ui/themes/sketch.js"></script>
   <script src="../src/ui/themes/nature-window.js"></script>
@@ -419,7 +425,32 @@
         geo_plot_totem_limbo_bar_duet: '双高个拉杆钻杆赛',
         geo_plot_star_constellation_shepherd: '牧星小队钻石星阵',
         geo_plot_mixed_geometry_symphony: '六种异构几何交响',
-        geo_plot_droplet_stack_wobble_catch: '三层水滴摇晃救场'
+        geo_plot_droplet_stack_wobble_catch: '三层水滴摇晃救场',
+        sk_fest_picnic_blanket_party: '草地野餐茶话会 (12~16伙伴)',
+        sk_fest_balloon_kite_carnival: '气球风筝草坪游园 (12~16伙伴)',
+        sk_fest_campfire_starlight_singalong: '星夜篝火串灯音乐会 (12~16伙伴)',
+        geo_fest_sky_lantern_grand_release: '漫天暖灯升空礼 (12~16伙伴)',
+        geo_fest_prism_confetti_parade: '光谱花雨大巡游 (12~16伙伴)',
+        geo_fest_firework_bloom_orchestra: '静音几何星花夜 (12~16伙伴)'
+      };
+
+      const FESTIVE_PRESETS = {
+        sketch: [
+          { label: '🧺 野餐茶话会', story: 'sk_fest_picnic_blanket_party' },
+          { label: '🎈 气球风筝游园', story: 'sk_fest_balloon_kite_carnival' },
+          { label: '🔥 篝火音乐会', story: 'sk_fest_campfire_starlight_singalong' }
+        ],
+        geometric: [
+          { label: '🏮 漫天暖灯礼', story: 'geo_fest_sky_lantern_grand_release' },
+          { label: '🎊 光谱花雨巡游', story: 'geo_fest_prism_confetti_parade' },
+          { label: '✨ 静音星花夜', story: 'geo_fest_firework_bloom_orchestra' }
+        ],
+        nature_window: [
+          { label: '🌼 晴风飞絮戏枝', optics: 'sunlight', fest: true },
+          { label: '🌆 晚霞街灯散景', optics: 'mist', fest: true },
+          { label: '❄️ 冬夜灯火微澜', optics: 'frost', fest: true },
+          { label: '↩ 恢复平日视窗', optics: 'auto', fest: false }
+        ]
       };
 
       const QUICK_PRESETS = {
@@ -458,6 +489,32 @@
           });
           box.appendChild(btn);
         });
+
+        const festBox = document.getElementById('festiveQuickBtns');
+        festBox.innerHTML = '';
+        const festItems = FESTIVE_PRESETS[activeTheme] || [];
+        festItems.forEach(function (it) {
+          const btn = document.createElement('button');
+          btn.textContent = it.label;
+          btn.addEventListener('click', function () {
+            if (it.story) {
+              priRoam.setFestiveMode(true);
+              if (dualScreen) secRoam.setFestiveMode(true);
+              storySelect.value = it.story;
+              priRoam.playStoryNow(it.story, 0, { preservePose: true, harvestRemnant: true });
+              if (dualScreen) secRoam.playStoryNow(it.story, 0, { preservePose: true, harvestRemnant: true });
+            } else if (it.optics) {
+              opticsOverride = it.optics;
+              opticsSelect.value = it.optics;
+              const m = resolveOpticsMode();
+              priOptics.setFestiveMode(it.fest ? true : false);
+              secOptics.setFestiveMode(it.fest ? true : false);
+              priOptics.setMode(m, { deepSeal: true });
+              secOptics.setMode(m, { deepSeal: true });
+            }
+          });
+          festBox.appendChild(btn);
+        });
       }
 
       function populateStoryDropdown() {
@@ -470,20 +527,26 @@
           storySelect.appendChild(opt);
           return;
         }
-        const list = activeTheme === 'sketch'
+        const baseList = activeTheme === 'sketch'
           ? window.MoveNowRoamingStage.SKETCH_ARCHETYPES
           : window.MoveNowRoamingStage.GEOMETRIC_ARCHETYPES;
+        const festList = activeTheme === 'sketch'
+          ? (window.MoveNowRoamingStage.SKETCH_FESTIVE_ARCHETYPES || [])
+          : (window.MoveNowRoamingStage.GEOMETRIC_FESTIVE_ARCHETYPES || []);
+        const list = baseList.concat(festList);
         const excSet = window.MoveNowRoamingStage.CROSS_SCREEN_EXCURSION_SET;
 
         list.forEach(function (id, idx) {
           const opt = document.createElement('option');
           opt.value = id;
+          const isFest = id.indexOf('_fest_') !== -1;
           const isPlot = id.indexOf('_plot_') !== -1;
           const isSocial = id.indexOf('_social_') !== -1;
-          const isNew = (idx >= 60 && idx < 80) || idx >= 92 || isPlot;
+          const isNew = (idx >= 60 && idx < 80) || idx >= 92 || isPlot || isFest;
           const isExc = excSet.has(id);
           const tags = [];
-          if (isPlot) tags.push('剧情');
+          if (isFest) tags.push('迎假庆典');
+          else if (isPlot) tags.push('剧情');
           else if (isNew) tags.push('新');
           if (isSocial) tags.push('群像');
           if (isExc) tags.push('跨屏');
@@ -501,6 +564,7 @@
 
         document.getElementById('theatreControls').style.display = stageMode === 'theatre' ? 'inline-flex' : 'none';
         document.getElementById('companionQuickControls').style.display = (stageMode === 'theatre' && activeTheme !== 'nature_window') ? 'inline-flex' : 'none';
+        document.getElementById('festiveQuickControls').style.display = stageMode === 'theatre' ? 'inline-flex' : 'none';
         document.getElementById('rigControls').style.display = stageMode === 'rig' ? 'inline-flex' : 'none';
         document.getElementById('collisionControls').style.display = (stageMode === 'theatre' && activeTheme !== 'nature_window') ? 'inline-flex' : 'none';
 
@@ -695,6 +759,16 @@
           hudBar.textContent =
             '光学模式: ' + atm.mode + '  |  风速: ' + atm.windX.toFixed(2) +
             '  |  云影遮光: ' + (atm.cloudDim01 * 100).toFixed(0) + '%';
+        }
+
+        const capEl = document.getElementById('priClockCaption');
+        const festLive = (activeTheme === 'nature_window')
+          ? (atm.festiveActive)
+          : (stageMode === 'theatre' && priRoam.isPlayingFestiveStory && priRoam.isPlayingFestiveStory());
+        if (capEl && window.MoveNowActions && window.MoveNowActions.pickFestiveSealedCopy) {
+          capEl.textContent = festLive
+            ? window.MoveNowActions.pickFestiveSealedCopy({ theme: activeTheme, natureStyle: atm.mode, festiveKind: 'friday', index: 0 })
+            : '桌面小憩封存中 · 剧场导演预览台';
         }
 
         const d = new Date();

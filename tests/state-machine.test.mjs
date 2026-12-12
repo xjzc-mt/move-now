@@ -661,10 +661,10 @@ test('FEAT-002 Continuity, Persistent Prop Collisions, Breath-Fog Coupling & All
   assert.equal(info.actsSinceRest, 2);
 
   // 2. Persistent Prop Remnant Cap (<= 3) & Emergent Actor Collision Momentum Transfer
-  stage.playStoryNow('sk_frisbee_diving_catch', 0, { preservePose: true, harvestRemnant: false });
+  stage._forceStory('sk_frisbee_diving_catch', 0);
   // Drop an acorn directly in the protagonist's movement path
   const startSnap = stage.getInspectorState();
-  stage._stepDeterministicForTest(80);
+  stage._stepDeterministicForTest(60);
   const movingSnap = stage.getInspectorState();
   const moveDir = movingSnap.worldX >= startSnap.worldX ? 1 : -1;
   stage.spawnPersistentPropForTest('acorn', movingSnap.worldX + moveDir * 14, movingSnap.worldY);
@@ -1396,4 +1396,85 @@ test('BUG-007: pressing ESC never triggers handsOffPaused keyboard lock under gu
   assert.ok(firstEsc.snapshot.escHint.includes('再按一次 ESC'));
   const secondEsc = stdEng.handleEscKey();
   assert.equal(secondEsc.snapshot.phase, 'working');
+});
+
+test('Friday & Pre-Holiday Festive Celebrations: pure-local offline calendar, Option-1 restrained copy, and 12~16 high-headcount multi-element scenes', () => {
+  // 1. Offline Friday & Pre-Holiday Eve detection (including makeup-workday Saturday exclusion)
+  assert.deepEqual(Actions.getFestiveEveInfo('2026-12-11'), { active: true, kind: 'friday', dayKey: '2026-12-11' });
+  assert.deepEqual(Actions.getFestiveEveInfo('2026-06-18'), { active: true, kind: 'pre_holiday', dayKey: '2026-06-18' }); // Thu before Dragon Boat
+  assert.deepEqual(Actions.getFestiveEveInfo('2026-09-30'), { active: true, kind: 'pre_holiday', dayKey: '2026-09-30' }); // National Day Eve
+  assert.deepEqual(Actions.getFestiveEveInfo('2026-05-08'), { active: false, kind: 'none', dayKey: '2026-05-08' });       // Fri before makeup-work Saturday 05-09
+  assert.deepEqual(Actions.getFestiveEveInfo('2026-12-08'), { active: false, kind: 'none', dayKey: '2026-12-08' });       // Regular Tuesday
+
+  // State machine propagates festiveEve & festiveKind cleanly onto snapshot
+  const friEng = SM.createEngine({ hasCompletedOnboarding: true }, { dayKey: '2026-12-11' });
+  assert.equal(friEng.getSnapshot().festiveEve, true);
+  assert.equal(friEng.getSnapshot().festiveKind, 'friday');
+
+  const holEng = SM.createEngine({ hasCompletedOnboarding: true }, { dayKey: '2026-09-30' });
+  assert.equal(holEng.getSnapshot().festiveEve, true);
+  assert.equal(holEng.getSnapshot().festiveKind, 'pre_holiday');
+
+  // 2. Option-1 restrained festive copy differentiates Friday vs Pre-Holiday without exclamation hype
+  for (const theme of ['sketch', 'geometric', 'nature_window']) {
+    const friLine = Actions.pickFestiveSealedCopy({ theme, natureStyle: 'mist', festiveKind: 'friday', index: 0 });
+    const holLine = Actions.pickFestiveSealedCopy({ theme, natureStyle: 'mist', festiveKind: 'pre_holiday', index: 0 });
+    assert.ok(friLine.length >= 10 && !friLine.includes('!'), `Calm Friday copy for ${theme}`);
+    assert.ok(holLine.length >= 10 && !holLine.includes('周五'), `Pre-holiday copy never falsely says Friday for ${theme}`);
+  }
+
+  // 3. Regular Mon-Thu deck excludes `_fest_` cards; Friday/Pre-Holiday mode unlocks 3+3 `_fest_` cards early & spawns 12~16 companions!
+  assert.equal(RoamingStage.SKETCH_FESTIVE_ARCHETYPES.length, 3);
+  assert.equal(RoamingStage.GEOMETRIC_FESTIVE_ARCHETYPES.length, 3);
+
+  const noop = () => {};
+  const fakeGrad = { addColorStop: noop };
+  const fakeCtx = new Proxy({ createLinearGradient: () => fakeGrad, createRadialGradient: () => fakeGrad }, {
+    get(t, p) { return p in t ? t[p] : noop; },
+    set(t, p, v) { t[p] = v; return true; }
+  });
+  const fakeCanvas = {
+    width: 1280,
+    height: 800,
+    getContext: () => fakeCtx,
+    getBoundingClientRect: () => ({ width: 1280, height: 800, left: 0, top: 0 })
+  };
+  const stage = RoamingStage.create(fakeCanvas);
+  stage.setFestiveMode(true);
+
+  for (const theme of ['sketch', 'geometric']) {
+    let firstFestSlot = -1;
+    let festTotal = 0;
+    for (let i = 0; i < 222; i++) {
+      const c = stage._drawNextCardForTest(theme);
+      if (c.id.includes('_fest_')) {
+        festTotal += 1;
+        if (firstFestSlot === -1) firstFestSlot = i;
+      }
+    }
+    assert.equal(festTotal, 6, `${theme}: 3 festive celebrations x 2 variants = 6 cards across 2 passes`);
+    assert.ok(firstFestSlot >= 0 && firstFestSlot <= 2, `${theme}: First celebratory scene appears within first 3 stories (got ${firstFestSlot})`);
+  }
+
+  // Smoke-execute & Canvas-render all 6 festive celebrations verifying 12~16 high-headcount companions!
+  stage.setActive(true, 'sketch', { ambientOnly: false });
+  let fakeNow = 20000;
+  for (const id of RoamingStage.SKETCH_FESTIVE_ARCHETYPES) {
+    stage.setTheme('sketch');
+    stage._forceStory(id, 0);
+    const snap = stage._stepDeterministicForTest(300);
+    fakeNow += 32;
+    stage.update(fakeNow);
+    assert.equal(stage.isPlayingFestiveStory(), true);
+    assert.ok(snap.companionCount >= 12 && snap.companionCount <= 16, `Sketch ${id} spawns 12~16 companions (got ${snap.companionCount})`);
+  }
+  for (const id of RoamingStage.GEOMETRIC_FESTIVE_ARCHETYPES) {
+    stage.setTheme('geometric');
+    stage._forceStory(id, 0);
+    const snap = stage._stepDeterministicForTest(300);
+    fakeNow += 32;
+    stage.update(fakeNow);
+    assert.equal(stage.isPlayingFestiveStory(), true);
+    assert.ok(snap.companionCount >= 12 && snap.companionCount <= 16, `Geometric ${id} spawns 12~16 companions (got ${snap.companionCount})`);
+  }
 });

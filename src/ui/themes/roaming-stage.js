@@ -190,6 +190,13 @@
     'geo_plot_droplet_stack_wobble_catch'
   ];
 
+  // 3 Friday / Pre-Holiday Multi-Element High-Headcount (12~16 companions) Celebrations!
+  const GEOMETRIC_FESTIVE_ARCHETYPES = [
+    'geo_fest_sky_lantern_grand_release',
+    'geo_fest_prism_confetti_parade',
+    'geo_fest_firework_bloom_orchestra'
+  ];
+
   // ===========================================================================
   // 96 SKETCH-EXCLUSIVE ARCHETYPES (80 Solo + 16 Multi-Puppy Social!)
   // ===========================================================================
@@ -307,6 +314,13 @@
     'sk_plot_cat_laser_mote_chase'
   ];
 
+  // 3 Friday / Pre-Holiday Multi-Element High-Headcount (12~16 companions) Celebrations!
+  const SKETCH_FESTIVE_ARCHETYPES = [
+    'sk_fest_picnic_blanket_party',
+    'sk_fest_balloon_kite_carnival',
+    'sk_fest_campfire_starlight_singalong'
+  ];
+
   // Curated Cross-Screen Excursion Stories (~33% of deck):
   // On multi-monitor setups, ONLY these traveling/parade stories depart from the Primary Screen
   // across the bezel to visit the Secondary Screen and trot back Home — keeping Secondary Screens
@@ -319,6 +333,7 @@
     'sk_social_bezel_relay_handoff',
     'sk_plot_duckling_family_crossing',
     'sk_plot_mixed_band_parade',
+    'sk_fest_balloon_kite_carnival',
     'sk_paper_plane_pounce',
     'sk_paper_boat_escort',
     'sk_frisbee_diving_catch',
@@ -335,6 +350,7 @@
     'geo_social_bezel_orb_bridge',
     'geo_plot_ring_gyro_ride',
     'geo_plot_star_constellation_shepherd',
+    'geo_fest_prism_confetti_parade',
     'geo_slingshot_sonic_dash',
     'geo_pinball_wall_ricochet',
     'geo_giant_bubble_voyage',
@@ -349,7 +365,7 @@
   ]);
 
   function isCompanionArchetypeId(id) {
-    return id.indexOf('_social_') !== -1 || id.indexOf('_plot_') !== -1;
+    return id.indexOf('_social_') !== -1 || id.indexOf('_plot_') !== -1 || id.indexOf('_fest_') !== -1;
   }
 
   function weavePassWithSocialCadence(archetypes, variant, randFn) {
@@ -375,6 +391,20 @@
       for (let m = 0; m < group.length; m++) {
         const id = group[m];
         out.push({ id: id, variant: variant, key: id + '#v' + variant });
+      }
+    }
+    // On Friday / Pre-Holiday Eve passes (when `_fest_` cards are unlocked in the deck),
+    // promote one celebratory `_fest_` story into the first 2~3 slots so away-time opens with holiday cheer!
+    if (variant === 0 && out.length > 4) {
+      const hasEarlyFest = out.slice(0, 3).some(function (c) { return c.id.indexOf('_fest_') !== -1; });
+      if (!hasEarlyFest) {
+        const festIdx = out.findIndex(function (c) { return c.id.indexOf('_fest_') !== -1; });
+        if (festIdx > 2) {
+          const targetSlot = Math.floor(rfn() * 2); // slot 0 or 1
+          const tmp = out[targetSlot];
+          out[targetSlot] = out[festIdx];
+          out[festIdx] = tmp;
+        }
       }
     }
     // Guarantee an early cross-screen excursion in slot 1 or 2 of Pass 0 while keeping ~80% of stories on Primary Home
@@ -551,9 +581,12 @@
       geometric: [],
       sketch: []
     };
+    let festiveMode = false;
 
     function drawNextFromDeck(themeKey) {
-      const archList = themeKey === 'sketch' ? SKETCH_ARCHETYPES : GEOMETRIC_ARCHETYPES;
+      const baseList = themeKey === 'sketch' ? SKETCH_ARCHETYPES : GEOMETRIC_ARCHETYPES;
+      const festList = themeKey === 'sketch' ? SKETCH_FESTIVE_ARCHETYPES : GEOMETRIC_FESTIVE_ARCHETYPES;
+      const archList = festiveMode ? baseList.concat(festList) : baseList;
       if (!decks[themeKey] || decks[themeKey].length === 0) {
         decks[themeKey] = buildStratifiedDeck(archList, rng);
       }
@@ -804,6 +837,7 @@
           acc: o.plainFirst && i === 0 ? shuffledAccs[0] : shuffledAccs[i % shuffledAccs.length],
           palette: shuffledPalettes[i % shuffledPalettes.length],
           ornament: shuffledOrnaments[i % shuffledOrnaments.length],
+          festiveCrowd: Boolean(o.festiveCrowd),
           stackParent: -1,
           phaseOffset: i * 0.85,
           nextActionAt: randRange(2.0, 5.0),
@@ -1512,6 +1546,11 @@
           { kind: 'perform_zen_ritual', mode: sceneProps.kind, dur: 14.5 },
           { kind: 'walk_to', tx: destX, ty: baseY, speed: runSpd * 0.85, dur: 11 }
         );
+      } else if (id.indexOf('geo_fest_') === 0) {
+        steps.push(
+          { kind: 'geo_fest_scene', subtype: id, variant: v, runSpd: runSpd, dur: 34 },
+          { kind: 'social_farewell', dur: 6.5 }
+        );
       } else if (id.indexOf('geo_plot_') === 0) {
         steps.push(
           { kind: 'geo_plot_scene', subtype: id, variant: v, runSpd: runSpd, dur: 29 },
@@ -1575,7 +1614,12 @@
       const steps = buildEntryBridgeSteps(entryPose || lastExitPose, true);
       let exitPose = 'sit';
 
-      if (id.indexOf('sk_plot_') === 0) {
+      if (id.indexOf('sk_fest_') === 0) {
+        steps.push(
+          { kind: 'sk_fest_scene', subtype: id, variant: v, trotSpd: trotSpd, dur: 34 },
+          { kind: 'social_farewell', dur: 6.5 }
+        );
+      } else if (id.indexOf('sk_plot_') === 0) {
         steps.push(
           { kind: 'sk_plot_scene', subtype: id, variant: v, trotSpd: trotSpd, dur: 30 },
           { kind: 'social_farewell', dur: 6.0 }
@@ -4527,6 +4571,386 @@
           break;
         }
 
+        case 'geo_fest_scene': {
+          const sub = step.subtype;
+          const rSpd = step.runSpd || 114;
+          const cx = width * 0.5;
+          const cy = clampSafeY(cx, height * 0.79);
+
+          if (!step._init) {
+            step._init = true;
+            // High-headcount festive gathering: 12 ~ 16 heterogeneous geometric friends (13~17 characters total!)
+            const crowdN = [12, 16];
+            if (sub === 'geo_fest_sky_lantern_grand_release') {
+              spawnCompanions(crowdN, false, { mixedKinds: true, festiveCrowd: true });
+              const lanterns = [];
+              for (let k = 0; k < 14; k++) {
+                const laneRight = k % 2 === 0;
+                const lx = laneRight ? randRange(width * 0.62, width * 0.92) : randRange(width * 0.08, width * 0.38);
+                lanterns.push({
+                  x: lx,
+                  baseX: lx,
+                  y: cy + randRange(10, 120),
+                  vy: randRange(22, 38),
+                  r: randRange(10, 16),
+                  phase: k * 1.1,
+                  delay: k * 1.35,
+                  warm: k % 3 !== 2
+                });
+              }
+              sceneProps = { kind: 'geo_fest_lanterns', x: cx, y: cy, alpha: 1, items: lanterns };
+            } else if (sub === 'geo_fest_prism_confetti_parade') {
+              spawnCompanions(crowdN, false, { mixedKinds: true, festiveCrowd: true, sameSide: worldX < cx });
+              // Ensure slot 0 is a rolling ring_halo unicycle, slots 1..2 are tall_totems for arch, slots 3..5 are high prism_sprites!
+              if (companions[0]) { companions[0].geoKind = 'ring_halo'; companions[0].noSep = true; }
+              if (companions[1]) { companions[1].geoKind = 'tall_totem'; companions[1].noSep = true; }
+              if (companions[2]) { companions[2].geoKind = 'tall_totem'; companions[2].noSep = true; }
+              for (let p = 3; p <= 5 && p < companions.length; p++) {
+                companions[p].geoKind = 'prism_sprite';
+                companions[p].noSep = true;
+              }
+              const confetti = [];
+              for (let k = 0; k < 30; k++) {
+                confetti.push({
+                  x: randRange(40, width - 40),
+                  y: randRange(height * 0.16, height * 0.86),
+                  vy: randRange(24, 44),
+                  rot: randRange(0, Math.PI * 2),
+                  shape: k % 3, // 0=dot, 1=diamond, 2=triangle
+                  tone: k % 4,
+                  phase: k * 0.7
+                });
+              }
+              sceneProps = { kind: 'geo_fest_confetti', x: cx, y: cy, alpha: 1, items: confetti };
+            } else {
+              // geo_fest_firework_bloom_orchestra
+              spawnCompanions(crowdN, false, { mixedKinds: true, festiveCrowd: true });
+              sceneProps = { kind: 'geo_fest_fireworks', x: cx, y: cy, alpha: 1, items: [] };
+            }
+          }
+
+          const activeComps = companions.filter(function (c) { return !c.leaving; });
+
+          if (sub === 'geo_fest_sky_lantern_grand_release') {
+            steerToward(cx + Math.sin(stepElapsed * 0.45) * 68, cy + 12, rSpd * 0.8, dt);
+            setPoseWeights(0, 0, stepElapsed % 4.0 > 2.6 ? 1 : 0, stepElapsed % 4.0 > 2.6 ? 0 : 1, 0, 0);
+            for (let i = 0; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              const row = i % 2;
+              const frac = activeComps.length > 1 ? i / (activeComps.length - 1) : 0.5;
+              c.tx = lerp(width * 0.08, width * 0.92, frac);
+              c.ty = clampSafeY(c.tx, cy - 12 + row * 24);
+              c.pose = ((stepElapsed + i * 0.5) % 4.4 > 3.1) ? 'bow' : 'stand';
+              if (Math.floor((stepElapsed + i * 0.35) / 3.8) !== c._lnHop && c.jumpZ <= 2 && stepElapsed > 3.5) {
+                c._lnHop = Math.floor((stepElapsed + i * 0.35) / 3.8);
+                c.jumpVZ = 165;
+                spawnPopRing(c.x, c.y + 2, 28);
+              }
+            }
+            if (sceneProps.items) {
+              for (let k = 0; k < sceneProps.items.length; k++) {
+                const lt = sceneProps.items[k];
+                if (stepElapsed < lt.delay) continue;
+                lt.y -= lt.vy * dt;
+                lt.x = lt.baseX + Math.sin(stepElapsed * 0.8 + lt.phase) * 26 + ambientWindX * 22;
+                if (lt.y < -40) {
+                  lt.y = cy - 18;
+                }
+              }
+            }
+          } else if (sub === 'geo_fest_prism_confetti_parade' && activeComps.length >= 6) {
+            const anc = getExcursionAnchors();
+            const inPan = anc.inPan;
+            const ring = activeComps[0];
+            const archL = activeComps[1];
+            const archR = activeComps[2];
+            const archX = inPan ? lerp(anc.homeX, anc.secX, 0.5) : cx;
+            const archY = clampSafeY(archX, cy);
+            archL.tx = archX - 58; archL.ty = archY; archL.targetFacing = 1; archL.pose = stepElapsed > 4.5 ? 'bow' : 'stand';
+            archR.tx = archX + 58; archR.ty = archY; archR.targetFacing = -1; archR.pose = stepElapsed > 4.5 ? 'bow' : 'stand';
+
+            for (let p = 3; p <= 5 && p < activeComps.length; p++) {
+              const pr = activeComps[p];
+              const slotFrac = (p - 4) * 0.26;
+              pr.tx = archX + slotFrac * width + Math.sin(stepElapsed * 0.7 + p) * 44;
+              pr.ty = archY - 12;
+              pr.targetLevitateZ = 82 + (p % 2) * 14;
+              pr.pose = 'bow'; // Continuous warm rainbow showers!
+            }
+
+            // Protagonist rides ring_halo unicycle leading the remaining 7~11 geometric friends!
+            const u = stepElapsed <= 16.0 ? clamp(stepElapsed / 15.0, 0, 1) : clamp(1 - (stepElapsed - 17.5) / 15.0, 0, 1);
+            const leadX = inPan ? lerp(anc.homeX, anc.secX, u) : lerp(width * 0.14, width * 0.86, u);
+            const leadY = clampSafeY(leadX, inPan ? lerp(anc.homeY, anc.secY, u) : cy + 6);
+            ring.ringOpen = lerp(ring.ringOpen || 0, 0.36, dt * 4);
+            ring.speed = Math.max(ring.speed, rSpd * 1.25);
+            ring.tx = leadX;
+            ring.ty = leadY;
+            if (stepElapsed > 4.2 && stepElapsed < 29.5) {
+              worldX = lerp(worldX, ring.x, Math.min(1, dt * 13));
+              worldY = lerp(worldY, ring.y - 0.5, Math.min(1, dt * 13));
+              spLevitateZ.target = 56;
+              setPoseWeights(0, 0, 1, 0, 0, 0);
+            } else {
+              spLevitateZ.target = 0;
+              steerToward(leadX, leadY, rSpd, dt);
+              setPoseWeights(0, 0, 0, 1, 0, 0);
+            }
+            spFacing.target = ring.vx >= -2 ? 1 : -1;
+
+            const behind = spFacing.target >= 0 ? -1 : 1;
+            for (let i = 6; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              const idx = i - 6;
+              const row = idx % 2;
+              const col = Math.floor(idx / 2) + 1;
+              c.speed = Math.max(c.speed, rSpd * 1.2);
+              c.tx = clamp(ring.x + behind * (54 + col * 48), 40, width - 40);
+              c.ty = clampSafeY(c.tx, leadY + (row === 0 ? -14 : 16));
+              if (Math.floor((stepElapsed + idx * 0.3) / 2.2) !== c._prHop && c.jumpZ <= 2) {
+                c._prHop = Math.floor((stepElapsed + idx * 0.3) / 2.2);
+                c.jumpVZ = 175;
+              }
+            }
+
+            if (sceneProps.items) {
+              for (let k = 0; k < sceneProps.items.length; k++) {
+                const cf = sceneProps.items[k];
+                cf.y += cf.vy * dt;
+                cf.x += (Math.sin(stepElapsed * 1.8 + cf.phase) * 20 + ambientWindX * 32) * dt;
+                cf.rot += dt * 2.2;
+                if (cf.y > height * 0.92) {
+                  cf.y = height * 0.14;
+                  cf.x = randRange(40, width - 40);
+                }
+              }
+            }
+          } else {
+            // geo_fest_firework_bloom_orchestra: 12~16 spirits in double amphitheater launching silent geometric star rosettes!
+            steerToward(cx, cy + 16, rSpd * 0.85, dt);
+            setPoseWeights(0, 0, 1, 0, 0, 0);
+            for (let i = 0; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              const tier = i < Math.ceil(activeComps.length * 0.55) ? 0 : 1;
+              const tierCount = tier === 0 ? Math.ceil(activeComps.length * 0.55) : (activeComps.length - Math.ceil(activeComps.length * 0.55));
+              const localIdx = tier === 0 ? i : (i - Math.ceil(activeComps.length * 0.55));
+              const frac = tierCount > 1 ? localIdx / (tierCount - 1) : 0.5;
+              const ang = lerp(Math.PI * 1.08, Math.PI * 1.92, frac);
+              const rx = tier === 0 ? Math.min(width * 0.34, 340) : Math.min(width * 0.44, 460);
+              c.tx = clamp(cx + Math.cos(ang) * rx, 44, width - 44);
+              c.ty = clampSafeY(c.tx, cy + 10 + Math.sin(ang) * (tier === 0 ? 22 : 38));
+              c.targetFacing = c.x < cx ? 1 : -1;
+              if (c.geoKind === 'ring_halo') c.ringOpen = 0.65 + 0.35 * Math.sin(stepElapsed * 2.2 + i);
+            }
+
+            // Launch alternating silent geometric rosette blooms in left/right sky margins (never occluding center clock!)
+            const fwSlot = Math.floor(stepElapsed / 2.1);
+            if (fwSlot !== step._fwSlot && stepElapsed > 2.2 && sceneProps.items) {
+              step._fwSlot = fwSlot;
+              const onRight = fwSlot % 2 === 0;
+              const bx = onRight ? randRange(width * 0.72, width * 0.90) : randRange(width * 0.10, width * 0.28);
+              const by = randRange(height * 0.18, height * 0.44);
+              sceneProps.items.push({ x: bx, y: by, age: 0, dur: 2.8, petals: 10 + (fwSlot % 3) * 2, tone: fwSlot % 3 });
+              if (sceneProps.items.length > 6) sceneProps.items.shift();
+              const launcher = activeComps[fwSlot % Math.max(1, activeComps.length)];
+              if (launcher && launcher.jumpZ <= 2) launcher.jumpVZ = 210;
+              if (fwSlot % 3 === 0 && jumpZ <= 2) launchJump(210);
+            }
+            if (sceneProps.items) {
+              for (let k = sceneProps.items.length - 1; k >= 0; k--) {
+                sceneProps.items[k].age += dt;
+                if (sceneProps.items[k].age >= sceneProps.items[k].dur) {
+                  sceneProps.items.splice(k, 1);
+                }
+              }
+            }
+          }
+          break;
+        }
+
+        case 'sk_fest_scene': {
+          const sub = step.subtype;
+          const tSpd = step.trotSpd || 86;
+          const cx = width * 0.5;
+          const cy = clampSafeY(cx, height * 0.80);
+
+          if (!step._init) {
+            step._init = true;
+            // High-headcount festive animal gathering: 12 ~ 16 mixed minimalist animal friends (13~17 animals total!)
+            const crowdN = [12, 16];
+            if (sub === 'sk_fest_picnic_blanket_party') {
+              spawnCompanions(crowdN, true, { mixedSpecies: true, festiveCrowd: true });
+              const floaters = [];
+              for (let k = 0; k < 14; k++) {
+                floaters.push({
+                  x: cx + randRange(-220, 220),
+                  y: cy - randRange(12, 74),
+                  vy: randRange(14, 24),
+                  isNote: k % 3 === 0,
+                  phase: k * 0.9
+                });
+              }
+              sceneProps = { kind: 'sk_fest_picnic', x: cx, y: cy + 2, alpha: 1, items: floaters };
+            } else if (sub === 'sk_fest_balloon_kite_carnival') {
+              spawnCompanions(crowdN, true, { mixedSpecies: true, festiveCrowd: true, sameSide: worldX < cx });
+              const balloons = [];
+              const bCount = randInt(5, 7);
+              for (let b = 0; b < bCount; b++) {
+                balloons.push({
+                  x: lerp(width * 0.14, width * 0.86, b / Math.max(1, bCount - 1)),
+                  y: cy - randRange(58, 92),
+                  bobVZ: 0,
+                  bobZ: 0,
+                  warm: b % 2 === 0,
+                  phase: b * 1.2
+                });
+              }
+              sceneProps = { kind: 'sk_fest_carnival', x: cx, y: cy, alpha: 1, items: balloons };
+            } else {
+              // sk_fest_campfire_starlight_singalong
+              spawnCompanions(crowdN, true, { mixedSpecies: true, festiveCrowd: true });
+              const notesAndFlies = [];
+              for (let f = 0; f < 10; f++) {
+                notesAndFlies.push({
+                  ang: (f / 10) * Math.PI * 2,
+                  rad: randRange(85, 240),
+                  isNote: f < 4,
+                  yOff: randRange(14, 58)
+                });
+              }
+              sceneProps = { kind: 'sk_fest_campfire', x: cx, y: cy + 4, alpha: 1, items: notesAndFlies };
+            }
+          }
+
+          const activeComps = companions.filter(function (c) { return !c.leaving; });
+
+          if (sub === 'sk_fest_picnic_blanket_party') {
+            // Protagonist hosts beside the checkered picnic blanket while 12~16 mixed animals form a bustling two-ring lawn tea party!
+            steerToward(cx - 54, cy - 2, tSpd * 0.85, dt);
+            spFacing.target = 1;
+            const hostBow = (stepElapsed % 5.2) > 3.6;
+            setPoseWeights(0, hostBow ? 0 : 1, hostBow ? 1 : 0, 0, 0, 0);
+            spCup.target = stepElapsed > 5.0 && !hostBow ? 1 : 0;
+
+            for (let i = 0; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              const inner = i < 7;
+              const ringTotal = inner ? Math.min(7, activeComps.length) : Math.max(1, activeComps.length - 7);
+              const idx = inner ? i : (i - 7);
+              const ang = (idx / ringTotal) * Math.PI * 2 + (inner ? 0.25 : 0.62);
+              const rx = inner ? 112 : Math.min(width * 0.39, 250);
+              const ry = inner ? 20 : 36;
+              c.tx = clamp(cx + Math.cos(ang) * rx, 44, width - 44);
+              c.ty = clampSafeY(c.tx, cy + Math.sin(ang) * ry);
+              c.targetFacing = c.x <= cx ? 1 : -1;
+              if (c.species === 'bird') {
+                c.targetLevitateZ = 22 + Math.sin(stepElapsed * 2.6 + i) * 12;
+                c.pose = 'stand';
+              } else {
+                const arrived = Math.hypot(c.tx - c.x, c.ty - c.y) < 22;
+                if (arrived) {
+                  c.pose = ((i + Math.floor(stepElapsed / 3.5)) % 4 === 0) ? 'bow' : 'sit';
+                  c.headCock = Math.sin(stepElapsed * 1.8 + i) * 0.48;
+                } else {
+                  c.pose = 'stand';
+                }
+                if (arrived && Math.floor((stepElapsed + i * 0.4) / 4.2) !== c._picHop && c.jumpZ <= 2) {
+                  c._picHop = Math.floor((stepElapsed + i * 0.4) / 4.2);
+                  c.jumpVZ = 150;
+                }
+              }
+            }
+            if (sceneProps.items) {
+              for (let k = 0; k < sceneProps.items.length; k++) {
+                const fl = sceneProps.items[k];
+                fl.y -= fl.vy * dt;
+                fl.x += Math.sin(stepElapsed * 1.6 + fl.phase) * 14 * dt;
+                if (fl.y < cy - 92) {
+                  fl.y = cy - 10;
+                  fl.x = cx + ((k - 7) * 32);
+                }
+              }
+            }
+          } else if (sub === 'sk_fest_balloon_kite_carnival') {
+            const anc = getExcursionAnchors();
+            const inPan = anc.inPan;
+            const u = stepElapsed <= 16.0 ? clamp(stepElapsed / 15.0, 0, 1) : clamp(1 - (stepElapsed - 17.5) / 15.0, 0, 1);
+            const lx = inPan ? lerp(anc.homeX, anc.secX, u) : lerp(width * 0.14, width * 0.86, u);
+            const ly = clampSafeY(lx, inPan ? lerp(anc.homeY, anc.secY, u) : cy);
+            steerToward(lx, ly, tSpd * (inPan ? 1.32 : 1.05), dt);
+            setPoseWeights(0, 0, 0, 1, 0, 0);
+            carriedItem = 'daisy';
+
+            const behind = spFacing.target >= 0 ? -1 : 1;
+            for (let i = 0; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              const lane = i % 3;
+              const col = Math.floor(i / 3) + 1;
+              c.speed = Math.max(c.speed, tSpd * (inPan ? 1.35 : 1.10));
+              c.tx = clamp(worldX + behind * (44 + col * 52), 38, width - 38);
+              c.ty = clampSafeY(c.tx, ly + (lane - 1) * 16);
+              c.pose = 'stand';
+            }
+
+            // Actors playfully leap up to boop nearby floating balloons!
+            if (sceneProps.items) {
+              for (let b = 0; b < sceneProps.items.length; b++) {
+                const bl = sceneProps.items[b];
+                bl.bobVZ -= 95 * dt;
+                bl.bobZ += bl.bobVZ * dt;
+                if (bl.bobZ < 0) { bl.bobZ = 0; bl.bobVZ = 0; }
+
+                if (Math.abs(worldX - bl.x) < 28 && jumpZ <= 2 && bl.bobZ < 4) {
+                  launchJump(195);
+                  bl.bobVZ = 68;
+                  spawnPopRing(bl.x, bl.y - bl.bobZ, 26);
+                }
+                for (let i = 0; i < activeComps.length; i++) {
+                  const c = activeComps[i];
+                  if (Math.abs(c.x - bl.x) < 24 && c.jumpZ <= 2 && bl.bobZ < 4) {
+                    c.jumpVZ = 180;
+                    bl.bobVZ = 58;
+                    break;
+                  }
+                }
+              }
+            }
+          } else {
+            // sk_fest_campfire_starlight_singalong: 12~16 animals gathered around warm campfire & bunting lights!
+            steerToward(cx - 48, cy + 2, tSpd * 0.8, dt);
+            spFacing.target = 1;
+            const singing = (stepElapsed % 4.6) < 2.8 && stepElapsed > 4.5;
+            setPoseWeights(0, 1, 0, 0, 0, 0);
+            spHeadPitch.target = singing ? -0.62 : 0.05;
+            spYawn.target = singing ? (0.45 + 0.25 * Math.sin(stepElapsed * 6.0)) : 0;
+
+            for (let i = 0; i < activeComps.length; i++) {
+              const c = activeComps[i];
+              const tier = i < 7 ? 0 : 1;
+              const tierTotal = tier === 0 ? Math.min(7, activeComps.length) : Math.max(1, activeComps.length - 7);
+              const localIdx = tier === 0 ? i : (i - 7);
+              const frac = tierTotal > 1 ? localIdx / (tierTotal - 1) : 0.5;
+              const ang = lerp(Math.PI * 0.92, Math.PI * 2.08, frac);
+              const rx = tier === 0 ? 116 : Math.min(width * 0.42, 265);
+              c.tx = clamp(cx + Math.cos(ang) * rx, 42, width - 42);
+              c.ty = clampSafeY(c.tx, cy + 6 + Math.sin(ang) * (tier === 0 ? 18 : 32));
+              c.targetFacing = c.x < cx ? 1 : -1;
+              const arrived = Math.hypot(c.tx - c.x, c.ty - c.y) < 22;
+              if (arrived) {
+                if ((c.species === 'cat' || c.species === 'bunny') && Math.sin(stepElapsed * 1.8 + i) > 0.25) {
+                  c.pose = 'rear'; // Clapping paws to the campfire song!
+                } else {
+                  c.pose = 'sit';
+                  c.headCock = Math.sin(stepElapsed * 2.4 + i) * 0.52;
+                }
+              } else {
+                c.pose = 'stand';
+              }
+            }
+          }
+          break;
+        }
+
         case 'social_farewell': {
           if (!step._dismissed) {
             step._dismissed = true;
@@ -4786,7 +5210,7 @@
           // Gentle Boids Separation so companions never pile into a messy overlap!
           if (!c.leaving && !c.noSep && c.x > 30 && c.x < width - 30) {
             let sepX = 0, sepY = 0;
-            const minSep = 86 * (c.scale || 0.9);
+            const minSep = (c.festiveCrowd ? 46 : 86) * (c.scale || 0.9);
             const pdx = c.x - worldX, pdy = (c.y - worldY) * 1.6;
             const pDist = Math.hypot(pdx, pdy);
             if (pDist > 0.5 && pDist < minSep) {
@@ -5304,6 +5728,80 @@
           ctx.fill();
         }
         ctx.restore();
+      } else if (pk === 'geo_fest_lanterns' && sceneProps.items) {
+        for (let i = 0; i < sceneProps.items.length; i++) {
+          const lt = sceneProps.items[i];
+          if (lt.y > sceneProps.y + 4) continue;
+          const fade = clamp((lt.y + 30) / (height * 0.32), 0, 1) * clamp((sceneProps.y - lt.y) / 34, 0.15, 1);
+          ctx.save();
+          ctx.translate(lt.x, lt.y);
+          ctx.globalAlpha = fade * 0.92;
+          const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, lt.r * 2.6);
+          glow.addColorStop(0, lt.warm ? 'rgba(238, 176, 112, 0.42)' : 'rgba(132, 188, 168, 0.34)');
+          glow.addColorStop(1, 'rgba(238, 176, 112, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, lt.r * 2.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = lt.warm ? (dark ? '#E8A86E' : '#E59B5C') : sage;
+          ctx.beginPath();
+          ctx.roundRect(-lt.r * 0.72, -lt.r, lt.r * 1.44, lt.r * 1.8, 5);
+          ctx.fill();
+          ctx.fillStyle = '#FFF7E8';
+          ctx.beginPath();
+          ctx.arc(0, lt.r * 0.35, lt.r * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (pk === 'geo_fest_confetti' && sceneProps.items) {
+        const tones = [accent, sage, dark ? '#D8A964' : '#D4A259', dark ? '#D48F94' : '#C98287'];
+        for (let i = 0; i < sceneProps.items.length; i++) {
+          const cf = sceneProps.items[i];
+          ctx.save();
+          ctx.translate(cf.x, cf.y);
+          ctx.rotate(cf.rot);
+          ctx.fillStyle = tones[cf.tone % tones.length];
+          ctx.globalAlpha = 0.68;
+          ctx.beginPath();
+          if (cf.shape === 0) {
+            ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+          } else if (cf.shape === 1) {
+            ctx.moveTo(0, -4.8); ctx.lineTo(4.2, 0); ctx.lineTo(0, 4.8); ctx.lineTo(-4.2, 0); ctx.closePath();
+          } else {
+            ctx.moveTo(0, -4.6); ctx.lineTo(4.4, 3.6); ctx.lineTo(-4.4, 3.6); ctx.closePath();
+          }
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (pk === 'geo_fest_fireworks' && sceneProps.items) {
+        const tones = [accent, sage, dark ? '#E2B46E' : '#D6A156'];
+        for (let i = 0; i < sceneProps.items.length; i++) {
+          const fw = sceneProps.items[i];
+          const u = clamp(fw.age / fw.dur, 0, 1);
+          const ease = 1 - Math.pow(1 - u, 2.4);
+          const alpha = Math.sin(u * Math.PI) * 0.85;
+          const col = tones[fw.tone % tones.length];
+          ctx.save();
+          ctx.translate(fw.x, fw.y + u * 18);
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = col;
+          ctx.fillStyle = col;
+          ctx.lineWidth = 1.8;
+          const maxRad = 54 * ease;
+          for (let p = 0; p < fw.petals; p++) {
+            const ang = (p / fw.petals) * Math.PI * 2 + u * 0.35;
+            const px = Math.cos(ang) * maxRad;
+            const py = Math.sin(ang) * maxRad;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * maxRad * 0.38, Math.sin(ang) * maxRad * 0.38);
+            ctx.lineTo(px, py);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(px, py, 2.6 * (1 - u * 0.4), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
       }
 
       // Cross-Story Persistent Geometric World Props (max 3 calm remnants on ground!)
@@ -5764,6 +6262,170 @@
           ctx.moveTo(sceneProps.x + 22, ny);
           ctx.lineTo(sceneProps.x + 22, ny - 12);
           ctx.stroke();
+        }
+        ctx.restore();
+      } else if (pk === 'sk_fest_picnic') {
+        const px = sceneProps.x, py = sceneProps.y;
+        ctx.save();
+        ctx.fillStyle = paperCol;
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 2.0;
+        // Perspective single-stroke checkered picnic blanket
+        ctx.beginPath();
+        ctx.moveTo(px - 62, py - 8);
+        ctx.lineTo(px + 62, py - 8);
+        ctx.lineTo(px + 78, py + 12);
+        ctx.lineTo(px - 78, py + 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.globalAlpha = 0.25;
+        ctx.beginPath();
+        ctx.moveTo(px - 22, py - 8); ctx.lineTo(px - 26, py + 12);
+        ctx.moveTo(px + 22, py - 8); ctx.lineTo(px + 26, py + 12);
+        ctx.moveTo(px - 69, py + 2); ctx.lineTo(px + 69, py + 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        // Woven fruit basket with terracotta apples + steaming teapot!
+        ctx.fillStyle = accentCol;
+        [[-18, -8], [-10, -10], [-14, -12]].forEach(function (ap) {
+          ctx.beginPath(); ctx.arc(px + ap[0], py + ap[1], 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        });
+        ctx.fillStyle = paperCol;
+        ctx.beginPath();
+        ctx.arc(px - 14, py - 6, 11, 0, Math.PI);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Sketch teapot & steam
+        ctx.beginPath();
+        ctx.arc(px + 20, py - 7, 8.5, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(px + 28, py - 8); ctx.quadraticCurveTo(px + 34, py - 13, px + 34, py - 15);
+        ctx.moveTo(px + 12, py - 11); ctx.quadraticCurveTo(px + 7, py - 7, px + 12, py - 3);
+        ctx.stroke();
+        const stY = -((tSec * 8) % 7);
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(px + 20, py - 18 + stY); ctx.quadraticCurveTo(px + 18, py - 23 + stY, px + 22, py - 27 + stY);
+        ctx.stroke();
+        // Floating music notes & celebratory flecks
+        if (sceneProps.items) {
+          for (let i = 0; i < sceneProps.items.length; i++) {
+            const fl = sceneProps.items[i];
+            ctx.globalAlpha = clamp((fl.y - (py - 90)) / 36, 0.15, 0.78);
+            if (fl.isNote) {
+              ctx.beginPath();
+              ctx.arc(fl.x, fl.y, 2.6, 0, Math.PI * 2);
+              ctx.moveTo(fl.x + 2.6, fl.y); ctx.lineTo(fl.x + 2.6, fl.y - 9); ctx.lineTo(fl.x + 7, fl.y - 7);
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = i % 2 === 0 ? accentCol : strokeCol;
+              ctx.beginPath(); ctx.arc(fl.x, fl.y, 2.0, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+        }
+        ctx.restore();
+      } else if (pk === 'sk_fest_carnival' && sceneProps.items) {
+        ctx.save();
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 1.9;
+        // 2 High Diamond Sketch Kites gliding in left & right sky margins (away from center clock!)
+        [width * 0.16, width * 0.84].forEach(function (kx, idx) {
+          const ky = height * 0.28 + Math.sin(tSec * 1.4 + idx * 2) * 14;
+          const sway = Math.sin(tSec * 1.8 + idx) * 8;
+          ctx.save();
+          ctx.translate(kx + sway, ky);
+          ctx.rotate((idx === 0 ? 0.18 : -0.18) + ambientWindX * 0.16);
+          ctx.fillStyle = idx === 0 ? accentCol : paperCol;
+          ctx.beginPath();
+          ctx.moveTo(0, -16); ctx.lineTo(12, 0); ctx.lineTo(0, 18); ctx.lineTo(-12, 0); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(0, 18);
+          ctx.quadraticCurveTo(10, 32, -4, 46);
+          ctx.stroke();
+          ctx.restore();
+        });
+        // Floating single-stroke balloons across the meadow
+        for (let i = 0; i < sceneProps.items.length; i++) {
+          const bl = sceneProps.items[i];
+          const bx = bl.x + Math.sin(tSec * 1.5 + bl.phase) * 10 + ambientWindX * 16;
+          const by = bl.y - bl.bobZ + Math.cos(tSec * 1.9 + bl.phase) * 6;
+          ctx.strokeStyle = strokeCol;
+          ctx.globalAlpha = 0.55;
+          ctx.beginPath();
+          ctx.moveTo(bx, by + 13);
+          ctx.quadraticCurveTo(bx + Math.sin(tSec * 2 + i) * 5, by + 28, bl.x, by + 44);
+          ctx.stroke();
+          ctx.globalAlpha = 0.92;
+          ctx.fillStyle = bl.warm ? accentCol : paperCol;
+          ctx.beginPath();
+          ctx.ellipse(bx, by, 10.5, 12.8, 0, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+        }
+        ctx.restore();
+      } else if (pk === 'sk_fest_campfire') {
+        const fx = sceneProps.x, fy = sceneProps.y;
+        ctx.save();
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = 1.9;
+        // Low festive bunting pennant string between two meadow posts
+        const span = Math.min(220, width * 0.28);
+        const pL = fx - span, pR = fx + span, postTop = fy - 56;
+        ctx.beginPath();
+        ctx.moveTo(pL, fy + 2); ctx.lineTo(pL, postTop);
+        ctx.moveTo(pR, fy + 2); ctx.lineTo(pR, postTop);
+        ctx.moveTo(pL, postTop + 4); ctx.quadraticCurveTo(fx, postTop + 26, pR, postTop + 4);
+        ctx.stroke();
+        for (let f = 1; f <= 7; f++) {
+          const u = f / 8;
+          const bx = lerp(pL, pR, u);
+          const sag = 4 * u * (1 - u) * 22;
+          const by = postTop + 4 + sag;
+          ctx.fillStyle = f % 2 === 0 ? accentCol : paperCol;
+          ctx.beginPath();
+          ctx.moveTo(bx - 5, by); ctx.lineTo(bx + 5, by); ctx.lineTo(bx, by + 9); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+        }
+        // Warm campfire radial glow + crossed logs + flickering sketch flame
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 5.2);
+        const glow = ctx.createRadialGradient(fx, fy - 10, 2, fx, fy - 10, 58 + pulse * 10);
+        glow.addColorStop(0, 'rgba(212, 136, 106, 0.34)');
+        glow.addColorStop(1, 'rgba(212, 136, 106, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(fx, fy - 10, 68, 0, Math.PI * 2); ctx.fill();
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(fx - 14, fy + 1); ctx.lineTo(fx + 14, fy - 6);
+        ctx.moveTo(fx + 14, fy + 1); ctx.lineTo(fx - 14, fy - 6);
+        ctx.stroke();
+        ctx.fillStyle = accentCol;
+        ctx.lineWidth = 2.0;
+        const flick = Math.sin(tSec * 8.5) * 2.5;
+        ctx.beginPath();
+        ctx.moveTo(fx - 8, fy - 4);
+        ctx.quadraticCurveTo(fx - 10, fy - 18, fx + flick, fy - 25 - pulse * 3);
+        ctx.quadraticCurveTo(fx + 10, fy - 18, fx + 8, fy - 4);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        // Orbiting fireflies & floating singalong notes
+        if (sceneProps.items) {
+          for (let i = 0; i < sceneProps.items.length; i++) {
+            const it = sceneProps.items[i];
+            const ang = it.ang + tSec * 0.45;
+            const ox = fx + Math.cos(ang) * it.rad;
+            const oy = fy - it.yOff + Math.sin(tSec * 2.0 + i) * 8;
+            if (it.isNote) {
+              ctx.globalAlpha = 0.72;
+              ctx.beginPath();
+              ctx.arc(ox, oy, 2.6, 0, Math.PI * 2);
+              ctx.moveTo(ox + 2.6, oy); ctx.lineTo(ox + 2.6, oy - 9); ctx.lineTo(ox + 7, oy - 7);
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = accentCol;
+              ctx.globalAlpha = 0.45 + 0.45 * Math.sin(tSec * 4.2 + i);
+              ctx.beginPath(); ctx.arc(ox, oy, 3.4, 0, Math.PI * 2); ctx.fill();
+            }
+          }
         }
         ctx.restore();
       }
@@ -7776,6 +8438,20 @@
       setTimeScale: function (mult) {
         timeScale = clamp(Number(mult) || 1, 0.25, 6.0);
       },
+      setFestiveMode: function (flag) {
+        const next = Boolean(flag);
+        if (next !== festiveMode) {
+          festiveMode = next;
+          decks.geometric = [];
+          decks.sketch = [];
+        }
+      },
+      isFestiveMode: function () {
+        return festiveMode;
+      },
+      isPlayingFestiveStory: function () {
+        return Boolean(currentStory && currentStory.indexOf('_fest_') !== -1);
+      },
       handoffFromStage: function (handoff) {
         if (!initializedPos) resize();
         resetWorldPlacement(handoff);
@@ -7893,6 +8569,8 @@
     create: createRoamingStage,
     GEOMETRIC_ARCHETYPES: GEOMETRIC_ARCHETYPES,
     SKETCH_ARCHETYPES: SKETCH_ARCHETYPES,
+    GEOMETRIC_FESTIVE_ARCHETYPES: GEOMETRIC_FESTIVE_ARCHETYPES,
+    SKETCH_FESTIVE_ARCHETYPES: SKETCH_FESTIVE_ARCHETYPES,
     CROSS_SCREEN_EXCURSION_SET: CROSS_SCREEN_EXCURSION_SET,
     buildStratifiedDeck: buildStratifiedDeck
   };

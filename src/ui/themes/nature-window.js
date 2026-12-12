@@ -67,6 +67,14 @@
     let deepSeal = Boolean(opts.deepSeal);
     let easterEgg = null;
     let mood = 'calm';
+    let festiveEve = false;
+    let manualFestiveOverride = null;
+
+    function isFestiveActive() {
+      if (compact) return false;
+      if (manualFestiveOverride !== null) return Boolean(manualFestiveOverride);
+      return Boolean(festiveEve && deepSeal && (((frostSeed >>> 0) % 10) < 7));
+    }
 
     let modeEnteredAt = performance.now();
     let thawing = false;
@@ -164,11 +172,11 @@
         cycId = 900000 + Math.floor(manualBirdStartSim);
         bIdx = 0;
       } else {
-        const period = 54;
+        const period = isFestiveActive() ? 24 : 54;
         const cyc = Math.floor(simSec / period);
         const localT = simSec - cyc * period;
         const h = ((cyc * 3266489917) ^ ((frostSeed + 4099) >>> 0)) >>> 0;
-        const start = 16 + (h % 16);
+        const start = (isFestiveActive() ? 4 : 16) + (h % (isFestiveActive() ? 8 : 16));
         const dur = 9.2;
         if (localT >= start && localT <= start + dur) {
           u = (localT - start) / dur;
@@ -968,6 +976,39 @@
         ctx.fill();
       }
 
+      // 6. Friday / Pre-Holiday Festive Spectacle 1: Floating Golden Dandelion Pappus Fluffs & Warm Leaves!
+      if (isFestiveActive()) {
+        const fluffCount = 20;
+        const fSpanW = worldW + 100;
+        const fSpanH = worldH + 100;
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let f = 0; f < fluffCount; f++) {
+          const seedPhase = f * 2.399;
+          const fx = ((((f * 197 + (16 + (f % 4) * 5 + breezeVelX * 22) * t + Math.sin(t * 0.85 + seedPhase) * 34) % fSpanW) + fSpanW) % fSpanW) - 50 - offX;
+          const fy = ((((f * 131 - (11 + (f % 3) * 4) * t + Math.cos(t * 0.7 + seedPhase) * 18) % fSpanH) + fSpanH) % fSpanH) - 50 - offY;
+          if (fx < -30 || fx > width + 30 || fy < -30 || fy > height + 30) continue;
+          const flAlpha = (0.36 + 0.28 * Math.sin(t * 1.4 + seedPhase)) * vis * sunBrightMult;
+          const rad = 6.5 + (f % 3) * 2.2;
+          ctx.strokeStyle = dark
+            ? 'rgba(252, 232, 196,' + (flAlpha * 0.78).toFixed(3) + ')'
+            : 'rgba(255, 250, 236,' + Math.min(0.95, flAlpha * 1.15).toFixed(3) + ')';
+          ctx.lineWidth = 1.05;
+          for (let sp = 0; sp < 5; sp++) {
+            const ang = -Math.PI * 0.85 + (sp / 4) * Math.PI * 0.70 + Math.sin(t * 1.2 + seedPhase) * 0.16;
+            ctx.beginPath();
+            ctx.moveTo(fx, fy + 3);
+            ctx.lineTo(fx + Math.cos(ang) * rad, fy + Math.sin(ang) * rad);
+            ctx.stroke();
+          }
+          ctx.fillStyle = dark ? 'rgba(244, 196, 132,' + (flAlpha * 0.85).toFixed(3) + ')' : 'rgba(226, 172, 108,' + (flAlpha * 0.85).toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.arc(fx, fy + 3.5, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       ctx.restore();
     }
 
@@ -1010,6 +1051,30 @@
       }
       ctx.fillStyle = fogGrad;
       ctx.fillRect(-width * 0.15, 0, width * 1.3, height);
+
+      // Friday / Pre-Holiday Festive Spectacle 2: Warm Sunset & Homeward Streetlight Soft Bokeh!
+      if (isFestiveActive()) {
+        const bokehColors = dark
+          ? ['242, 178, 114', '228, 146, 122', '134, 192, 174', '246, 206, 142']
+          : ['238, 168, 102', '224, 138, 114', '122, 178, 160', '236, 192, 118'];
+        for (let b = 0; b < 16; b++) {
+          const bx = width * (0.08 + ((b * 0.193) % 0.84)) + Math.sin(t * 0.24 + b * 1.3) * 26;
+          const by = height * (0.16 + ((b * 0.271) % 0.68)) + Math.cos(t * 0.20 + b * 1.7) * 18;
+          // Keep center clock focus crisp & serene
+          if (bx > width * 0.34 && bx < width * 0.66 && by > height * 0.30 && by < height * 0.64) continue;
+          const br = 26 + (b % 5) * 16;
+          const pulse = 0.65 + 0.35 * Math.sin(t * 0.85 + b * 1.9);
+          const col = bokehColors[b % bokehColors.length];
+          const bg = ctx.createRadialGradient(bx, by, br * 0.1, bx, by, br);
+          bg.addColorStop(0, 'rgba(' + col + ',' + ((dark ? 0.20 : 0.24) * pulse * visibility).toFixed(3) + ')');
+          bg.addColorStop(0.72, 'rgba(' + col + ',' + ((dark ? 0.12 : 0.15) * pulse * visibility).toFixed(3) + ')');
+          bg.addColorStop(1, 'rgba(' + col + ',0)');
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
 
       // Soft drifting mist clouds
       const puffCount = compact ? 3 : 6;
@@ -1329,16 +1394,34 @@
       ctx.fillStyle = sweepGrad;
       ctx.fillRect(0, 0, width, height);
 
+      // Friday / Pre-Holiday Festive Spectacle 3: Serene Winter Window-Lantern & Dual-Ribbon Aurora Glow!
+      const festFrost = isFestiveActive();
+      if (festFrost) {
+        const ribY1 = height * (0.24 + Math.sin(t * 0.22) * 0.05);
+        const ribY2 = height * (0.76 + Math.cos(t * 0.19) * 0.05);
+        const ag1 = ctx.createRadialGradient(width * 0.24, ribY1, 10, width * 0.24, ribY1, width * 0.42);
+        ag1.addColorStop(0, dark ? 'rgba(122, 206, 188, 0.16)' : 'rgba(116, 188, 174, 0.18)');
+        ag1.addColorStop(1, 'rgba(122, 206, 188, 0)');
+        ctx.fillStyle = ag1;
+        ctx.fillRect(0, 0, width, height);
+
+        const ag2 = ctx.createRadialGradient(width * 0.78, ribY2, 10, width * 0.78, ribY2, width * 0.42);
+        ag2.addColorStop(0, dark ? 'rgba(238, 182, 118, 0.17)' : 'rgba(236, 174, 108, 0.20)');
+        ag2.addColorStop(1, 'rgba(238, 182, 118, 0)');
+        ctx.fillStyle = ag2;
+        ctx.fillRect(0, 0, width, height);
+      }
+
       // Specular 6-ray crystalline glints illuminated right as the aurora sweep crosses fractal tips!
       const sparkleVis = easedGrow * (1 - thawFrac);
       for (let gIdx = 0; gIdx < frostGlintPts.length; gIdx++) {
         const gp = frostGlintPts[gIdx];
         const distToSweep = Math.abs(gp.x - sweepCenterLocalX);
         const sweepBoost = distToSweep < sweepHalfW ? (1 - distToSweep / Math.max(1, sweepHalfW)) : 0;
-        const naturalTwinkle = Math.max(0, Math.sin(t * 1.35 + gp.phase) - 0.55) * 1.4;
-        const glintA = clamp((sweepBoost * 0.78 + naturalTwinkle * 0.45) * sparkleVis, 0, 0.92);
+        const naturalTwinkle = Math.max(0, Math.sin(t * (festFrost ? 1.9 : 1.35) + gp.phase) - (festFrost ? 0.22 : 0.55)) * (festFrost ? 1.65 : 1.4);
+        const glintA = clamp((sweepBoost * 0.78 + naturalTwinkle * 0.52) * sparkleVis, 0, 0.95);
         if (glintA > 0.08) {
-          drawSixRayStarGlint(gp.x, gp.y, gp.size * (0.7 + glintA * 0.45), glintA, dark);
+          drawSixRayStarGlint(gp.x, gp.y, gp.size * (0.7 + glintA * (festFrost ? 0.62 : 0.45)), glintA, dark);
         }
       }
 
@@ -1478,13 +1561,19 @@
         if (meta.deepSeal !== undefined) deepSeal = Boolean(meta.deepSeal);
         if (meta.easterEgg !== undefined) easterEgg = meta.easterEgg;
         if (meta.mood !== undefined) mood = meta.mood;
+        if (meta.festiveEve !== undefined) festiveEve = Boolean(meta.festiveEve);
       },
+      setFestiveMode: function (flagOrNull) {
+        manualFestiveOverride = (flagOrNull === null || flagOrNull === undefined) ? null : Boolean(flagOrNull);
+      },
+      isFestiveActive: isFestiveActive,
       getAtmosphereState: function () {
         return {
           mode: mode,
           windX: breezeVelX,
           gust01: gustStrength01,
-          cloudDim01: cloudDim01
+          cloudDim01: cloudDim01,
+          festiveActive: isFestiveActive()
         };
       },
       spawnBreathFogSpot: spawnBreathFogSpot,

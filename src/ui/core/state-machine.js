@@ -1225,13 +1225,15 @@
       const keepAwakeMode = computeKeepAwakeMode();
       const keepAwakeActive = keepAwakeMode !== 'none';
 
+      const festiveInfo = Actions.getFestiveEveInfo ? Actions.getFestiveEveInfo(state.dayKey) : { active: false, kind: 'none' };
       const sealedBeat = isSealed
         ? Actions.pickSealedVignette({
             theme: settings.theme,
             natureStyle: resolvedNatureStyle,
             rotationIndex: state.sealedRotationIndex,
             sealedElapsedSec: state.sealedElapsedSec,
-            sessionSeed: state.sealedSessionSeed
+            sessionSeed: state.sealedSessionSeed,
+            dayKey: state.dayKey
           })
         : null;
 
@@ -1239,6 +1241,8 @@
         settings: Object.assign({}, settings),
         phase: state.phase,
         dayKey: state.dayKey,
+        festiveEve: festiveInfo.active,
+        festiveKind: festiveInfo.kind,
         todayBreakCount: state.todayBreakCount,
         consecutiveSnoozes: state.consecutiveSnoozes,
         mood: dndActive ? 'dnd' : state.mood,

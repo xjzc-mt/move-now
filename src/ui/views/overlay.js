@@ -272,6 +272,35 @@
     if (roamingEngine) {
       roamingEngine.update(nowMs);
     }
+
+    // Option 1: When a Friday / Pre-Holiday celebratory scene is live on screen,
+    // display its calm, restrained festive sealed line in lockstep with the scene!
+    if (isPrimaryScreen && currentPhase === 'sealed' && sealedMessageEl && window.MoveNowActions && window.MoveNowActions.pickFestiveSealedCopy) {
+      let showFestCopy = false;
+      if (currentTheme === 'geometric' || currentTheme === 'sketch') {
+        showFestCopy = Boolean(roamingEngine && roamingEngine.isPlayingFestiveStory && roamingEngine.isPlayingFestiveStory());
+      } else if (currentTheme === 'nature_window') {
+        showFestCopy = Boolean(opticalEngine && opticalEngine.isFestiveActive && opticalEngine.isFestiveActive());
+      }
+      const targetMsg = showFestCopy
+        ? window.MoveNowActions.pickFestiveSealedCopy({
+            theme: currentTheme,
+            natureStyle: lastSealedNatureStyle,
+            festiveKind: lastFestiveKind,
+            index: lastSealedRotationIndex
+          })
+        : lastBaseSealedMessage;
+      if (targetMsg && targetMsg !== currentDisplayedSealedMessage) {
+        setSmoothText(
+          sealedMessageEl,
+          targetMsg,
+          function () { return currentDisplayedSealedMessage; },
+          function (v) { currentDisplayedSealedMessage = v; },
+          function () { return sealedSwapTimer; },
+          function (v) { sealedSwapTimer = v; }
+        );
+      }
+    }
   }
 
   const cornerMessage = document.getElementById('cornerMessage');
@@ -293,6 +322,10 @@
   let currentTheme = 'geometric';
   let currentDisplayedFsMessage = '';
   let currentDisplayedSealedMessage = '';
+  let lastBaseSealedMessage = '';
+  let lastFestiveKind = 'friday';
+  let lastSealedNatureStyle = 'sunlight';
+  let lastSealedRotationIndex = 0;
   let swapTimer = null;
   let sealedSwapTimer = null;
 
@@ -407,7 +440,8 @@
       eng.setMode(mode, {
         deepSeal: isSealed || secResting,
         easterEgg: snapshot.activeAction ? snapshot.activeAction.easterEgg : null,
-        mood: snapshot.mood
+        mood: snapshot.mood,
+        festiveEve: Boolean(snapshot.festiveEve)
       });
       startOpticalLoop();
     } else if (opticalCanvasEl) {
@@ -512,7 +546,25 @@
           sealedStatusTextEl.textContent = getCalmDateStatus();
         }
 
-        const msg = snapshot.sealedMessage || '桌面已暂时封存，后台仍在安稳运行。';
+        const baseMsg = snapshot.sealedMessage || '桌面已暂时封存，后台仍在安稳运行。';
+        lastBaseSealedMessage = baseMsg;
+        lastFestiveKind = snapshot.festiveKind === 'pre_holiday' ? 'pre_holiday' : 'friday';
+        lastSealedNatureStyle = snapshot.sealedStyle || snapshot.activeNatureStyle || 'sunlight';
+        lastSealedRotationIndex = Number(snapshot.sealedRotationIndex) || 0;
+        let liveFestScene = false;
+        if (currentTheme === 'geometric' || currentTheme === 'sketch') {
+          liveFestScene = Boolean(roamingEngine && roamingEngine.isPlayingFestiveStory && roamingEngine.isPlayingFestiveStory());
+        } else if (currentTheme === 'nature_window') {
+          liveFestScene = Boolean(opticalEngine && opticalEngine.isFestiveActive && opticalEngine.isFestiveActive());
+        }
+        const msg = (liveFestScene && window.MoveNowActions && window.MoveNowActions.pickFestiveSealedCopy)
+          ? window.MoveNowActions.pickFestiveSealedCopy({
+              theme: currentTheme,
+              natureStyle: lastSealedNatureStyle,
+              festiveKind: lastFestiveKind,
+              index: lastSealedRotationIndex
+            })
+          : baseMsg;
         setSmoothText(
           sealedMessageEl,
           msg,
@@ -537,6 +589,7 @@
           if (rEng && sealedRoamingCanvas) {
             roamingActive = true;
             sealedRoamingCanvas.classList.add('active');
+            if (rEng.setFestiveMode) rEng.setFestiveMode(Boolean(snapshot.festiveEve));
             rEng.setActive(true, currentTheme, { ambientOnly: false, handoff: handoff });
             rEng.setTheme(currentTheme);
           }
@@ -565,6 +618,7 @@
           if (rEng && sealedRoamingCanvas) {
             roamingActive = true;
             sealedRoamingCanvas.classList.add('active');
+            if (rEng.setFestiveMode) rEng.setFestiveMode(Boolean(snapshot.festiveEve));
             rEng.setActive(true, currentTheme, { ambientOnly: true });
             rEng.setTheme(currentTheme);
             startOpticalLoop();

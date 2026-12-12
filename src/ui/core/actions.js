@@ -1611,6 +1611,139 @@
     };
   }
 
+  // =========================================================================
+  // PART 4: Pure-Local Offline Friday & Pre-Holiday Eve Detector + Calm Festive Copy
+  // =========================================================================
+  // Built-in 2026–2030 statutory pre-holiday last workdays (Spring Festival, Qingming,
+  // Labor Day, Dragon Boat, Mid-Autumn, National Day, New Year's Day eves).
+  const PRE_HOLIDAY_EVES = new Set([
+    // 2026
+    '2026-02-14', '2026-04-03', '2026-04-30', '2026-06-18', '2026-09-24', '2026-09-30', '2026-12-31',
+    // 2027
+    '2027-02-04', '2027-04-02', '2027-04-30', '2027-06-08', '2027-09-14', '2027-09-30', '2027-12-31',
+    // 2028
+    '2028-01-25', '2028-04-03', '2028-04-28', '2028-04-30', '2028-05-26', '2028-09-29', '2028-09-30', '2028-12-29',
+    // 2029
+    '2029-02-11', '2029-02-12', '2029-04-03', '2029-04-30', '2029-06-15', '2029-09-21', '2029-09-30', '2029-12-31',
+    // 2030
+    '2030-02-01', '2030-04-04', '2030-04-30', '2030-06-04', '2030-09-11', '2030-09-30', '2030-12-31'
+  ]);
+
+  // Fridays whose next day (Saturday) is a statutory makeup workday — skip "Friday eve" on those Fridays
+  const FRIDAYS_BEFORE_MAKEUP_SATURDAY = new Set([
+    '2026-02-13', '2026-05-08', '2026-09-25', '2026-10-09',
+    '2027-01-30', '2027-02-12', '2027-04-23', '2027-10-08'
+  ]);
+
+  function normalizeDayKeyAndDate(input) {
+    if (typeof input === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input)) {
+      const p = input.split('-');
+      const d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0);
+      return { dayKey: input, date: d };
+    }
+    const d = input instanceof Date && !isNaN(input.getTime()) ? input : new Date();
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return { dayKey: yyyy + '-' + mm + '-' + dd, date: d };
+  }
+
+  function getFestiveEveInfo(dayKeyOrDate) {
+    const norm = normalizeDayKeyAndDate(dayKeyOrDate);
+    const dk = norm.dayKey;
+    const dow = norm.date.getDay(); // 0=Sun .. 5=Fri .. 6=Sat
+    const mmdd = dk.slice(5);
+
+    if (PRE_HOLIDAY_EVES.has(dk)) {
+      return { active: true, kind: 'pre_holiday', dayKey: dk };
+    }
+    // Generic solar pre-holiday weekday fallback for any year (New Year's Eve, Labor Day Eve, National Day Eve)
+    if (dow >= 1 && dow <= 5 && (mmdd === '04-30' || mmdd === '09-30' || mmdd === '12-31')) {
+      return { active: true, kind: 'pre_holiday', dayKey: dk };
+    }
+    if (dow === 5 && !FRIDAYS_BEFORE_MAKEUP_SATURDAY.has(dk)) {
+      return { active: true, kind: 'friday', dayKey: dk };
+    }
+    return { active: false, kind: 'none', dayKey: dk };
+  }
+
+  function isFestiveEve(dayKeyOrDate) {
+    return getFestiveEveInfo(dayKeyOrDate).active;
+  }
+
+  const FESTIVE_SEALED_COPY = {
+    friday: {
+      sketch: [
+        '周五的桌面暂由小动物们接管，去接杯水松口气吧。',
+        '忙了一整周，起身活动下肩颈，周末已经在路上了。',
+        '草地上正热闹着，你也离开椅子去窗边透会儿气吧。',
+        '周五收尾时段不用绷太紧，喝口温水慢慢来。'
+      ],
+      geometric: [
+        '周五的屏幕暂交给我们值守，去把攒了一周的肩膀松开。',
+        '这一周辛苦了，起身溜达两步，轻松迎接周末。',
+        '桌面进入周五轻快模式，去茶水间续半杯水缓一缓吧。',
+        '周末已在不远处，先让紧绷的后背和眼睛歇口气。'
+      ],
+      sunlight: [
+        '周五窗边晴风正好，先把视线借给远方几分钟。',
+        '这一周快收尾了，起身去接杯温水松松肩吧。'
+      ],
+      mist: [
+        '周五的桌面蒙上温润晚风，起身去走廊透口气吧。',
+        '忙碌一周辛苦了，先离开座椅让眼睛与颈椎缓一缓。'
+      ],
+      frost: [
+        '周五工作进度已妥善封存，起身走两步迎接周末吧。',
+        '给连转一周的注意力降降温，喝口温水从容收尾。'
+      ]
+    },
+    pre_holiday: {
+      sketch: [
+        '假期已经在路上了，桌面交给小动物们看守，去松松肩膀吧。',
+        '节前收尾不用急，起身喝口温水，好心情先热个身。',
+        '小伙伴们已经在草地开茶话会了，你也去窗边歇会儿眼睛吧。',
+        '放假前的最后几步从容收尾就好，先站起来伸个懒腰。'
+      ],
+      geometric: [
+        '假期已经在路上了，先起身把攒了一阵的疲惫松开吧。',
+        '节前桌面暂交给我们托管，去茶水间喝口水换换空气。',
+        '距离休假不远了，离开座椅走动两步，回来从容收个尾。',
+        '把紧绷的肩膀放下来歇片刻，轻轻松松迎接假期。'
+      ],
+      sunlight: [
+        '假期前的晴风正柔和，起身去窗边给眼睛松松绑吧。',
+        '休假已在路上，先离开屏幕走两步，回来从容收尾。'
+      ],
+      mist: [
+        '节前的忙碌先按下暂停键，起身接杯温水缓口气吧。',
+        '假期将至，先让紧绷的肩颈和注意力松弛片刻。'
+      ],
+      frost: [
+        '节前进度已稳妥锁鲜，起身活动下筋骨准备迎接假期吧。',
+        '距离休假不远了，去窗边透口气，回来轻松收个尾。'
+      ]
+    }
+  };
+
+  function pickFestiveSealedCopy(options) {
+    const opts = options || {};
+    const kind = opts.festiveKind === 'pre_holiday' ? 'pre_holiday' : 'friday';
+    const theme = opts.theme || 'geometric';
+    const nStyle = opts.natureStyle === 'bokeh' ? 'sunlight' : (opts.natureStyle || 'sunlight');
+    const bucket = FESTIVE_SEALED_COPY[kind];
+    let list;
+    if (theme === 'nature_window') {
+      list = bucket[nStyle] || bucket.sunlight;
+    } else if (theme === 'sketch') {
+      list = bucket.sketch;
+    } else {
+      list = bucket.geometric;
+    }
+    const idx = Math.abs(Math.floor(Number(opts.index) || 0)) % list.length;
+    return list[idx];
+  }
+
   return {
     FULL_BREAK_ACTIONS: FULL_BREAK_ACTIONS,
     EYE_REST_ACTIONS: EYE_REST_ACTIONS,
@@ -1618,6 +1751,7 @@
     CURATED_SEALED_VIGNETTES: CURATED_SEALED_VIGNETTES,
     SEALED_GRAMMAR_MOLDS: SEALED_GRAMMAR_MOLDS,
     SEALED_COPY_LIBRARIES: SEALED_COPY_LIBRARIES,
+    FESTIVE_SEALED_COPY: FESTIVE_SEALED_COPY,
     SNOOZE_DND_TOAST: SNOOZE_DND_TOAST,
     HANDS_OFF_HINT: HANDS_OFF_HINT,
     DOUBLE_ESC_HINT: DOUBLE_ESC_HINT,
@@ -1628,6 +1762,9 @@
     getPreAlertCopy: getPreAlertCopy,
     pickSealedVignette: pickSealedVignette,
     getSealedCopy: getSealedCopy,
+    getFestiveEveInfo: getFestiveEveInfo,
+    isFestiveEve: isFestiveEve,
+    pickFestiveSealedCopy: pickFestiveSealedCopy,
     getRhythmLabel: getRhythmLabel,
     getPopoverCopy: getPopoverCopy
   };
